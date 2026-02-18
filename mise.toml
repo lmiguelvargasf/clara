@@ -1,0 +1,7 @@
+[tools]
+node = "24.13.1"
+pnpm = "10.29.3"
+pre-commit = "4.5.1"
+swiftlint = "0.63.2"
+task = "3.48.0"
+uv = "0.10.2"
