@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistration from "@/components/pwa/ServiceWorkerRegistration.client";
-import ApolloClientProvider from "@/lib/apollo/provider.client";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Nova",
   description:
-    "GraphQL-ready application template with a Litestar backend and Next.js.",
+    "REST-ready application template with a Litestar backend and Next.js.",
   icons: {
     icon: "/icon-192x192.png",
     apple: "/icon-512x512.png",
@@ -36,7 +35,7 @@ export default function RootLayout({
         suppressHydrationWarning={true}
       >
         <ServiceWorkerRegistration />
-        <ApolloClientProvider>{children}</ApolloClientProvider>
+        {children}
       </body>
     </html>
   );

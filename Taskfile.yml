@@ -27,7 +27,6 @@ vars:
   DOCKER_COMPOSE: COMPOSE_PROJECT_NAME={{.COMPOSE_PROJECT_NAME}} POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} docker compose
   BACKEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} CELERY_BROKER_URL={{.WORKTREE_CELERY_BROKER_URL}} CELERY_RESULT_BACKEND={{.WORKTREE_CELERY_RESULT_BACKEND}} task -d backend
   FRONTEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} task -d frontend
-  IOS_TEST_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=26.2
 
 tasks:
   infra:env:
@@ -206,12 +205,6 @@ tasks:
     cmds:
       - "{{.BACKEND_TASK}} create-admin-user -- {{.CLI_ARGS}}"
 
-  backend:schema:export:
-    desc: Export backend GraphQL schema to frontend/schema/schema.graphql
-    cmds:
-      - mkdir -p frontend/schema
-      - "{{.BACKEND_TASK}} schema:export > frontend/schema/schema.graphql"
-
   frontend:install:
     desc: Install frontend dependencies
     cmds:
@@ -313,12 +306,6 @@ tasks:
     cmds:
       - "{{.FRONTEND_TASK}} test:e2e"
 
-  frontend:codegen:
-    desc: Run frontend codegen
-    deps: ["backend:schema:export"]
-    cmds:
-      - "{{.FRONTEND_TASK}} codegen"
-
   frontend:storybook:build:
     desc: Run frontend storybook:build
     cmds:
@@ -354,11 +341,6 @@ tasks:
           exit 1
         fi
         gh pr edit "$PR_NUMBER" --body "$(cat /tmp/prbody.md)"
-
-  ios:test:
-    desc: Run iOS tests
-    cmds:
-      - xcodebuild test -project ios/ios.xcodeproj -scheme ios -destination '{{.IOS_TEST_DESTINATION}}' -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 {{.CLI_ARGS}}
 
   worker:dev:
     desc: Run backend worker

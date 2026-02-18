@@ -35,13 +35,11 @@
   [`.github/instructions/frontend.instructions.md`](.github/instructions/frontend.instructions.md)
   and
   [`.github/instructions/typescript.instructions.md`](.github/instructions/typescript.instructions.md).
-- `ios/`: apply
-  [`.github/instructions/swiftui.instructions.md`](.github/instructions/swiftui.instructions.md).
 
 ## Precedence and Conflicts
 
 - The most specific `AGENTS.md` in scope applies first (for example,
-  `backend/AGENTS.md`, `frontend/AGENTS.md`, or `ios/AGENTS.md` over this file
-  for matching paths).
+  `backend/AGENTS.md` or `frontend/AGENTS.md` over this file for matching
+  paths).
 - Avoid policy duplication across `AGENTS.md` and
   `.github/instructions/*.instructions.md`.

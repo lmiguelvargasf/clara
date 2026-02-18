@@ -1,32 +1,35 @@
 import { render, screen } from "@testing-library/react";
+import { restGetUserById } from "@/lib/restClient";
 
-// Mock Apollo's useSuspenseQuery
-vi.mock("@apollo/client/react", () => ({
-  useSuspenseQuery: vi.fn(() => ({
-    data: { userById: { id: "VXNlclR5cGU6MQ==", email: "test@example.com" } },
-    error: undefined,
-  })),
+vi.mock("@/lib/restClient", () => ({
+  restGetUserById: vi.fn(),
 }));
 
-// Must import after mocking
 import UserCard from "./UserCard.client";
 
 describe("UserCard", () => {
-  it("renders user email when data is available", () => {
-    render(<UserCard userId="VXNlclR5cGU6MQ==" />);
-    expect(screen.getByText("test@example.com")).toBeInTheDocument();
+  it("renders user email when data is available", async () => {
+    vi.mocked(restGetUserById).mockResolvedValueOnce({
+      id: 1,
+      email: "test@example.com",
+      first_name: "Test",
+      last_name: "User",
+    });
+
+    render(<UserCard userId="1" />);
+
+    expect(await screen.findByText("test@example.com")).toBeInTheDocument();
   });
 
-  it("renders not found message when user is null", async () => {
-    const { useSuspenseQuery } = await import("@apollo/client/react");
-    vi.mocked(useSuspenseQuery).mockReturnValueOnce({
-      data: { userById: null },
-      error: undefined,
-    } as ReturnType<typeof useSuspenseQuery>);
+  it("renders not found message when user cannot be loaded", async () => {
+    vi.mocked(restGetUserById).mockRejectedValueOnce(
+      new Error("User not found."),
+    );
 
-    render(<UserCard userId="VXNlclR5cGU6OTk5" />);
+    render(<UserCard userId="999" />);
+
     expect(
-      screen.getByText(/is not created or could not be found/i),
+      await screen.findByText(/is not created or could not be found/i),
     ).toBeInTheDocument();
   });
 });

@@ -23,29 +23,6 @@ env:
   CELERY_RESULT_BACKEND: redis://localhost:6379/0
 
 jobs:
-  verify-schema:
-    name: Verify GraphQL Schema
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Backend Dependencies
-        uses: ./.github/actions/backend-setup
-
-      - name: Generate GraphQL Schema
-        working-directory: ./backend
-        run: |
-          mkdir -p ../frontend/schema
-          uv run strawberry export-schema backend.graphql.schema:schema > ../frontend/schema/schema.graphql
-
-      - name: Check Schema is up-to-date
-        run: |
-          if ! git diff --exit-code frontend/schema/schema.graphql; then
-            echo "::error::GraphQL schema is out of sync!"
-            exit 1
-          fi
-
   frontend-lint-and-test:
     name: Frontend Lint and Test
     runs-on: ubuntu-latest
@@ -148,22 +125,3 @@ jobs:
 
       - name: Run dependency audit
         run: uv run pip-audit --skip-editable
-
-  ios-swiftlint:
-    name: iOS SwiftLint
-    runs-on: macos-latest
-
-    defaults:
-      run:
-        working-directory: ./ios
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup mise
-        uses: jdx/mise-action@v3
-
-      - name: Install SwiftLint via mise
-        run: mise install swiftlint
-      - name: SwiftLint
-        run: swiftlint

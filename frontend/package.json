@@ -5,7 +5,6 @@
   "scripts": {
     "// --- LIFECYCLE ---": "",
     "dev": "next dev",
-    "prebuild": "pnpm codegen",
     "build": "next build",
     "start": "next start",
     "validate": "pnpm check && pnpm check:types && pnpm test:unit:run && pnpm test:story:run && pnpm build",
@@ -31,26 +30,15 @@
     "// --- STORYBOOK ---": "",
     "storybook": "storybook dev -p 6006 --no-open --disable-telemetry",
     "storybook:dev": "pnpm storybook",
-    "storybook:build": "storybook build --disable-telemetry",
-    "// --- CODEGEN ---": "",
-    "codegen": "graphql-codegen --config codegen.yml",
-    "codegen:watch": "graphql-codegen --config codegen.yml --watch"
+    "storybook:build": "storybook build --disable-telemetry"
   },
   "dependencies": {
-    "@apollo/client": "^4.1.4",
-    "@apollo/client-integration-nextjs": "^0.14.4",
-    "graphql": "^16.12.0",
     "next": "16.1.6",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.2",
-    "@graphql-codegen/cli": "^6.1.1",
-    "@graphql-codegen/typescript": "^5.0.7",
-    "@graphql-codegen/typescript-operations": "^5.0.7",
-    "@graphql-codegen/typescript-react-apollo": "^4.4.0",
-    "@graphql-typed-document-node/core": "^3.2.0",
     "@mdx-js/react": "^3.1.1",
     "@playwright/test": "^1.58.2",
     "@storybook/addon-a11y": "^10.2.9",

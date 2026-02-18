@@ -8,16 +8,12 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-0074D9?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
 ![Celery](https://img.shields.io/badge/Celery-5.6-37814A?style=for-the-badge&logo=celery&logoColor=white)
-![GraphQL](https://img.shields.io/badge/GraphQL-E10098?style=for-the-badge&logo=graphql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-0074D9?style=for-the-badge&logo=docker&logoColor=white)
 ![Task](https://img.shields.io/badge/Task-43B883?style=for-the-badge&logo=task&logoColor=white)
-![Swift](https://img.shields.io/badge/Swift-6.2-F05138?style=for-the-badge&logo=swift&logoColor=white)
-![iOS](https://img.shields.io/badge/iOS-26-000000?style=for-the-badge&logo=apple&logoColor=white)
 
 A full-stack application template with a Python (Litestar) backend and a
-TypeScript (Next.js) frontend, connected via GraphQL and REST, plus an optional
-SwiftUI iOS client. Ideal for hackathons and rapid prototyping, designed to
-smoothly evolve from a PoC into an MVP.
+TypeScript (Next.js) frontend, connected via REST APIs. Ideal for hackathons
+and rapid prototyping, designed to smoothly evolve from a PoC into an MVP.
 
 ## 📚 Table of Contents
 
@@ -27,7 +23,6 @@ smoothly evolve from a PoC into an MVP.
     - [Backend](#backend)
     - [Frontend](#frontend)
     - [Tooling](#tooling)
-    - [Mobile (iOS)](#mobile-ios)
   - [🚀 Getting Started](#-getting-started)
     - [Prerequisites](#prerequisites)
     - [Scripted setup (recommended)](#scripted-setup-recommended)
@@ -35,7 +30,6 @@ smoothly evolve from a PoC into an MVP.
       - [Local environment](#local-environment)
       - [Start services](#start-services)
   - [💻 Developer Experience](#-developer-experience)
-  - [📱 iOS App](#-ios-app)
   - [📏 Rules System](#-rules-system)
   - [🌐 Production Deployment](#-production-deployment)
   - [⚙️ Development Tasks](#️-development-tasks)
@@ -50,7 +44,6 @@ smoothly evolve from a PoC into an MVP.
 - **[Python][]** – Core programming language for backend.
 - **[Litestar][]** – High-performance ASGI framework for modern Python web apps.
 - **[Advanced Alchemy][]** – SQLAlchemy integration (async) + migrations tooling.
-- **[GraphQL][]** – API query language for flexible data fetching.
 - **[REST][]** – Resource-oriented APIs over HTTP with JSON.
 - **[PostgreSQL][]** – Advanced open-source relational database known for reliability.
 - **[Redis][]** – In-memory data store for message brokering.
@@ -78,18 +71,11 @@ smoothly evolve from a PoC into an MVP.
 - **[Task][]** – Task runner designed for modern workflows.
 - **[pre-commit][]** – Manages and runs automated Git hooks.
 
-### Mobile (iOS)
-
-- **[Swift][]** – Primary language for the iOS client.
-- **[SwiftUI][]** – UI framework for modern iOS interfaces.
-- **[Xcode][]** – IDE and simulator for iOS development.
-
 ## 🚀 Getting Started
 
 ### Prerequisites
 
 - **[Docker Desktop][]**
-- **[Xcode][]** (for iOS development)
 
 ### Scripted setup (recommended)
 
@@ -194,12 +180,6 @@ task flower:dev
     task backend:create-admin-user
     ```
 
-1. Generate frontend code based on the backend API:
-
-    ```bash
-    task frontend:codegen
-    ```
-
 1. Start frontend:
 
     ```bash
@@ -229,7 +209,6 @@ The services will be available at:
 - [Frontend Application](http://localhost:3000)
 - [Backend Health Check](http://localhost:8000/health)
 - [Admin UI](http://localhost:8000/admin)
-- [GraphQL Endpoint (GraphiQL)](http://localhost:8000/graphql)
 - [Flower Monitoring](http://localhost:5555)
 
 ## 💻 Developer Experience
@@ -241,19 +220,6 @@ This project is pre-configured for **VS Code** (or any fork like **Cursor** or
     set to `"None"` in [`.vscode/settings.json`](.vscode/settings.json). This
     avoids running two language servers simultaneously when the Python extension
     is enabled (see [official ty configuration][ty-editors]).
-
-## 📱 iOS App
-
-An iOS starter app lives in the [ios](ios) directory.
-
-1. Open [ios/ios.xcodeproj](ios/ios.xcodeproj) in Xcode.
-2. Select a simulator or device.
-3. Run the app from Xcode.
-
-Key entry points:
-
-- [ios/ios/iosApp.swift](ios/ios/iosApp.swift)
-- [ios/ios/ContentView.swift](ios/ios/ContentView.swift)
 
 ## 📏 Rules System
 
@@ -275,8 +241,6 @@ Antigravity).
   still delegating to the canonical instruction files.
 - [`frontend/AGENTS.md`](frontend/AGENTS.md) provides frontend-local scoping while
   still delegating to the canonical instruction files.
-- [`ios/AGENTS.md`](ios/AGENTS.md) provides iOS-local scoping while still
-  delegating to the canonical instruction files.
 
 ## 🌐 Production Deployment
 
@@ -331,7 +295,6 @@ This project is licensed under the [MIT License](./LICENSE).
 [celery]: https://docs.celeryq.dev/
 [docker desktop]: https://www.docker.com/products/docker-desktop/
 [flower]: https://flower.readthedocs.io/
-[graphql]: https://graphql.org/
 [litestar]: https://litestar.dev/
 [mise]: https://mise.jdx.dev/
 [mise-install]: https://mise.jdx.dev/getting-started.html
@@ -346,8 +309,6 @@ This project is licensed under the [MIT License](./LICENSE).
 [rest]: https://restfulapi.net/
 [ruff]: https://docs.astral.sh/ruff/
 [storybook]: https://storybook.js.org/
-[swift]: https://www.swift.org/
-[swiftui]: https://developer.apple.com/swiftui/
 [tailwind css]: https://tailwindcss.com/
 [task]: https://taskfile.dev/
 [ty]: https://docs.astral.sh/ty/
@@ -355,4 +316,3 @@ This project is licensed under the [MIT License](./LICENSE).
 [typescript]: https://www.typescriptlang.org/
 [uv]: https://docs.astral.sh/uv/
 [vitest]: https://vitest.dev/
-[xcode]: https://developer.apple.com/xcode/
