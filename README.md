@@ -8,14 +8,12 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-0074D9?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
 ![Celery](https://img.shields.io/badge/Celery-5.6-37814A?style=for-the-badge&logo=celery&logoColor=white)
-![GraphQL](https://img.shields.io/badge/GraphQL-E10098?style=for-the-badge&logo=graphql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-0074D9?style=for-the-badge&logo=docker&logoColor=white)
 ![Task](https://img.shields.io/badge/Task-43B883?style=for-the-badge&logo=task&logoColor=white)
 
 A full-stack application template with a Python (Litestar) backend and a
-TypeScript (Next.js) frontend, connected via GraphQL and REST. Ideal for
-hackathons and rapid prototyping, designed to smoothly evolve from a PoC into
-an MVP.
+TypeScript (Next.js) frontend, connected via REST APIs. Ideal for hackathons
+and rapid prototyping, designed to smoothly evolve from a PoC into an MVP.
 
 ## 📚 Table of Contents
 
@@ -46,7 +44,6 @@ an MVP.
 - **[Python][]** – Core programming language for backend.
 - **[Litestar][]** – High-performance ASGI framework for modern Python web apps.
 - **[Advanced Alchemy][]** – SQLAlchemy integration (async) + migrations tooling.
-- **[GraphQL][]** – API query language for flexible data fetching.
 - **[REST][]** – Resource-oriented APIs over HTTP with JSON.
 - **[PostgreSQL][]** – Advanced open-source relational database known for reliability.
 - **[Redis][]** – In-memory data store for message brokering.
@@ -183,12 +180,6 @@ task flower:dev
     task backend:create-admin-user
     ```
 
-1. Generate frontend code based on the backend API:
-
-    ```bash
-    task frontend:codegen
-    ```
-
 1. Start frontend:
 
     ```bash
@@ -218,7 +209,6 @@ The services will be available at:
 - [Frontend Application](http://localhost:3000)
 - [Backend Health Check](http://localhost:8000/health)
 - [Admin UI](http://localhost:8000/admin)
-- [GraphQL Endpoint (GraphiQL)](http://localhost:8000/graphql)
 - [Flower Monitoring](http://localhost:5555)
 
 ## 💻 Developer Experience
@@ -305,7 +295,6 @@ This project is licensed under the [MIT License](./LICENSE).
 [celery]: https://docs.celeryq.dev/
 [docker desktop]: https://www.docker.com/products/docker-desktop/
 [flower]: https://flower.readthedocs.io/
-[graphql]: https://graphql.org/
 [litestar]: https://litestar.dev/
 [mise]: https://mise.jdx.dev/
 [mise-install]: https://mise.jdx.dev/getting-started.html

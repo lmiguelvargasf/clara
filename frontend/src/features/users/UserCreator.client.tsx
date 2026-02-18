@@ -1,17 +1,25 @@
 "use client";
 
-import { useMutation } from "@apollo/client/react";
 import { Suspense, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
 import UserCard from "@/features/users/UserCard.client";
-import {
-  CreateUserDocument,
-  type CreateUserMutationVariables,
-} from "@/lib/graphql/graphql";
+import { restRegister } from "@/lib/restClient";
 
-type CreateUserInput = CreateUserMutationVariables["userInput"];
+type CreatedUser = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+};
 
-function buildRandomUserInput(): CreateUserInput {
+type RandomUserInput = {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+};
+
+function buildRandomUserInput(): RandomUserInput {
   const suffix = Math.random().toString(36).slice(2, 8);
   const stamp = Date.now().toString(36);
   const firstName = "Test";
@@ -27,31 +35,34 @@ function buildRandomUserInput(): CreateUserInput {
 
 export default function UserCreator() {
   const [createdUserId, setCreatedUserId] = useState<string | null>(null);
-  const [createUser, { data, loading, error }] = useMutation(
-    CreateUserDocument,
-    {
-      errorPolicy: "all",
-    },
-  );
+  const [createdUser, setCreatedUser] = useState<CreatedUser | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleCreate = async () => {
+    setLoading(true);
+    setErrorMessage(null);
     const userInput = buildRandomUserInput();
     try {
-      const result = await createUser({ variables: { userInput } });
-      const response = result.data?.createUser;
-      if (response?.user) {
-        setCreatedUserId(response.user.id);
-      }
-    } catch {
-      // The hook's `error` state handles display; avoid unhandled rejections.
+      const result = await restRegister(userInput);
+      const responseUser = result.user;
+      setCreatedUserId(String(responseUser.id));
+      setCreatedUser({
+        id: String(responseUser.id),
+        firstName: responseUser.first_name,
+        lastName: responseUser.last_name,
+        email: responseUser.email,
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to reach REST API. Check NEXT_PUBLIC_REST_ENDPOINT and that the backend is running.";
+      setErrorMessage(message);
+    } finally {
+      setLoading(false);
     }
   };
-
-  const createdUser = data?.createUser?.user;
-  const errorMessage =
-    error?.message === "Failed to fetch"
-      ? "Failed to reach GraphQL. Check NEXT_PUBLIC_GRAPHQL_ENDPOINT and that the backend is running."
-      : error?.message;
 
   return (
     <div className="space-y-3">

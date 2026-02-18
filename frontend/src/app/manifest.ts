@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Nova",
     short_name: "Nova",
     description:
-      "GraphQL-ready application template with a Litestar backend and Next.js.",
+      "REST-ready application template with a Litestar backend and Next.js.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

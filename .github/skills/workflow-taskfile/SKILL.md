@@ -1,15 +1,15 @@
 ---
 name: workflow-taskfile
 description: >
-  Use when running installs, dev servers, tests, lint/format, codegen, or
-  Docker lifecycle tasks; Taskfile is the source of truth.
+  Use when running installs, dev servers, tests, lint/format, or Docker
+  lifecycle tasks; Taskfile is the source of truth.
 ---
 
 # Workflow: Taskfile-first
 
 ## When to use
 
-- You need to install, run dev servers, lint/format, test, build, run codegen,
+- You need to install, run dev servers, lint/format, test, build,
   or manage Docker lifecycle.
 - You are unsure whether a workflow task exists.
 

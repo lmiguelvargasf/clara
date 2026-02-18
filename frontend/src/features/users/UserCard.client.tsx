@@ -1,35 +1,65 @@
 "use client";
 
-import { useSuspenseQuery } from "@apollo/client/react";
+import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
-import { GetUserByIdDocument } from "@/lib/graphql/graphql";
+import { restGetUserById } from "@/lib/restClient";
 
-function hasErrorCode(error: unknown, code: string): boolean {
-  if (!error || typeof error !== "object") return false;
-  const graphQLErrors = (error as { graphQLErrors?: unknown[] }).graphQLErrors;
-  if (!Array.isArray(graphQLErrors)) return false;
-  return graphQLErrors.some(
-    (e) =>
-      e &&
-      typeof e === "object" &&
-      (e as { extensions?: { code?: string } }).extensions?.code === code,
-  );
-}
+type UserEntry = {
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+};
 
 export default function UserCard({ userId }: { userId: string }) {
-  const { data, error } = useSuspenseQuery(GetUserByIdDocument, {
-    variables: { userId },
-    errorPolicy: "all",
-  });
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [user, setUser] = useState<UserEntry | null>(null);
 
-  const isNotFoundError = hasErrorCode(error, "NOT_FOUND");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage(null);
+    setNotFound(false);
 
-  if (error && !isNotFoundError) {
-    return <ErrorMessage message={error.message} />;
+    restGetUserById(userId)
+      .then((response) => {
+        if (!active) return;
+        setUser({
+          email: response.email,
+          firstName: response.first_name,
+          lastName: response.last_name,
+        });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const message =
+          error instanceof Error ? error.message : "Request failed.";
+        if (message.toLowerCase().includes("not found")) {
+          setNotFound(true);
+          return;
+        }
+        setErrorMessage(message);
+      })
+      .finally(() => {
+        if (!active) return;
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  if (loading) {
+    return <p>Loading user...</p>;
   }
 
-  const user = data?.userById;
-  if (!user) {
+  if (errorMessage) {
+    return <ErrorMessage message={errorMessage} />;
+  }
+
+  if (notFound || !user) {
     return <p>User with ID {userId} is not created or could not be found.</p>;
   }
 

@@ -173,9 +173,6 @@ main() {
   info "Installing Playwright browsers (if available)..."
   run_task_if_present frontend:playwright:install
 
-  info "Running codegen (if available)..."
-  run_task_if_present frontend:codegen
-
   info "Running migrations..."
   trap cleanup EXIT
   DB_STARTED=1
@@ -201,7 +198,6 @@ URLs:
   Frontend:  http://localhost:3000
   Backend:   http://localhost:8000/health
   Admin:     http://localhost:8000/admin (admin@local.dev / admin)
-  GraphQL:   http://localhost:8000/graphql
 EOF
 }
 

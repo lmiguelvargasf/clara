@@ -6,8 +6,6 @@
     "bradlc.vscode-tailwindcss",
     "charliermarsh.ruff",
     "christian-kohler.path-intellisense",
-    "graphql.vscode-graphql",
-    "graphql.vscode-graphql-syntax",
     "mikestead.dotenv",
     "ms-azuretools.vscode-docker",
     "ms-playwright.playwright",
