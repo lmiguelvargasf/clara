@@ -1,0 +1,47 @@
+# https://taskfile.dev
+
+version: '3'
+
+tasks:
+  tf:init:prod:
+    desc: Initialize Terraform for prod infra (expects infra/envs/prod/backend.hcl)
+    cmds:
+      - terraform -chdir=envs/prod init -backend-config=backend.hcl {{.CLI_ARGS}}
+
+  tf:plan:prod:
+    desc: Plan Terraform changes for prod infra
+    cmds:
+      - terraform -chdir=envs/prod plan {{.CLI_ARGS}}
+
+  tf:apply:prod:
+    desc: Apply Terraform changes for prod infra
+    cmds:
+      - terraform -chdir=envs/prod apply {{.CLI_ARGS}}
+
+  tf:apply:prod:bootstrap:
+    desc: Bootstrap prod infra prerequisites only (APIs, registry, IAM, secrets, Cloud SQL instance/database)
+    cmds:
+      - |
+        terraform -chdir=envs/prod apply \
+          -var='bootstrap_mode=true' \
+          -target=google_project_service.required \
+          -target=module.artifact_registry \
+          -target=module.iam \
+          -target=module.secrets \
+          -target=module.cloud_sql \
+          {{.CLI_ARGS}}
+
+  tf:destroy:prod:
+    desc: Destroy Terraform-managed prod infra
+    cmds:
+      - terraform -chdir=envs/prod destroy {{.CLI_ARGS}}
+
+  tf:fmt:
+    desc: Format Terraform code under infra/
+    cmds:
+      - terraform fmt -recursive {{.CLI_ARGS}}
+
+  tf:validate:prod:
+    desc: Validate Terraform config for prod infra (run init first)
+    cmds:
+      - terraform -chdir=envs/prod validate {{.CLI_ARGS}}

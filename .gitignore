@@ -6,3 +6,17 @@
 # generated rules
 .cursor/rules
 .agent/rules
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+infra/envs/prod/backend.hcl

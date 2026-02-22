@@ -27,6 +27,7 @@ vars:
   DOCKER_COMPOSE: COMPOSE_PROJECT_NAME={{.COMPOSE_PROJECT_NAME}} POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} docker compose
   BACKEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} CELERY_BROKER_URL={{.WORKTREE_CELERY_BROKER_URL}} CELERY_RESULT_BACKEND={{.WORKTREE_CELERY_RESULT_BACKEND}} task -d backend
   FRONTEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} task -d frontend
+  INFRA_TASK: task -d infra
   ENSURE_POSTGIS_CMD: >-
     {{.DOCKER_COMPOSE}} exec -T db sh -lc '
     for i in 1 2 3 4 5; do psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS postgis" && exit 0; sleep 1; done; exit 1
@@ -89,6 +90,41 @@ tasks:
     desc: Stop all services and remove volumes
     cmds:
       - "{{.DOCKER_COMPOSE}} down -v"
+
+  infra:tf:init:prod:
+    desc: Initialize Terraform for prod infra (expects infra/envs/prod/backend.hcl)
+    cmds:
+      - "{{.INFRA_TASK}} tf:init:prod -- {{.CLI_ARGS}}"
+
+  infra:tf:plan:prod:
+    desc: Plan Terraform changes for prod infra
+    cmds:
+      - "{{.INFRA_TASK}} tf:plan:prod -- {{.CLI_ARGS}}"
+
+  infra:tf:apply:prod:
+    desc: Apply Terraform changes for prod infra
+    cmds:
+      - "{{.INFRA_TASK}} tf:apply:prod -- {{.CLI_ARGS}}"
+
+  infra:tf:apply:prod:bootstrap:
+    desc: Bootstrap prod infra prerequisites only (APIs, registry, IAM, secrets, Cloud SQL instance/database)
+    cmds:
+      - "{{.INFRA_TASK}} tf:apply:prod:bootstrap -- {{.CLI_ARGS}}"
+
+  infra:tf:destroy:prod:
+    desc: Destroy Terraform-managed prod infra
+    cmds:
+      - "{{.INFRA_TASK}} tf:destroy:prod -- {{.CLI_ARGS}}"
+
+  infra:tf:fmt:
+    desc: Format Terraform code under infra/
+    cmds:
+      - "{{.INFRA_TASK}} tf:fmt -- {{.CLI_ARGS}}"
+
+  infra:tf:validate:prod:
+    desc: Validate Terraform config for prod infra (run init first)
+    cmds:
+      - "{{.INFRA_TASK}} tf:validate:prod -- {{.CLI_ARGS}}"
 
   backend:install:
     desc: Install backend dependencies
