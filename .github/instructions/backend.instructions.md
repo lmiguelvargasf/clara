@@ -39,6 +39,17 @@ applyTo: "backend/**/*, Taskfile.yml, compose.yaml"
   apply it.
 - Prefer Taskfile workflows. If a required workflow is missing,
   add a Task target rather than documenting manual commands.
+- AI agents must not hand-create migration files from scratch.
+- AI agents must generate migration files using Taskfile commands only.
+- Default migration generation path for AI agents: `task backend:migrations:make`
+  (autogenerate).
+- If autogenerate is insufficient (for example: data backfills, custom SQL,
+  ordering-sensitive upgrades/downgrades), AI agents must use
+  `task backend:migrations:make:empty` and then manually populate
+  `schema_upgrades`, `data_upgrades`, `schema_downgrades`, and
+  `data_downgrades` as needed.
+- AI agents may edit migration contents after generation, including custom
+  upgrade/downgrade data logic.
 - If migrations are executed, validate reversibility by running
   `task backend:migrations:migrate` and `task backend:migrations:revert`, then
   re-apply migrations unless instructed otherwise.
@@ -104,6 +115,9 @@ backend/src/backend/
    - Add the new view to `ADMIN_VIEWS`.
 7. Migration
    - Generate and apply a migration using Taskfile targets.
+   - For AI agents: use `task backend:migrations:make` by default; use
+     `task backend:migrations:make:empty` only when autogenerate is not
+     sufficient, then fill the migration manually.
 
 ## Validation workflow
 
