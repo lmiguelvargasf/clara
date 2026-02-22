@@ -45,3 +45,93 @@ tasks:
     desc: Validate Terraform config for prod infra (run init first)
     cmds:
       - terraform -chdir=envs/prod validate {{.CLI_ARGS}}
+
+  tf:output:prod:
+    desc: Show Terraform outputs for prod infra
+    cmds:
+      - terraform -chdir=envs/prod output {{.CLI_ARGS}}
+
+  vm:info:prod:
+    desc: Show key VM deployment outputs (requires runtime_platform=vm and applied infra)
+    cmds:
+      - |
+        terraform -chdir=envs/prod output runtime_platform
+        terraform -chdir=envs/prod output vm_instance_name
+        terraform -chdir=envs/prod output vm_zone
+        terraform -chdir=envs/prod output vm_public_ip
+        terraform -chdir=envs/prod output vm_app_url
+
+  vm:health:prod:
+    desc: Curl the backend /health endpoint using the VM app URL from Terraform outputs
+    cmds:
+      - curl "$(terraform -chdir=envs/prod output -raw vm_app_url)/health" {{.CLI_ARGS}}
+
+  vm:ssh:prod:
+    desc: SSH to the backend VM using Terraform outputs
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+
+  vm:serial:prod:
+    desc: Show VM serial port output (startup-script logs)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute instances get-serial-port-output "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+
+  vm:status:prod:
+    desc: Check backend and Cloud SQL proxy systemd service status on the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo systemctl status cloud-sql-proxy --no-pager && sudo systemctl status clara-backend --no-pager"
+
+  vm:logs:startup:prod:
+    desc: Tail startup-script logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u google-startup-scripts.service -n 300 --no-pager"
+
+  vm:logs:backend:prod:
+    desc: Tail backend service logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u clara-backend -n 300 --no-pager"
+
+  vm:logs:proxy:prod:
+    desc: Tail Cloud SQL proxy logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u cloud-sql-proxy -n 300 --no-pager"
+
+  vm:restart:backend:prod:
+    desc: Restart the backend systemd service on the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"
+
+  vm:deploy:main:prod:
+    desc: Pull latest main on the VM, sync backend deps, and restart the backend service
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo -u clara -H bash -lc 'cd /opt/clara && git fetch origin && git checkout main && git reset --hard origin/main && /home/clara/.local/bin/uv sync --directory /opt/clara/backend' && sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"

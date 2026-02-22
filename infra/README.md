@@ -94,6 +94,80 @@ Why `terraform_runner_cidr` is required:
 - Cloud SQL authorized networks are restricted to this CIDR to keep the blast
   radius small
 
+## Persistent Operator Setup (No Shell Exports Required)
+
+You do not need to keep `PROJECT_ID`, `PROJECT_NUMBER`, or VM IPs exported in
+your shell between sessions.
+
+Use these as the durable sources of truth instead:
+
+- `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars`
+  for project/region/runtime settings
+- `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl`
+  for Terraform state backend config
+- Terraform outputs for runtime values (VM name/zone/IP/URL)
+
+Recommended one-time `gcloud` setup (persists across shells):
+
+```bash
+gcloud config set project clara-prod-hack
+gcloud auth application-default set-quota-project clara-prod-hack
+```
+
+Notes:
+
+- `PROJECT_NUMBER` is usually not worth storing; derive it only when needed:
+
+  ```bash
+  gcloud projects describe clara-prod-hack --format='value(projectNumber)'
+  ```
+
+- If your public IP changes, update:
+
+  - `terraform_runner_cidr`
+  - `vm_ssh_allowed_cidrs`
+  - `vm_app_allowed_cidrs` (if you restricted it to your IP)
+
+  in `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars`, then apply.
+
+## Day-to-Day Commands (Root Taskfile)
+
+These commands are designed so you do not need to re-export shell variables.
+They read Terraform outputs directly.
+
+Terraform / outputs:
+
+```bash
+task infra:tf:output:prod
+task infra:tf:output:prod -- -raw vm_app_url
+```
+
+VM operations:
+
+```bash
+task infra:vm:info:prod
+task infra:vm:health:prod
+task infra:vm:ssh:prod
+task infra:vm:serial:prod
+task infra:vm:status:prod
+task infra:vm:logs:startup:prod
+task infra:vm:logs:backend:prod
+task infra:vm:logs:proxy:prod
+task infra:vm:restart:backend:prod
+task infra:vm:deploy:main:prod
+```
+
+Tips:
+
+- One-off remote command without opening a shell:
+
+  ```bash
+  task infra:vm:ssh:prod -- --command="sudo systemctl status clara-backend --no-pager"
+  ```
+
+- `infra:vm:deploy:main:prod` pulls the latest `main` on the VM, runs
+  `uv sync` in `/opt/clara/backend`, and restarts the backend service.
+
 ## Apply Workflow (Staged)
 
 Because secrets are created as containers only (no versions) and PostGIS

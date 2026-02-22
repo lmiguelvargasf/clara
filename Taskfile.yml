@@ -126,6 +126,61 @@ tasks:
     cmds:
       - "{{.INFRA_TASK}} tf:validate:prod -- {{.CLI_ARGS}}"
 
+  infra:tf:output:prod:
+    desc: Show Terraform outputs for prod infra
+    cmds:
+      - "{{.INFRA_TASK}} tf:output:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:info:prod:
+    desc: Show key VM deployment outputs (instance/zone/IP/URL)
+    cmds:
+      - "{{.INFRA_TASK}} vm:info:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:health:prod:
+    desc: Curl the backend /health endpoint using the VM app URL
+    cmds:
+      - "{{.INFRA_TASK}} vm:health:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:ssh:prod:
+    desc: SSH to the prod backend VM using Terraform outputs
+    cmds:
+      - "{{.INFRA_TASK}} vm:ssh:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:serial:prod:
+    desc: Show VM serial output (startup-script logs)
+    cmds:
+      - "{{.INFRA_TASK}} vm:serial:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:status:prod:
+    desc: Check cloud-sql-proxy and clara-backend systemd services on the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:status:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:logs:startup:prod:
+    desc: Show startup-script logs from the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:logs:startup:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:logs:backend:prod:
+    desc: Show backend service logs from the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:logs:backend:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:logs:proxy:prod:
+    desc: Show Cloud SQL proxy logs from the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:logs:proxy:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:restart:backend:prod:
+    desc: Restart the backend systemd service on the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:restart:backend:prod -- {{.CLI_ARGS}}"
+
+  infra:vm:deploy:main:prod:
+    desc: Pull latest main on the VM, sync backend deps, and restart the backend
+    cmds:
+      - "{{.INFRA_TASK}} vm:deploy:main:prod -- {{.CLI_ARGS}}"
+
   backend:install:
     desc: Install backend dependencies
     cmds:
