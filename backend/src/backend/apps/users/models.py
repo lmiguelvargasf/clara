@@ -1,6 +1,7 @@
 import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from advanced_alchemy.base import IdentityAuditBase
 from advanced_alchemy.types import DateTimeUTC
@@ -18,6 +19,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.apps.mixins import SoftDeleteMixin
+
+if TYPE_CHECKING:
+    from backend.apps.addresses.models import AddressAssignmentModel, AddressOwnerModel
 
 
 class UserType(StrEnum):
@@ -95,7 +99,6 @@ class CustomerProfileModel(IdentityAuditBase):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), unique=True, index=True)
     phone_number: Mapped[str | None] = mapped_column(String(32), default=None)
-    cleaning_address: Mapped[str | None] = mapped_column(Text, default=None)
     profile_picture_url: Mapped[str | None] = mapped_column(String(2048), default=None)
     status: Mapped[CustomerStatus] = mapped_column(
         SQLAlchemyEnum(
@@ -111,6 +114,21 @@ class CustomerProfileModel(IdentityAuditBase):
     user: Mapped[UserModel] = relationship(
         back_populates="customer_profile", lazy="selectin"
     )
+    address_owner: Mapped[AddressOwnerModel | None] = relationship(
+        "AddressOwnerModel",
+        back_populates="customer_profile",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+        passive_deletes=True,
+    )
+
+    @property
+    def address_assignments(self) -> list[AddressAssignmentModel]:
+        if self.address_owner is None:
+            return []
+        return list(self.address_owner.assignments)
 
 
 class CleanerProfileModel(IdentityAuditBase):
@@ -143,3 +161,18 @@ class CleanerProfileModel(IdentityAuditBase):
     user: Mapped[UserModel] = relationship(
         back_populates="cleaner_profile", lazy="selectin"
     )
+    address_owner: Mapped[AddressOwnerModel | None] = relationship(
+        "AddressOwnerModel",
+        back_populates="cleaner_profile",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+        passive_deletes=True,
+    )
+
+    @property
+    def address_assignments(self) -> list[AddressAssignmentModel]:
+        if self.address_owner is None:
+            return []
+        return list(self.address_owner.assignments)

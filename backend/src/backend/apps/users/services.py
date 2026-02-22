@@ -8,6 +8,8 @@ from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.apps.addresses.services import AddressService
+
 from .models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -218,6 +220,16 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
 
         try:
             db_session.add(user)
+            await db_session.flush()
+            address_service = AddressService(db_session)
+            if customer_profile is not None:
+                await address_service.ensure_customer_profile_owner(
+                    customer_profile_id=customer_profile.id
+                )
+            if cleaner_profile is not None:
+                await address_service.ensure_cleaner_profile_owner(
+                    cleaner_profile_id=cleaner_profile.id
+                )
             await db_session.commit()
         except IntegrityError as exc:
             await db_session.rollback()
@@ -237,7 +249,6 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         last_name: str,
         is_active: bool = True,
         phone_number: str | None = None,
-        cleaning_address: str | None = None,
         profile_picture_url: str | None = None,
         status: CustomerStatus = CustomerStatus.ACTIVE,
     ) -> UserModel:
@@ -252,7 +263,6 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
             is_active=is_active,
             customer_profile=CustomerProfileModel(
                 phone_number=phone_number,
-                cleaning_address=cleaning_address,
                 profile_picture_url=profile_picture_url,
                 status=status,
             ),

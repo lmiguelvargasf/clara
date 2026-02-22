@@ -70,9 +70,18 @@ async def worker_test_database(test_db_name: str) -> AsyncIterator[str]:
         if not exists:
             await conn.execute(text(f'CREATE DATABASE "{test_db_name}"'))
 
+    test_db_admin_engine = create_async_engine(
+        build_connection_string(db_name=test_db_name),
+        pool_pre_ping=True,
+        isolation_level="AUTOCOMMIT",
+    )
+    async with test_db_admin_engine.connect() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+
     try:
         yield test_db_name
     finally:
+        await test_db_admin_engine.dispose()
         async with admin_engine.connect() as conn:
             await conn.execute(
                 text(

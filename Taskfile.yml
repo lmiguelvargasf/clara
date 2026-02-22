@@ -27,6 +27,10 @@ vars:
   DOCKER_COMPOSE: COMPOSE_PROJECT_NAME={{.COMPOSE_PROJECT_NAME}} POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} docker compose
   BACKEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} CELERY_BROKER_URL={{.WORKTREE_CELERY_BROKER_URL}} CELERY_RESULT_BACKEND={{.WORKTREE_CELERY_RESULT_BACKEND}} task -d backend
   FRONTEND_TASK: POSTGRES_PORT={{.WORKTREE_POSTGRES_PORT}} REDIS_PORT={{.WORKTREE_REDIS_PORT}} task -d frontend
+  ENSURE_POSTGIS_CMD: >-
+    {{.DOCKER_COMPOSE}} exec -T db sh -lc '
+    for i in 1 2 3 4 5; do psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS postgis" && exit 0; sleep 1; done; exit 1
+    '
 
 tasks:
   infra:env:
@@ -45,9 +49,10 @@ tasks:
       - "{{.DOCKER_COMPOSE}} pull"
 
   db:up:
-    desc: Start only database service
+    desc: Start only database service and ensure PostGIS extension
     cmds:
       - "{{.DOCKER_COMPOSE}} up db --wait"
+      - "{{.ENSURE_POSTGIS_CMD}}"
 
   redis:up:
     desc: Start only redis service
@@ -55,9 +60,10 @@ tasks:
       - "{{.DOCKER_COMPOSE}} up redis --wait"
 
   infra:up:
-    desc: Start all infrastructure services (db, redis)
+    desc: Start all infrastructure services (db, redis) and ensure PostGIS extension
     cmds:
       - "{{.DOCKER_COMPOSE}} up --wait"
+      - "{{.ENSURE_POSTGIS_CMD}}"
 
   db:stop:
     desc: Stop database service

@@ -13,7 +13,7 @@ class CustomerProfileAdminView(ModelView):
     exclude_fields_from_create = ("created_at", "updated_at")
     exclude_fields_from_edit = ("created_at", "updated_at")
 
-    searchable_fields = ("phone_number", "cleaning_address")
+    searchable_fields = ("phone_number",)
     sortable_fields = ("id", "status", "created_at", "updated_at")
 
     async def before_create(
