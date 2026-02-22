@@ -31,6 +31,12 @@ down_revision = "8a6d6df4b0bf"
 branch_labels = None
 depends_on = None
 
+POSTGIS_EXTENSION_REQUIRED_MESSAGE = (
+    "The PostGIS extension is required before applying this migration. "
+    "Install it in the target database with a privileged role "
+    "(for example: CREATE EXTENSION postgis) and re-run the migration."
+)
+
 
 def upgrade() -> None:
     with warnings.catch_warnings():
@@ -67,11 +73,21 @@ def _address_label_enum() -> sa.Enum:
     )
 
 
+def _require_postgis_extension() -> None:
+    bind = op.get_bind()
+    postgis_installed = bind.scalar(
+        sa.text("SELECT 1 FROM pg_extension WHERE extname = 'postgis'")
+    )
+    if postgis_installed:
+        return
+    raise RuntimeError(POSTGIS_EXTENSION_REQUIRED_MESSAGE)
+
+
 def schema_upgrades() -> None:
     address_owner_kind_enum = _address_owner_kind_enum()
     address_label_enum = _address_label_enum()
 
-    op.execute(sa.text("CREATE EXTENSION IF NOT EXISTS postgis"))
+    _require_postgis_extension()
 
     op.create_table(
         "address",
