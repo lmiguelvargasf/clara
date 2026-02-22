@@ -1,15 +1,58 @@
+from __future__ import annotations
+
 import datetime
+from decimal import Decimal
+from enum import StrEnum
 
 from advanced_alchemy.base import IdentityAuditBase
 from advanced_alchemy.types import DateTimeUTC
-from sqlalchemy import Boolean, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy import (
+    Enum as SQLAlchemyEnum,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.apps.mixins import SoftDeleteMixin
 
 
+class UserType(StrEnum):
+    ADMIN = "admin"
+    CUSTOMER = "customer"
+    CLEANER = "cleaner"
+
+
+class CustomerStatus(StrEnum):
+    ACTIVE = "active"
+    PENDING = "pending"
+    SUSPENDED = "suspended"
+    CLOSED = "closed"
+
+
+class CleanerBackgroundCheckStatus(StrEnum):
+    VERIFIED = "verified"
+    PENDING = "pending"
+    REJECTED = "rejected"
+
+
+def _enum_values(enum_cls: type[StrEnum]) -> list[str]:
+    return [item.value for item in enum_cls]
+
+
 class UserModel(SoftDeleteMixin, IdentityAuditBase):
     __tablename__ = "user"
+    __table_args__ = (
+        CheckConstraint(
+            "is_admin = (user_type = 'admin')",
+            name="ck_user_is_admin_matches_user_type",
+        ),
+    )
 
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -17,9 +60,88 @@ class UserModel(SoftDeleteMixin, IdentityAuditBase):
     first_name: Mapped[str] = mapped_column(String(255))
     last_name: Mapped[str] = mapped_column(String(255))
 
+    user_type: Mapped[UserType] = mapped_column(
+        SQLAlchemyEnum(
+            UserType,
+            name="user_type",
+            native_enum=False,
+            values_callable=_enum_values,
+        ),
+        default=UserType.CUSTOMER,
+        index=True,
+    )
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     last_login_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTimeUTC(timezone=True), default=None
+    )
+    customer_profile: Mapped[CustomerProfileModel | None] = relationship(
+        back_populates="user",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+    )
+    cleaner_profile: Mapped[CleanerProfileModel | None] = relationship(
+        back_populates="user",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+    )
+
+
+class CustomerProfileModel(IdentityAuditBase):
+    __tablename__ = "customer_profile"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), unique=True, index=True)
+    phone_number: Mapped[str | None] = mapped_column(String(32), default=None)
+    cleaning_address: Mapped[str | None] = mapped_column(Text, default=None)
+    profile_picture_url: Mapped[str | None] = mapped_column(String(2048), default=None)
+    status: Mapped[CustomerStatus] = mapped_column(
+        SQLAlchemyEnum(
+            CustomerStatus,
+            name="customer_status",
+            native_enum=False,
+            values_callable=_enum_values,
+        ),
+        default=CustomerStatus.ACTIVE,
+        index=True,
+    )
+
+    user: Mapped[UserModel] = relationship(
+        back_populates="customer_profile", lazy="selectin"
+    )
+
+
+class CleanerProfileModel(IdentityAuditBase):
+    __tablename__ = "cleaner_profile"
+    __table_args__ = (
+        CheckConstraint(
+            "average_rating IS NULL OR (average_rating >= 0 AND average_rating <= 5)",
+            name="ck_cleaner_profile_average_rating_range",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), unique=True, index=True)
+    phone_number: Mapped[str] = mapped_column(String(32))
+    profile_picture_url: Mapped[str | None] = mapped_column(String(2048), default=None)
+    background_check_status: Mapped[CleanerBackgroundCheckStatus] = mapped_column(
+        SQLAlchemyEnum(
+            CleanerBackgroundCheckStatus,
+            name="cleaner_background_check_status",
+            native_enum=False,
+            values_callable=_enum_values,
+        ),
+        index=True,
+    )
+    identity_document_number: Mapped[str] = mapped_column(String(128))
+    identity_document_picture_url: Mapped[str] = mapped_column(String(2048))
+    average_rating: Mapped[Decimal | None] = mapped_column(Numeric(3, 2), default=None)
+    background_check_consent: Mapped[bool] = mapped_column(Boolean)
+    bio: Mapped[str | None] = mapped_column(Text, default=None)
+
+    user: Mapped[UserModel] = relationship(
+        back_populates="cleaner_profile", lazy="selectin"
     )

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from backend.application import create_app
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import UserModel, UserType
 
 
 @pytest.fixture
@@ -49,6 +49,7 @@ async def test_admin_login_success(
                 password_hash=ph.hash("TestPassword123"),
                 first_name="Admin",
                 last_name="User",
+                user_type=UserType.ADMIN,
                 is_admin=True,
                 is_active=True,
             )

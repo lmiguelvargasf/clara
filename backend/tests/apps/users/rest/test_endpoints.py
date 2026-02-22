@@ -11,7 +11,12 @@ from litestar.status_codes import (
 from litestar.testing import AsyncTestClient
 from sqlalchemy import select
 
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import (
+    CustomerProfileModel,
+    CustomerStatus,
+    UserModel,
+    UserType,
+)
 from backend.auth.jwt import jwt_auth
 
 pytestmark = pytest.mark.integration
@@ -51,7 +56,13 @@ async def test_rest_soft_delete_reactivates_user(
             select(UserModel).where(UserModel.email == payload["email"])
         )
         assert user is not None
+        assert user.user_type is UserType.CUSTOMER
         assert user.deleted_at is not None
+        profile = await session.scalar(
+            select(CustomerProfileModel).where(CustomerProfileModel.user_id == user.id)
+        )
+        assert profile is not None
+        assert profile.status is CustomerStatus.ACTIVE
 
     login_response = await rest_client.post(
         "/api/auth/login",

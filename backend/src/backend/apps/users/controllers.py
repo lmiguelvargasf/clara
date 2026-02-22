@@ -61,13 +61,12 @@ class AuthController(Controller):
     ) -> LoginResponse:
         users_service = UserService(db_session)
         try:
-            user = await users_service.create_user_account(
+            user = await users_service.create_customer_account(
                 db_session=db_session,
                 email=data.email,
                 password=data.password,
                 first_name=data.first_name,
                 last_name=data.last_name,
-                is_admin=False,
                 is_active=True,
             )
         except UserAlreadyExistsError:
