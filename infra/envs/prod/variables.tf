@@ -1,7 +1,18 @@
 variable "bootstrap_mode" {
-  description = "Bootstrap mode provisions only prerequisites (no DB users, PostGIS, or Cloud Run)."
+  description = "Bootstrap mode provisions only prerequisites (no DB users, PostGIS, or runtime service)."
   type        = bool
   default     = false
+}
+
+variable "runtime_platform" {
+  description = "Backend runtime platform to provision after bootstrap (cloud_run or vm)."
+  type        = string
+  default     = "cloud_run"
+
+  validation {
+    condition     = contains(["cloud_run", "vm"], var.runtime_platform)
+    error_message = "runtime_platform must be either \"cloud_run\" or \"vm\"."
+  }
 }
 
 variable "project_id" {
@@ -82,6 +93,12 @@ variable "cloud_sql_database_version" {
   default     = "POSTGRES_16"
 }
 
+variable "cloud_sql_edition" {
+  description = "Cloud SQL edition."
+  type        = string
+  default     = "ENTERPRISE"
+}
+
 variable "cloud_sql_deletion_protection" {
   description = "Enable deletion protection for the Cloud SQL instance."
   type        = bool
@@ -118,6 +135,12 @@ variable "allow_unauthenticated" {
   default     = true
 }
 
+variable "cloud_run_deletion_protection" {
+  description = "Enable deletion protection for the Cloud Run service (set false before decommissioning Cloud Run)."
+  type        = bool
+  default     = true
+}
+
 variable "ingress" {
   description = "Cloud Run ingress mode."
   type        = string
@@ -139,4 +162,133 @@ variable "celery_result_backend" {
   description = "Placeholder Celery result backend URL required by backend settings (Redis infra is out of scope)."
   type        = string
   default     = "redis://placeholder.invalid:6379/0"
+}
+
+variable "vm_zone" {
+  description = "Compute Engine zone for VM runtime (required when runtime_platform=vm)."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.runtime_platform != "vm" || (var.vm_zone != null && trimspace(var.vm_zone) != "")
+    error_message = "vm_zone must be set when runtime_platform is vm."
+  }
+}
+
+variable "vm_machine_type" {
+  description = "Compute Engine machine type for the backend VM."
+  type        = string
+  default     = "e2-medium"
+}
+
+variable "vm_network" {
+  description = "VPC network name for the backend VM."
+  type        = string
+  default     = "default"
+}
+
+variable "vm_subnetwork" {
+  description = "Optional subnetwork for the backend VM (null uses default for the selected zone)."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "vm_boot_image" {
+  description = "Boot image (or image family reference) for the backend VM."
+  type        = string
+  default     = "projects/debian-cloud/global/images/family/debian-12"
+}
+
+variable "vm_boot_disk_size_gb" {
+  description = "Boot disk size for the backend VM."
+  type        = number
+  default     = 30
+}
+
+variable "vm_create_static_ip" {
+  description = "Whether to reserve a static external IP for the backend VM."
+  type        = bool
+  default     = true
+}
+
+variable "vm_ssh_allowed_cidrs" {
+  description = "CIDR blocks allowed to SSH to the VM. Defaults to [terraform_runner_cidr] when null."
+  type        = list(string)
+  default     = null
+  nullable    = true
+}
+
+variable "vm_app_allowed_cidrs" {
+  description = "CIDR blocks allowed to reach the backend app port. Defaults to [0.0.0.0/0] when null."
+  type        = list(string)
+  default     = null
+  nullable    = true
+}
+
+variable "vm_app_port" {
+  description = "Backend HTTP port on the VM."
+  type        = number
+  default     = 8000
+}
+
+variable "vm_additional_instance_tags" {
+  description = "Additional network tags to attach to the backend VM."
+  type        = list(string)
+  default     = []
+}
+
+variable "vm_repo_ssh_url" {
+  description = "Git SSH URL for the repository cloned onto the backend VM (required when runtime_platform=vm)."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = (
+      var.runtime_platform != "vm" ||
+      (var.vm_repo_ssh_url != null && trimspace(var.vm_repo_ssh_url) != "")
+    )
+    error_message = "vm_repo_ssh_url must be set when runtime_platform is vm."
+  }
+}
+
+variable "vm_repo_branch" {
+  description = "Git branch deployed on the backend VM."
+  type        = string
+  default     = "main"
+}
+
+variable "vm_github_deploy_key_secret_id" {
+  description = "Secret Manager secret ID containing the private GitHub deploy key (required when runtime_platform=vm)."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = (
+      var.runtime_platform != "vm" ||
+      (var.vm_github_deploy_key_secret_id != null && trimspace(var.vm_github_deploy_key_secret_id) != "")
+    )
+    error_message = "vm_github_deploy_key_secret_id must be set when runtime_platform is vm."
+  }
+}
+
+variable "vm_cloud_sql_proxy_version" {
+  description = "Cloud SQL Auth Proxy version installed on the backend VM."
+  type        = string
+  default     = "2.18.2"
+}
+
+variable "vm_python_version" {
+  description = "Python version installed via uv on the backend VM."
+  type        = string
+  default     = "3.14"
+}
+
+variable "vm_app_user" {
+  description = "Linux user that owns the repo checkout and runs the backend service on the VM."
+  type        = string
+  default     = "clara"
 }

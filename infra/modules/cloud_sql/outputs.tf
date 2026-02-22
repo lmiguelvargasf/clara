@@ -32,5 +32,5 @@ output "db_user_name" {
 
 output "postgres_admin_username" {
   description = "Postgres admin username used for extension automation."
-  value       = var.postgres_admin_username
+  value       = coalesce(try(google_sql_user.postgres_admin[0].name, null), var.postgres_admin_username)
 }

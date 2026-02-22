@@ -18,6 +18,12 @@ variable "database_version" {
   type        = string
 }
 
+variable "edition" {
+  description = "Cloud SQL edition (for example, ENTERPRISE or ENTERPRISE_PLUS)."
+  type        = string
+  default     = "ENTERPRISE"
+}
+
 variable "tier" {
   description = "Cloud SQL machine tier."
   type        = string

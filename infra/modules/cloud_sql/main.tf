@@ -7,6 +7,7 @@ resource "google_sql_database_instance" "this" {
   deletion_protection = var.deletion_protection
 
   settings {
+    edition = var.edition
     tier = var.tier
 
     ip_configuration {
@@ -39,7 +40,7 @@ resource "google_sql_user" "app" {
 
   lifecycle {
     precondition {
-      condition     = var.app_user_password != null && trim(var.app_user_password) != ""
+      condition     = var.app_user_password != null && trimspace(var.app_user_password) != ""
       error_message = "app_user_password must be provided when manage_db_users=true."
     }
   }
@@ -57,7 +58,7 @@ resource "google_sql_user" "postgres_admin" {
     precondition {
       condition = (
         var.postgres_admin_password != null &&
-        trim(var.postgres_admin_password) != ""
+        trimspace(var.postgres_admin_password) != ""
       )
       error_message = "postgres_admin_password must be provided when manage_postgres_admin_password=true."
     }

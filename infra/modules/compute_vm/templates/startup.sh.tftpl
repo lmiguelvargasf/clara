@@ -1,0 +1,216 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+APP_USER="${app_user}"
+APP_PORT="${app_port}"
+PROJECT_ID="${project_id}"
+REPO_SSH_URL="${repo_ssh_url}"
+REPO_BRANCH="${repo_branch}"
+PYTHON_VERSION="${python_version}"
+GITHUB_DEPLOY_KEY_SECRET_ID="${github_deploy_key_secret_id}"
+CLOUD_SQL_CONNECTION_NAME="${cloud_sql_connection_name}"
+CLOUD_SQL_PROXY_VERSION="${cloud_sql_proxy_version}"
+DB_NAME="${db_name}"
+DB_USER="${db_user}"
+DB_PASSWORD_SECRET_ID="${db_password_secret_id}"
+DB_ADMIN_PASSWORD_SECRET_ID="${db_admin_password_secret_id}"
+JWT_SECRET_ID="${jwt_secret_id}"
+ADMIN_SESSION_SECRET_ID="${admin_session_secret_id}"
+CELERY_BROKER_URL="${celery_broker_url}"
+CELERY_RESULT_BACKEND="${celery_result_backend}"
+CORS_ALLOW_ORIGINS_JSON_B64="${cors_allow_origins_json_b64}"
+
+APP_HOME="/home/${app_user}"
+REPO_DIR="/opt/clara"
+BACKEND_DIR="/opt/clara/backend"
+APP_ENV_DIR="/etc/clara"
+APP_ENV_FILE="$${APP_ENV_DIR}/backend.env"
+MIGRATE_ENV_FILE="$${APP_ENV_DIR}/backend-migrate.env"
+
+log() {
+  printf '[clara-bootstrap] %s\n' "$1"
+}
+
+metadata_get() {
+  curl -fsSL -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/$1"
+}
+
+secret_access() {
+  local secret_id="$1"
+  local access_token
+
+  access_token="$(metadata_get "instance/service-accounts/default/token" | jq -r '.access_token')"
+  curl -fsSL \
+    -H "Authorization: Bearer $${access_token}" \
+    "https://secretmanager.googleapis.com/v1/projects/$${PROJECT_ID}/secrets/$${secret_id}/versions/latest:access" \
+    | jq -r '.payload.data' \
+    | base64 --decode
+}
+
+escape_env_value() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+write_env_file() {
+  local target="$1"
+  local postgres_user="$2"
+  local postgres_password="$3"
+  local cors_json="$4"
+  local jwt_secret="$5"
+  local admin_session_secret="$6"
+
+  install -d -m 0750 -o root -g "$${APP_USER}" "$${APP_ENV_DIR}"
+  umask 027
+  {
+    printf 'POSTGRES_DB="%s"\n' "$(escape_env_value "$${DB_NAME}")"
+    printf 'POSTGRES_USER="%s"\n' "$(escape_env_value "$${postgres_user}")"
+    printf 'POSTGRES_PASSWORD="%s"\n' "$(escape_env_value "$${postgres_password}")"
+    printf 'POSTGRES_HOST="127.0.0.1"\n'
+    printf 'POSTGRES_PORT="5432"\n'
+    printf 'ADMIN_SESSION_SECRET="%s"\n' "$(escape_env_value "$${admin_session_secret}")"
+    printf 'JWT_SECRET="%s"\n' "$(escape_env_value "$${jwt_secret}")"
+    printf 'CORS_ALLOW_ORIGINS="%s"\n' "$(escape_env_value "$${cors_json}")"
+    printf 'CELERY_BROKER_URL="%s"\n' "$(escape_env_value "$${CELERY_BROKER_URL}")"
+    printf 'CELERY_RESULT_BACKEND="%s"\n' "$(escape_env_value "$${CELERY_RESULT_BACKEND}")"
+    printf 'PORT="%s"\n' "$(escape_env_value "$${APP_PORT}")"
+  } > "$${target}"
+  chown root:"$${APP_USER}" "$${target}"
+  chmod 0640 "$${target}"
+}
+
+log "Installing system packages"
+apt-get update
+apt-get install -y --no-install-recommends \
+  ca-certificates \
+  curl \
+  git \
+  jq \
+  openssh-client \
+  sudo \
+  build-essential \
+  pkg-config \
+  libpq-dev \
+  libssl-dev \
+  libffi-dev
+
+log "Creating application user and directories"
+id -u "$${APP_USER}" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$${APP_USER}"
+install -d -m 0755 -o "$${APP_USER}" -g "$${APP_USER}" /opt
+install -d -m 0755 -o "$${APP_USER}" -g "$${APP_USER}" "$${REPO_DIR}"
+
+log "Fetching secrets from Secret Manager"
+GITHUB_DEPLOY_KEY="$(secret_access "$${GITHUB_DEPLOY_KEY_SECRET_ID}")"
+APP_DB_PASSWORD="$(secret_access "$${DB_PASSWORD_SECRET_ID}")"
+DB_ADMIN_PASSWORD="$(secret_access "$${DB_ADMIN_PASSWORD_SECRET_ID}")"
+JWT_SECRET_VALUE="$(secret_access "$${JWT_SECRET_ID}")"
+ADMIN_SESSION_SECRET_VALUE="$(secret_access "$${ADMIN_SESSION_SECRET_ID}")"
+CORS_ALLOW_ORIGINS_JSON="$(printf '%s' "$${CORS_ALLOW_ORIGINS_JSON_B64}" | base64 --decode)"
+
+log "Configuring SSH for private GitHub clone"
+install -d -m 0700 -o "$${APP_USER}" -g "$${APP_USER}" "$${APP_HOME}/.ssh"
+printf '%s\n' "$${GITHUB_DEPLOY_KEY}" > "$${APP_HOME}/.ssh/github_deploy_key"
+chown "$${APP_USER}:$${APP_USER}" "$${APP_HOME}/.ssh/github_deploy_key"
+chmod 0600 "$${APP_HOME}/.ssh/github_deploy_key"
+
+ssh-keygen -R github.com >/dev/null 2>&1 || true
+ssh-keyscan -t ed25519 github.com > "$${APP_HOME}/.ssh/known_hosts"
+chown "$${APP_USER}:$${APP_USER}" "$${APP_HOME}/.ssh/known_hosts"
+chmod 0644 "$${APP_HOME}/.ssh/known_hosts"
+
+cat > "$${APP_HOME}/.ssh/config" <<EOF
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile $${APP_HOME}/.ssh/github_deploy_key
+  IdentitiesOnly yes
+  StrictHostKeyChecking yes
+EOF
+chown "$${APP_USER}:$${APP_USER}" "$${APP_HOME}/.ssh/config"
+chmod 0600 "$${APP_HOME}/.ssh/config"
+
+log "Cloning or updating repository (${repo_branch})"
+if [ ! -d "$${REPO_DIR}/.git" ]; then
+  rm -rf "$${REPO_DIR}"
+  sudo -u "$${APP_USER}" -H git clone --branch "$${REPO_BRANCH}" "$${REPO_SSH_URL}" "$${REPO_DIR}"
+else
+  sudo -u "$${APP_USER}" -H bash -lc "cd '$${REPO_DIR}' && git fetch origin && git checkout '$${REPO_BRANCH}' && git reset --hard 'origin/$${REPO_BRANCH}'"
+fi
+
+log "Installing uv and syncing backend dependencies"
+if [ ! -x "$${APP_HOME}/.local/bin/uv" ]; then
+  sudo -u "$${APP_USER}" -H bash -lc 'curl -LsSf https://astral.sh/uv/install.sh | sh'
+fi
+sudo -u "$${APP_USER}" -H "$${APP_HOME}/.local/bin/uv" python install "$${PYTHON_VERSION}"
+sudo -u "$${APP_USER}" -H "$${APP_HOME}/.local/bin/uv" sync --directory "$${BACKEND_DIR}"
+
+log "Installing Cloud SQL Auth Proxy"
+curl -fsSL \
+  "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v$${CLOUD_SQL_PROXY_VERSION}/cloud-sql-proxy.linux.amd64" \
+  -o /usr/local/bin/cloud-sql-proxy
+chmod 0755 /usr/local/bin/cloud-sql-proxy
+
+log "Writing backend environment files"
+write_env_file "$${APP_ENV_FILE}" "$${DB_USER}" "$${APP_DB_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
+write_env_file "$${MIGRATE_ENV_FILE}" "postgres" "$${DB_ADMIN_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
+
+cat > /usr/local/bin/clara-run-migrations <<'EOF'
+#!/bin/bash
+set -euo pipefail
+set -a
+source /etc/clara/backend-migrate.env
+set +a
+cd /opt/clara/backend
+exec /home/${app_user}/.local/bin/uv run litestar --app backend.application:create_app database upgrade --no-prompt
+EOF
+chmod 0755 /usr/local/bin/clara-run-migrations
+
+log "Installing systemd units"
+cat > /etc/systemd/system/cloud-sql-proxy.service <<EOF
+[Unit]
+Description=Cloud SQL Auth Proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/cloud-sql-proxy --address 127.0.0.1 --port 5432 $${CLOUD_SQL_CONNECTION_NAME}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/clara-backend.service <<EOF
+[Unit]
+Description=Clara Backend API
+After=network-online.target cloud-sql-proxy.service
+Wants=network-online.target
+Requires=cloud-sql-proxy.service
+
+[Service]
+Type=simple
+User=$${APP_USER}
+Group=$${APP_USER}
+WorkingDirectory=$${BACKEND_DIR}
+EnvironmentFile=$${APP_ENV_FILE}
+Environment=PATH=$${APP_HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/usr/local/bin/clara-run-migrations
+ExecStart=$${APP_HOME}/.local/bin/uv run litestar --app backend.application:create_app run --host 0.0.0.0 --port $${APP_PORT}
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE
+
+systemctl daemon-reload
+systemctl enable --now cloud-sql-proxy.service
+systemctl enable --now clara-backend.service
+
+log "Bootstrap complete"

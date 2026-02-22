@@ -17,5 +17,7 @@ provider "postgresql" {
 }
 
 resource "postgresql_extension" "postgis" {
+  count = var.enabled ? 1 : 0
+
   name = "postgis"
 }

@@ -81,3 +81,9 @@ variable "labels" {
   type        = map(string)
   default     = {}
 }
+
+variable "deletion_protection" {
+  description = "Whether to enable Cloud Run deletion protection."
+  type        = bool
+  default     = true
+}

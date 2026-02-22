@@ -1,3 +1,9 @@
+variable "enabled" {
+  description = "Whether to manage the PostGIS extension."
+  type        = bool
+  default     = true
+}
+
 variable "host" {
   description = "Cloud SQL public IP address."
   type        = string
