@@ -1,4 +1,4 @@
-# Nova 🌟
+# Clara 🧼
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
 ![Python](https://img.shields.io/badge/python-3.14-blue?style=for-the-badge&logo=python)
@@ -11,13 +11,16 @@
 ![Docker](https://img.shields.io/badge/Docker-0074D9?style=for-the-badge&logo=docker&logoColor=white)
 ![Task](https://img.shields.io/badge/Task-43B883?style=for-the-badge&logo=task&logoColor=white)
 
-A full-stack application template with a Python (Litestar) backend and a
-TypeScript (Next.js) frontend, connected via REST APIs. Ideal for hackathons
-and rapid prototyping, designed to smoothly evolve from a PoC into an MVP.
+Clara is a full-stack cleaning marketplace platform with a Python (Litestar)
+backend and a TypeScript (Next.js) frontend connected via REST APIs.
+
+The product goal is to connect customers who need a place cleaned with cleaners
+who provide cleaning services, with the platform handling booking workflows,
+payments, and cleaner payouts over time.
 
 ## 📚 Table of Contents
 
-- [Nova 🌟](#nova-)
+- [Clara 🧼](#clara-)
   - [📚 Table of Contents](#-table-of-contents)
   - [🛠️ Tech Stack](#️-tech-stack)
     - [Backend](#backend)
@@ -201,7 +204,7 @@ task flower:dev
 1. Start monitoring (optional):
 
     ```bash
-    task flower:up
+    task flower:dev
     ```
 
 The services will be available at:
@@ -245,10 +248,10 @@ Antigravity).
 ## 🌐 Production Deployment
 
 This is an opinionated deployment recommendation that has worked well in
-production, but you are free to deploy this template using any providers or
+production, but you are free to deploy Clara using any providers or
 infrastructure that fit your needs.
 
-This template has been deployed successfully with the **frontend on Vercel** and
+This project has been deployed successfully with the **frontend on Vercel** and
 the **backend + database on Render**.
 
 See full deployment details in [`docs/deployment.md`](docs/deployment.md).
@@ -305,7 +308,7 @@ This project is licensed under the [MIT License](./LICENSE).
 [pre-commit]: https://pre-commit.com/
 [python]: https://www.python.org/
 [redis]: https://redis.io/
-[releases]: https://github.com/lmiguelvargasf/nova/releases
+[releases]: https://github.com/lmiguelvargasf/clara/releases
 [rest]: https://restfulapi.net/
 [ruff]: https://docs.astral.sh/ruff/
 [storybook]: https://storybook.js.org/
