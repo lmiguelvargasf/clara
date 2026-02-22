@@ -6,7 +6,7 @@ from rich.console import Console
 from rich.prompt import Prompt
 from sqlalchemy import select
 
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import UserModel, UserType
 from backend.config.alchemy import alchemy_config
 
 
@@ -36,6 +36,7 @@ async def _create_admin(*, email: str, password: str) -> bool:
                 password_hash=ph.hash(password),
                 first_name="",
                 last_name="",
+                user_type=UserType.ADMIN,
                 is_admin=True,
                 is_active=True,
             )

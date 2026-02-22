@@ -6,7 +6,7 @@ from litestar.testing import AsyncTestClient
 
 from backend.application import create_app
 from backend.apps import models as app_models
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import UserModel, UserType
 from backend.auth.jwt import jwt_auth
 from backend.config.alchemy import build_connection_string, session_config
 
@@ -24,6 +24,7 @@ async def test_jwt_auth_allows_me_endpoint(
             password_hash=ph.hash("SecurePassword123!"),
             first_name="Jwt",
             last_name="User",
+            user_type=UserType.CUSTOMER,
             is_admin=False,
             is_active=True,
         )

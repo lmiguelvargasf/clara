@@ -3,7 +3,7 @@ import datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import UserModel, UserType
 from backend.apps.users.tasks import _deactivate_inactive_users_async
 
 
@@ -21,6 +21,7 @@ async def test_deactivate_inactive_users(
         password_hash="hash",
         first_name="Inactive",
         last_name="User",
+        user_type=UserType.CUSTOMER,
         is_active=False,
     )
 
@@ -30,6 +31,7 @@ async def test_deactivate_inactive_users(
         password_hash="hash",
         first_name="Active",
         last_name="Recent",
+        user_type=UserType.CUSTOMER,
         is_active=True,
         last_login_at=now,
     )
@@ -40,6 +42,7 @@ async def test_deactivate_inactive_users(
         password_hash="hash",
         first_name="Active",
         last_name="Old",
+        user_type=UserType.CUSTOMER,
         is_active=True,
         last_login_at=now - datetime.timedelta(days=cutoff_days + 1),
     )
@@ -50,6 +53,7 @@ async def test_deactivate_inactive_users(
         password_hash="hash",
         first_name="Admin",
         last_name="User",
+        user_type=UserType.ADMIN,
         is_active=True,
         is_admin=True,
         last_login_at=now - datetime.timedelta(days=cutoff_days + 1),

@@ -8,7 +8,7 @@ from litestar.testing import AsyncTestClient
 
 from backend.application import create_app
 from backend.apps import models as app_models
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import UserModel, UserType
 from backend.auth.jwt import jwt_auth
 from backend.config.alchemy import build_connection_string, session_config
 
@@ -33,6 +33,7 @@ def create_user(db_sessionmaker) -> UserFactory:
                 password_hash=ph.hash(password),
                 first_name=first_name,
                 last_name=last_name,
+                user_type=UserType.ADMIN if is_admin else UserType.CUSTOMER,
                 is_admin=is_admin,
                 is_active=is_active,
             )
@@ -65,7 +66,7 @@ async def rest_client(
             user_id = int(token.sub)
         except TypeError, ValueError:
             return None
-        return UserModel(id=user_id)
+        return UserModel(id=user_id, user_type=UserType.CUSTOMER)
 
     monkeypatch.setattr(jwt_auth, "retrieve_user_handler", retrieve_user_handler)
     config = SQLAlchemyAsyncConfig(

@@ -1,12 +1,21 @@
 import datetime
+from decimal import Decimal
 
-from advanced_alchemy.exceptions import DuplicateKeyError
 from advanced_alchemy.extensions.litestar import repository, service
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerificationError, VerifyMismatchError
+from asyncpg.exceptions import UniqueViolationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import UserModel
+from .models import (
+    CleanerBackgroundCheckStatus,
+    CleanerProfileModel,
+    CustomerProfileModel,
+    CustomerStatus,
+    UserModel,
+    UserType,
+)
 
 _FIELD_DISPLAY_NAMES: dict[str, str] = {
     "email": "Email",
@@ -32,6 +41,21 @@ class UserFieldEmptyError(ValueError):
         self.field_name = field_name
         display_name = _FIELD_DISPLAY_NAMES.get(field_name, field_name)
         super().__init__(f"{display_name} cannot be empty.")
+
+
+class UserTypeConfigurationError(ValueError):
+    def __init__(self, *, user_type: UserType, is_admin: bool) -> None:
+        super().__init__(
+            "Invalid user type configuration: "
+            f"user_type={user_type.value!r}, is_admin={is_admin!r}"
+        )
+
+
+class CleanerAverageRatingRangeError(ValueError):
+    def __init__(self, average_rating: Decimal) -> None:
+        super().__init__(
+            f"Average rating must be between 0 and 5 (got {average_rating})."
+        )
 
 
 class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
@@ -65,6 +89,44 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
             raise UserFieldEmptyError(field_name)
         return cleaned_value
 
+    @staticmethod
+    def _validate_user_type_configuration(
+        *, user_type: UserType, is_admin: bool
+    ) -> None:
+        if is_admin != (user_type is UserType.ADMIN):
+            raise UserTypeConfigurationError(user_type=user_type, is_admin=is_admin)
+
+    @staticmethod
+    def _validate_average_rating(average_rating: Decimal | None) -> None:
+        if average_rating is None:
+            return
+        if average_rating < 0 or average_rating > 5:
+            raise CleanerAverageRatingRangeError(average_rating)
+
+    @staticmethod
+    def _is_user_email_unique_violation(exc: IntegrityError) -> bool:
+        orig = exc.orig
+        if getattr(orig, "sqlstate", None) != UniqueViolationError.sqlstate:
+            return False
+
+        constraint_name = getattr(orig, "constraint_name", None) or getattr(
+            getattr(orig, "diag", None), "constraint_name", None
+        )
+        if constraint_name is None:
+            # asyncpg normally includes the constraint name; fall back to
+            # unique-only matching so duplicate-email races still map to a
+            # user-facing error if metadata is missing.
+            return True
+
+        table_name = UserModel.__tablename__
+        email_column = UserModel.__table__.c.email.name
+        expected_constraint_names = {
+            f"{table_name}_{email_column}_key",
+            f"uq_{table_name}_{email_column}",
+            f"ix_{table_name}_{email_column}",
+        }
+        return constraint_name in expected_constraint_names
+
     async def get_authenticated_user(self, user_id: int) -> UserModel | None:
         return await self.get_one_or_none(id=user_id)
 
@@ -92,23 +154,174 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         is_admin: bool = False,
         is_active: bool = True,
     ) -> UserModel:
+        if is_admin:
+            return await self.create_admin_account(
+                db_session=db_session,
+                email=email,
+                password=password,
+                first_name=first_name,
+                last_name=last_name,
+                is_active=is_active,
+            )
+        return await self.create_customer_account(
+            db_session=db_session,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            is_active=is_active,
+        )
+
+    async def _create_account_with_optional_profile(
+        self,
+        *,
+        db_session: AsyncSession,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        user_type: UserType,
+        is_admin: bool,
+        is_active: bool,
+        customer_profile: CustomerProfileModel | None = None,
+        cleaner_profile: CleanerProfileModel | None = None,
+    ) -> UserModel:
+        self._validate_user_type_configuration(user_type=user_type, is_admin=is_admin)
+        if user_type is UserType.ADMIN and (
+            customer_profile is not None or cleaner_profile is not None
+        ):
+            raise UserTypeConfigurationError(user_type=user_type, is_admin=is_admin)
+        if user_type is UserType.CUSTOMER and (
+            customer_profile is None or cleaner_profile is not None
+        ):
+            raise UserTypeConfigurationError(user_type=user_type, is_admin=is_admin)
+        if user_type is UserType.CLEANER and (
+            cleaner_profile is None or customer_profile is not None
+        ):
+            raise UserTypeConfigurationError(user_type=user_type, is_admin=is_admin)
+
         email_clean = self.normalize_email(email)
         await self.ensure_email_available(email=email_clean)
+        user = UserModel(
+            email=email_clean,
+            password_hash=self.hash_password(password),
+            first_name=first_name,
+            last_name=last_name,
+            user_type=user_type,
+            is_admin=is_admin,
+            is_active=is_active,
+        )
+        if customer_profile is not None:
+            user.customer_profile = customer_profile
+        if cleaner_profile is not None:
+            user.cleaner_profile = cleaner_profile
+
         try:
-            return await self.create(
-                {
-                    "email": email_clean,
-                    "password_hash": self.hash_password(password),
-                    "first_name": first_name,
-                    "last_name": last_name,
-                    "is_admin": is_admin,
-                    "is_active": is_active,
-                },
-                auto_commit=True,
-            )
-        except DuplicateKeyError:
+            db_session.add(user)
+            await db_session.commit()
+        except IntegrityError as exc:
             await db_session.rollback()
-            raise UserAlreadyExistsError(email_clean) from None
+            if self._is_user_email_unique_violation(exc):
+                raise UserAlreadyExistsError(email_clean) from None
+            raise
+        else:
+            return user
+
+    async def create_customer_account(
+        self,
+        *,
+        db_session: AsyncSession,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        is_active: bool = True,
+        phone_number: str | None = None,
+        cleaning_address: str | None = None,
+        profile_picture_url: str | None = None,
+        status: CustomerStatus = CustomerStatus.ACTIVE,
+    ) -> UserModel:
+        return await self._create_account_with_optional_profile(
+            db_session=db_session,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            user_type=UserType.CUSTOMER,
+            is_admin=False,
+            is_active=is_active,
+            customer_profile=CustomerProfileModel(
+                phone_number=phone_number,
+                cleaning_address=cleaning_address,
+                profile_picture_url=profile_picture_url,
+                status=status,
+            ),
+        )
+
+    async def create_cleaner_account(
+        self,
+        *,
+        db_session: AsyncSession,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        phone_number: str,
+        background_check_status: CleanerBackgroundCheckStatus,
+        identity_document_number: str,
+        identity_document_picture_url: str,
+        background_check_consent: bool,
+        is_active: bool = True,
+        profile_picture_url: str | None = None,
+        average_rating: Decimal | None = None,
+        bio: str | None = None,
+    ) -> UserModel:
+        self._validate_average_rating(average_rating)
+        return await self._create_account_with_optional_profile(
+            db_session=db_session,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=is_active,
+            cleaner_profile=CleanerProfileModel(
+                phone_number=self._require_non_empty(phone_number, "phone_number"),
+                profile_picture_url=profile_picture_url,
+                background_check_status=background_check_status,
+                identity_document_number=self._require_non_empty(
+                    identity_document_number, "identity_document_number"
+                ),
+                identity_document_picture_url=self._require_non_empty(
+                    identity_document_picture_url, "identity_document_picture_url"
+                ),
+                average_rating=average_rating,
+                background_check_consent=background_check_consent,
+                bio=bio,
+            ),
+        )
+
+    async def create_admin_account(
+        self,
+        *,
+        db_session: AsyncSession,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        is_active: bool = True,
+    ) -> UserModel:
+        return await self._create_account_with_optional_profile(
+            db_session=db_session,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=is_active,
+        )
 
     async def authenticate_for_login(
         self,
