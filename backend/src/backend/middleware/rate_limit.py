@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from litestar import Request
 from litestar.exceptions import NotAuthorizedException
 from litestar.middleware import DefineMiddleware
