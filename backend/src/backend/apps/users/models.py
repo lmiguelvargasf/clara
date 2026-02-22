@@ -122,9 +122,6 @@ class CustomerProfileModel(IdentityAuditBase):
         cascade="all, delete-orphan",
         single_parent=True,
         passive_deletes=True,
-        primaryjoin=(
-            "CustomerProfileModel.id == foreign(AddressOwnerModel.customer_profile_id)"
-        ),
     )
 
     @property
@@ -172,9 +169,6 @@ class CleanerProfileModel(IdentityAuditBase):
         cascade="all, delete-orphan",
         single_parent=True,
         passive_deletes=True,
-        primaryjoin=(
-            "CleanerProfileModel.id == foreign(AddressOwnerModel.cleaner_profile_id)"
-        ),
     )
 
     @property

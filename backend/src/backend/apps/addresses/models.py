@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from advanced_alchemy.base import IdentityAuditBase
 from geoalchemy2 import Geography
-from geoalchemy2.elements import WKBElement
+from geoalchemy2.elements import WKBElement, WKTElement
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -63,7 +63,7 @@ class AddressModel(SoftDeleteMixin, IdentityAuditBase):
     postal_code: Mapped[str | None] = mapped_column(String(32), default=None)
     country_code: Mapped[str] = mapped_column(String(2), default="US")
     formatted: Mapped[str | None] = mapped_column(Text, default=None)
-    location: Mapped[WKBElement | None] = mapped_column(
+    location: Mapped[WKBElement | WKTElement | None] = mapped_column(
         Geography(geometry_type="POINT", srid=4326, spatial_index=False),
         default=None,
     )

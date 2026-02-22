@@ -1,4 +1,4 @@
-from geoalchemy2.elements import WKTElement
+from geoalchemy2.elements import WKBElement, WKTElement
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -149,7 +149,7 @@ class AddressService:
         *,
         lat: float | None,
         lng: float | None,
-    ) -> WKTElement | None:
+    ) -> WKBElement | WKTElement | None:
         if lat is None and lng is None:
             return None
         if lat is None or lng is None:
