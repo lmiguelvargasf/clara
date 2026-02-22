@@ -1,8 +1,11 @@
 from starlette.requests import Request
-from starlette_admin import action
+from starlette_admin import PasswordField, action
 from starlette_admin.contrib.sqla import ModelView
+from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
+from starlette_admin.exceptions import FormValidationError
 
-from backend.apps.users.models import UserModel
+from backend.apps.users.models import CustomerProfileModel, UserModel, UserType
+from backend.apps.users.services import UserService
 from backend.apps.users.tasks import deactivate_inactive_users
 
 
@@ -14,7 +17,9 @@ class UserAdminView(ModelView):
     exclude_fields_from_list = ("password_hash",)
     exclude_fields_from_detail = ("password_hash",)
     exclude_fields_from_create = (
-        "password_hash",
+        "is_admin",
+        "customer_profile",
+        "cleaner_profile",
         "created_at",
         "updated_at",
         "deleted_at",
@@ -22,6 +27,9 @@ class UserAdminView(ModelView):
     )
     exclude_fields_from_edit = (
         "password_hash",
+        "is_admin",
+        "customer_profile",
+        "cleaner_profile",
         "created_at",
         "updated_at",
         "deleted_at",
@@ -39,6 +47,93 @@ class UserAdminView(ModelView):
         "created_at",
         "updated_at",
     )
+
+    def __init__(
+        self,
+        model: type[UserModel],
+        icon: str | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        identity: str | None = None,
+        converter: BaseSQLAModelConverter | None = None,
+    ) -> None:
+        super().__init__(model, icon, name, label, identity, converter)
+        self.fields = [
+            (
+                PasswordField(
+                    "password_hash",
+                    label="Password",
+                    required=True,
+                    exclude_from_list=True,
+                    exclude_from_detail=True,
+                    exclude_from_edit=True,
+                    help_text="Raw password. It is hashed before being stored.",
+                )
+                if field.name == "password_hash"
+                else field
+            )
+            for field in self.fields
+        ]
+
+    @staticmethod
+    def _coerce_user_type(value: object | None) -> UserType:
+        if isinstance(value, UserType):
+            return value
+        if isinstance(value, str):
+            try:
+                return UserType(value)
+            except ValueError as exc:
+                raise FormValidationError({"user_type": "Invalid user type."}) from exc
+        raise FormValidationError({"user_type": "User type is required."})
+
+    async def validate(self, request: Request, data: dict[str, object]) -> None:
+        if request.state.action.name == "CREATE":
+            password = data.get("password_hash")
+            if not isinstance(password, str) or not password.strip():
+                raise FormValidationError(
+                    {"password_hash": "Password is required when creating a user."}
+                )
+
+        if "user_type" in data:
+            self._coerce_user_type(data.get("user_type"))
+
+        await super().validate(request, data)
+
+    async def before_create(
+        self, request: Request, data: dict[str, object], obj: UserModel
+    ) -> None:
+        user_type = self._coerce_user_type(obj.user_type)
+        obj.user_type = user_type
+        obj.is_admin = user_type is UserType.ADMIN
+
+        if user_type is UserType.ADMIN and (
+            obj.customer_profile is not None or obj.cleaner_profile is not None
+        ):
+            raise FormValidationError(
+                {"user_type": "Admin users cannot have customer or cleaner profiles."}
+            )
+        if user_type is UserType.CUSTOMER:
+            if obj.cleaner_profile is not None:
+                raise FormValidationError(
+                    {"user_type": "Customer users cannot have a cleaner profile."}
+                )
+            if obj.customer_profile is None:
+                obj.customer_profile = CustomerProfileModel()
+        if user_type is UserType.CLEANER and obj.customer_profile is not None:
+            raise FormValidationError(
+                {"user_type": "Cleaner users cannot have a customer profile."}
+            )
+
+        obj.password_hash = UserService.hash_password(obj.password_hash)
+        await super().before_create(request, data, obj)
+
+    async def before_edit(
+        self, request: Request, data: dict[str, object], obj: UserModel
+    ) -> None:
+        user_type = self._coerce_user_type(obj.user_type)
+        obj.user_type = user_type
+        obj.is_admin = user_type is UserType.ADMIN
+        await super().before_edit(request, data, obj)
 
     @action(
         name="run_inactivity_sweep",
