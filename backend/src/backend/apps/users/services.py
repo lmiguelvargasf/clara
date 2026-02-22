@@ -4,6 +4,7 @@ from decimal import Decimal
 from advanced_alchemy.extensions.litestar import repository, service
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerificationError, VerifyMismatchError
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -102,6 +103,30 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         if average_rating < 0 or average_rating > 5:
             raise CleanerAverageRatingRangeError(average_rating)
 
+    @staticmethod
+    def _is_user_email_unique_violation(exc: IntegrityError) -> bool:
+        orig = exc.orig
+        if getattr(orig, "sqlstate", None) != UniqueViolationError.sqlstate:
+            return False
+
+        constraint_name = getattr(orig, "constraint_name", None) or getattr(
+            getattr(orig, "diag", None), "constraint_name", None
+        )
+        if constraint_name is None:
+            # asyncpg normally includes the constraint name; fall back to
+            # unique-only matching so duplicate-email races still map to a
+            # user-facing error if metadata is missing.
+            return True
+
+        table_name = UserModel.__tablename__
+        email_column = UserModel.__table__.c.email.name
+        expected_constraint_names = {
+            f"{table_name}_{email_column}_key",
+            f"uq_{table_name}_{email_column}",
+            f"ix_{table_name}_{email_column}",
+        }
+        return constraint_name in expected_constraint_names
+
     async def get_authenticated_user(self, user_id: int) -> UserModel | None:
         return await self.get_one_or_none(id=user_id)
 
@@ -194,9 +219,11 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         try:
             db_session.add(user)
             await db_session.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await db_session.rollback()
-            raise UserAlreadyExistsError(email_clean) from None
+            if self._is_user_email_unique_violation(exc):
+                raise UserAlreadyExistsError(email_clean) from None
+            raise
         else:
             return user
 

@@ -1,7 +1,9 @@
 from decimal import Decimal
 
 import pytest
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
@@ -99,3 +101,23 @@ async def test_create_cleaner_account_rejects_out_of_range_average_rating(
                 background_check_consent=True,
                 average_rating=Decimal("5.50"),
             )
+
+
+def test_is_user_email_unique_violation_matches_user_email_constraint() -> None:
+    class _OrigError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "user_email_key"
+
+    exc = IntegrityError(statement="", params=None, orig=_OrigError())
+
+    assert UserService._is_user_email_unique_violation(exc) is True
+
+
+def test_is_user_email_unique_violation_rejects_other_unique_constraints() -> None:
+    class _OrigError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "ix_customer_profile_user_id"
+
+    exc = IntegrityError(statement="", params=None, orig=_OrigError())
+
+    assert UserService._is_user_email_unique_violation(exc) is False
