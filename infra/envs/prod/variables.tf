@@ -4,24 +4,13 @@ variable "bootstrap_mode" {
   default     = false
 }
 
-variable "runtime_platform" {
-  description = "Backend runtime platform to provision after bootstrap (cloud_run or vm)."
-  type        = string
-  default     = "cloud_run"
-
-  validation {
-    condition     = contains(["cloud_run", "vm"], var.runtime_platform)
-    error_message = "runtime_platform must be either \"cloud_run\" or \"vm\"."
-  }
-}
-
 variable "project_id" {
   description = "Existing GCP project ID for production infrastructure."
   type        = string
 }
 
 variable "region" {
-  description = "GCP region for Cloud Run, Cloud SQL, and Artifact Registry."
+  description = "GCP region for Compute Engine and Cloud SQL."
   type        = string
 }
 
@@ -33,16 +22,6 @@ variable "env" {
 
 variable "service_name" {
   description = "Logical backend service name used for naming resources."
-  type        = string
-}
-
-variable "container_image" {
-  description = "Full Artifact Registry image reference including tag or digest."
-  type        = string
-}
-
-variable "artifact_registry_repository_id" {
-  description = "Artifact Registry repository ID used for backend images."
   type        = string
 }
 
@@ -105,48 +84,6 @@ variable "cloud_sql_deletion_protection" {
   default     = true
 }
 
-variable "cloud_run_cpu" {
-  description = "Cloud Run CPU limit."
-  type        = string
-  default     = "1"
-}
-
-variable "cloud_run_memory" {
-  description = "Cloud Run memory limit."
-  type        = string
-  default     = "512Mi"
-}
-
-variable "cloud_run_min_instances" {
-  description = "Cloud Run minimum instances."
-  type        = number
-  default     = 0
-}
-
-variable "cloud_run_max_instances" {
-  description = "Cloud Run maximum instances."
-  type        = number
-  default     = 2
-}
-
-variable "allow_unauthenticated" {
-  description = "Allow unauthenticated requests to the Cloud Run service."
-  type        = bool
-  default     = true
-}
-
-variable "cloud_run_deletion_protection" {
-  description = "Enable deletion protection for the Cloud Run service (set false before decommissioning Cloud Run)."
-  type        = bool
-  default     = true
-}
-
-variable "ingress" {
-  description = "Cloud Run ingress mode."
-  type        = string
-  default     = "INGRESS_TRAFFIC_ALL"
-}
-
 variable "cors_allow_origins" {
   description = "List of allowed CORS origins injected into the backend config."
   type        = list(string)
@@ -165,15 +102,8 @@ variable "celery_result_backend" {
 }
 
 variable "vm_zone" {
-  description = "Compute Engine zone for VM runtime (required when runtime_platform=vm)."
+  description = "Compute Engine zone for the backend VM."
   type        = string
-  default     = null
-  nullable    = true
-
-  validation {
-    condition     = var.runtime_platform != "vm" || (var.vm_zone != null && trimspace(var.vm_zone) != "")
-    error_message = "vm_zone must be set when runtime_platform is vm."
-  }
 }
 
 variable "vm_machine_type" {
@@ -240,18 +170,8 @@ variable "vm_additional_instance_tags" {
 }
 
 variable "vm_repo_ssh_url" {
-  description = "Git SSH URL for the repository cloned onto the backend VM (required when runtime_platform=vm)."
+  description = "Git SSH URL for the repository cloned onto the backend VM."
   type        = string
-  default     = null
-  nullable    = true
-
-  validation {
-    condition = (
-      var.runtime_platform != "vm" ||
-      (var.vm_repo_ssh_url != null && trimspace(var.vm_repo_ssh_url) != "")
-    )
-    error_message = "vm_repo_ssh_url must be set when runtime_platform is vm."
-  }
 }
 
 variable "vm_repo_branch" {
@@ -261,18 +181,8 @@ variable "vm_repo_branch" {
 }
 
 variable "vm_github_deploy_key_secret_id" {
-  description = "Secret Manager secret ID containing the private GitHub deploy key (required when runtime_platform=vm)."
+  description = "Secret Manager secret ID containing the private GitHub deploy key."
   type        = string
-  default     = null
-  nullable    = true
-
-  validation {
-    condition = (
-      var.runtime_platform != "vm" ||
-      (var.vm_github_deploy_key_secret_id != null && trimspace(var.vm_github_deploy_key_secret_id) != "")
-    )
-    error_message = "vm_github_deploy_key_secret_id must be set when runtime_platform is vm."
-  }
 }
 
 variable "vm_cloud_sql_proxy_version" {

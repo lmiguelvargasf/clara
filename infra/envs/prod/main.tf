@@ -1,9 +1,7 @@
 locals {
   required_apis = toset([
-    "artifactregistry.googleapis.com",
     "compute.googleapis.com",
     "iam.googleapis.com",
-    "run.googleapis.com",
     "secretmanager.googleapis.com",
     "sqladmin.googleapis.com",
   ])
@@ -11,11 +9,10 @@ locals {
   service_slug = lower(replace(var.service_name, "_", "-"))
   name_prefix  = "${var.env}-${local.service_slug}"
 
-  cloud_run_service_name = substr("${local.name_prefix}-api", 0, 63)
   compute_vm_instance_name = substr("${local.name_prefix}-vm", 0, 63)
   cloud_sql_instance_name = substr("${local.name_prefix}-db", 0, 98)
 
-  cloud_run_service_account_id = trimsuffix(
+  runtime_service_account_id = trimsuffix(
     substr(replace("${local.name_prefix}-run", "_", "-"), 0, 30),
     "-",
   )
@@ -26,8 +23,6 @@ locals {
     service   = local.service_slug
   }
 
-  runtime_is_cloud_run = var.runtime_platform == "cloud_run"
-  runtime_is_vm        = var.runtime_platform == "vm"
 }
 
 resource "google_project_service" "required" {
@@ -56,18 +51,6 @@ module "secrets" {
   depends_on = [google_project_service.required]
 }
 
-module "artifact_registry" {
-  source = "../../modules/artifact_registry"
-
-  project_id     = var.project_id
-  region         = var.region
-  repository_id  = var.artifact_registry_repository_id
-  labels         = local.labels
-  description    = "${local.name_prefix} backend images"
-
-  depends_on = [google_project_service.required]
-}
-
 data "google_secret_manager_secret_version" "db_password" {
   count = var.bootstrap_mode ? 0 : 1
 
@@ -86,10 +69,9 @@ module "iam" {
   source = "../../modules/iam"
 
   project_id                   = var.project_id
-  service_account_id           = local.cloud_run_service_account_id
+  service_account_id           = local.runtime_service_account_id
   service_account_display_name = "${upper(var.env)} ${var.service_name} Runtime"
   project_roles = toset([
-    "roles/artifactregistry.reader",
     "roles/cloudsql.client",
     "roles/logging.logWriter",
     "roles/secretmanager.secretAccessor",
@@ -141,56 +123,13 @@ module "postgis" {
   )
 }
 
-module "cloud_run" {
-  count  = var.bootstrap_mode || !local.runtime_is_cloud_run ? 0 : 1
-  source = "../../modules/cloud_run"
-
-  project_id               = var.project_id
-  region                   = var.region
-  service_name             = local.cloud_run_service_name
-  service_account_email    = module.iam.service_account_email
-  container_image          = var.container_image
-  cloud_sql_connection_name = module.cloud_sql.instance_connection_name
-  ingress                  = var.ingress
-  allow_unauthenticated    = var.allow_unauthenticated
-  deletion_protection      = var.cloud_run_deletion_protection
-  cpu                      = var.cloud_run_cpu
-  memory                   = var.cloud_run_memory
-  min_instances            = var.cloud_run_min_instances
-  max_instances            = var.cloud_run_max_instances
-  labels                   = local.labels
-
-  env_vars = {
-    CELERY_BROKER_URL    = var.celery_broker_url
-    CELERY_RESULT_BACKEND = var.celery_result_backend
-    CORS_ALLOW_ORIGINS   = jsonencode(var.cors_allow_origins)
-    POSTGRES_DB          = module.cloud_sql.database_name
-    POSTGRES_HOST        = "/cloudsql/${module.cloud_sql.instance_connection_name}"
-    POSTGRES_PORT        = "5432"
-    POSTGRES_USER        = module.cloud_sql.db_user_name
-  }
-
-  secret_env_vars = {
-    ADMIN_SESSION_SECRET = module.secrets.secret_ids["admin_session"]
-    JWT_SECRET           = module.secrets.secret_ids["jwt_secret"]
-    POSTGRES_PASSWORD    = module.secrets.secret_ids["db_password"]
-  }
-
-  depends_on = [
-    google_project_service.required,
-    module.cloud_sql,
-    module.iam,
-    module.secrets,
-  ]
-}
-
 module "compute_vm" {
-  count  = var.bootstrap_mode || !local.runtime_is_vm ? 0 : 1
+  count  = var.bootstrap_mode ? 0 : 1
   source = "../../modules/compute_vm"
 
   project_id = var.project_id
   region     = var.region
-  zone       = coalesce(var.vm_zone, "${var.region}-a")
+  zone       = var.vm_zone
 
   instance_name          = local.compute_vm_instance_name
   machine_type           = var.vm_machine_type
@@ -206,9 +145,9 @@ module "compute_vm" {
   labels                 = local.labels
   additional_instance_tags = var.vm_additional_instance_tags
 
-  repo_ssh_url                = coalesce(var.vm_repo_ssh_url, "git@github.com:example/example.git")
+  repo_ssh_url                = var.vm_repo_ssh_url
   repo_branch                 = var.vm_repo_branch
-  github_deploy_key_secret_id = coalesce(var.vm_github_deploy_key_secret_id, "replace-with-github-deploy-key-secret-id")
+  github_deploy_key_secret_id = var.vm_github_deploy_key_secret_id
 
   cloud_sql_connection_name = module.cloud_sql.instance_connection_name
 

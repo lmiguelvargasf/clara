@@ -1,12 +1,6 @@
 project_id  = "replace-with-gcp-project-id"
 region      = "us-central1"
 service_name = "backend"
-runtime_platform = "cloud_run" # or "vm"
-
-# Full image path including tag or digest (required only when runtime_platform = "cloud_run").
-container_image = "us-central1-docker.pkg.dev/replace-with-gcp-project-id/clara-backend/backend:replace-tag"
-
-artifact_registry_repository_id = "clara-backend"
 
 db_name = "clara"
 db_user = "clara_app"
@@ -22,14 +16,6 @@ terraform_runner_cidr = "203.0.113.10/32"
 
 cloud_sql_tier = "db-custom-1-3840"
 
-cloud_run_cpu           = "1"
-cloud_run_memory        = "512Mi"
-cloud_run_min_instances = 0
-cloud_run_max_instances = 2
-
-allow_unauthenticated = true
-ingress               = "INGRESS_TRAFFIC_ALL"
-
 cors_allow_origins = [
   "https://example.com",
 ]
@@ -38,7 +24,7 @@ cors_allow_origins = [
 celery_broker_url    = "redis://placeholder.invalid:6379/0"
 celery_result_backend = "redis://placeholder.invalid:6379/0"
 
-# VM runtime settings (used when runtime_platform = "vm")
+# VM runtime settings
 vm_zone = "us-central1-a"
 vm_machine_type = "e2-medium"
 

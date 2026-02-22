@@ -19,13 +19,12 @@ tasks:
       - terraform -chdir=envs/prod apply {{.CLI_ARGS}}
 
   tf:apply:prod:bootstrap:
-    desc: Bootstrap prod infra prerequisites only (APIs, registry, IAM, secrets, Cloud SQL instance/database)
+    desc: Bootstrap prod infra prerequisites only (APIs, IAM, secrets, Cloud SQL instance/database)
     cmds:
       - |
         terraform -chdir=envs/prod apply \
           -var='bootstrap_mode=true' \
           -target=google_project_service.required \
-          -target=module.artifact_registry \
           -target=module.iam \
           -target=module.secrets \
           -target=module.cloud_sql \
@@ -52,10 +51,9 @@ tasks:
       - terraform -chdir=envs/prod output {{.CLI_ARGS}}
 
   vm:info:prod:
-    desc: Show key VM deployment outputs (requires runtime_platform=vm and applied infra)
+    desc: Show key VM deployment outputs (requires applied prod infra)
     cmds:
       - |
-        terraform -chdir=envs/prod output runtime_platform
         terraform -chdir=envs/prod output vm_instance_name
         terraform -chdir=envs/prod output vm_zone
         terraform -chdir=envs/prod output vm_public_ip

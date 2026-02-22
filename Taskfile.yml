@@ -107,7 +107,7 @@ tasks:
       - "{{.INFRA_TASK}} tf:apply:prod -- {{.CLI_ARGS}}"
 
   infra:tf:apply:prod:bootstrap:
-    desc: Bootstrap prod infra prerequisites only (APIs, registry, IAM, secrets, Cloud SQL instance/database)
+    desc: Bootstrap prod infra prerequisites only (APIs, IAM, secrets, Cloud SQL instance/database)
     cmds:
       - "{{.INFRA_TASK}} tf:apply:prod:bootstrap -- {{.CLI_ARGS}}"
 

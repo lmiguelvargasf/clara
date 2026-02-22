@@ -1,19 +1,17 @@
 # Infra (Terraform)
 
 Terraform infrastructure for `CLA-25`: production deployment of the
-Litestar backend on GCP using either Cloud Run or a Compute Engine VM,
-plus Cloud SQL PostgreSQL.
+Litestar backend on GCP using a Compute Engine VM plus Cloud SQL PostgreSQL.
 
 ## Scope (This Implementation)
 
 - Cloud environment implemented: `prod` only
 - Local `dev` remains Docker Compose + PostGIS
-- No Cloud Build resources (Artifact Registry only)
 - No Terraform CI workflow changes in this ticket
-- Cloud runtime can be selected per environment via `runtime_platform`
-  (`cloud_run` or `vm`)
-- No backend Dockerfile is required for VM runtime (the VM clones the repo and
-  runs the app with `uv`)
+- The backend runtime is VM-only (no container deployment for the Litestar
+  server)
+- No backend Dockerfile is required (the VM clones the repo and runs the app
+  with `uv`)
 
 This intentionally deviates from the original ticket wording that requested
 both cloud `dev` and `prod`. The structure is modular so `infra/envs/dev` can
@@ -21,9 +19,8 @@ be added later without redesign.
 
 ## What Gets Provisioned
 
-- Backend runtime (Cloud Run service or Compute Engine VM)
+- Backend runtime (Compute Engine VM)
 - Cloud SQL for PostgreSQL instance + app database
-- Artifact Registry Docker repository
 - Secret Manager secret containers (no secret versions)
 - Runtime service account + least-privilege IAM grants
 - PostGIS extension (`CREATE EXTENSION IF NOT EXISTS postgis`) via Terraform
@@ -33,20 +30,11 @@ be added later without redesign.
 
 - `terraform` >= 1.7
 - `gcloud` CLI authenticated to the target project
-- Permissions to create Cloud Run, Cloud SQL, IAM, Secret Manager, and
-  Artifact Registry resources
-- For `runtime_platform=cloud_run`: a prebuilt backend container image pushed
-  to Artifact Registry (or another registry) that:
-
-  - listens on Cloud Run's `PORT` env var
-  - binds to `0.0.0.0`
-  - serves `GET /health`
-
-- For `runtime_platform=vm`:
-
-  - A private GitHub deploy key added to the repo as a read-only deploy key
-  - The private deploy key stored in Secret Manager (for example,
-    `clara-prod-github-deploy-key`)
+- Permissions to create Compute Engine, Cloud SQL, IAM, and Secret Manager
+  resources
+- A private GitHub deploy key added to the repo as a read-only deploy key
+- The private deploy key stored in Secret Manager (for example,
+  `clara-prod-github-deploy-key`)
 
 ## State Backend (GCS)
 
@@ -75,16 +63,15 @@ Copy `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl.example` to
 
 1. Copy `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars.example`
    to `terraform.tfvars`
-2. Fill in your real project/region values and select `runtime_platform`
-3. If `runtime_platform=cloud_run`, set `container_image`
-4. If `runtime_platform=vm`, set:
+2. Fill in your real project/region values
+3. Set:
 
    - `vm_zone`
    - `vm_repo_ssh_url`
    - `vm_repo_branch`
    - `vm_github_deploy_key_secret_id`
 
-5. Set `terraform_runner_cidr` to the public IP/CIDR of the machine running
+4. Set `terraform_runner_cidr` to the public IP/CIDR of the machine running
    Terraform (typically `/32`)
 
 Why `terraform_runner_cidr` is required:
@@ -102,7 +89,7 @@ your shell between sessions.
 Use these as the durable sources of truth instead:
 
 - `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars`
-  for project/region/runtime settings
+  for project/region/VM settings
 - `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl`
   for Terraform state backend config
 - Terraform outputs for runtime values (VM name/zone/IP/URL)
@@ -190,7 +177,6 @@ terraform -chdir=infra/envs/prod apply \
   -var-file=terraform.tfvars \
   -var='bootstrap_mode=true' \
   -target=google_project_service.required \
-  -target=module.artifact_registry \
   -target=module.iam \
   -target=module.secrets \
   -target=module.cloud_sql
@@ -199,8 +185,7 @@ terraform -chdir=infra/envs/prod apply \
 This creates:
 
 - enabled APIs
-- Artifact Registry repo
-- Cloud Run service account + IAM roles
+- runtime service account + IAM roles
 - Secret Manager secret containers
 - Cloud SQL instance + app database
 
@@ -217,15 +202,15 @@ echo -n 'replace-with-admin-session-secret' | gcloud secrets versions add clara-
 
 Use your actual secret IDs if they differ from the examples.
 
-If using `runtime_platform=vm`, also add the GitHub deploy key secret
-containing the private SSH key used to clone the repo on the VM:
+Also add the GitHub deploy key secret containing the private SSH key used to
+clone the repo on the VM:
 
 ```bash
 gcloud secrets create clara-prod-github-deploy-key --replication-policy=automatic
 gcloud secrets versions add clara-prod-github-deploy-key --data-file="$HOME/.ssh/clara_prod_vm_deploy_key"
 ```
 
-### Stage 3: Full apply (users, PostGIS, runtime)
+### Stage 3: Full apply (users, PostGIS, VM runtime)
 
 Using Taskfile:
 
@@ -239,15 +224,13 @@ This creates/updates:
 - app DB user password
 - `postgres` admin password
 - PostGIS extension in the app database
-- Cloud Run service and public invoker IAM binding (when `runtime_platform=cloud_run`)
 - Compute Engine VM, firewall rules, startup bootstrap, Cloud SQL Auth Proxy,
-  and `systemd` backend service (when `runtime_platform=vm`)
+  and `systemd` backend service
 
 ## VM Runtime (Private GitHub Repo + git clone)
 
-When `runtime_platform = "vm"`, the VM startup script bootstraps everything on
-first create (and on subsequent boots, it safely reconciles the repo and
-services):
+The VM startup script bootstraps everything on first create (and on subsequent
+boots, it safely reconciles the repo and services):
 
 - installs `git`, build tools, and `uv`
 - fetches secrets from Secret Manager using the VM service account
@@ -298,19 +281,10 @@ sudo -u clara -H /home/clara/.local/bin/uv sync --directory /opt/clara/backend
 sudo systemctl restart clara-backend
 ```
 
-## Deploying A New Image (Cloud Run only)
-
-Update `container_image` in `terraform.tfvars` (or pass it on the CLI), then
-apply (only relevant when `runtime_platform = "cloud_run"`):
-
-```bash
-task infra:tf:apply:prod -- -var-file=terraform.tfvars
-```
-
 ## Rollback
 
-Set `container_image` back to a previous known-good tag (or digest) and
-re-apply.
+Pull a previous known-good commit/branch on the VM and restart the backend
+service (or restore the VM from snapshot, if you add snapshots later).
 
 ## Validate / Check
 
@@ -342,22 +316,13 @@ Taskfile command:
 task infra:tf:destroy:prod -- -var-file=terraform.tfvars
 ```
 
-## Runtime Env Contract (Cloud Run and VM)
+## Runtime Env Contract (VM)
 
 Terraform injects the backend's existing `POSTGRES_*` env vars (plus secrets)
 instead of introducing a required `DATABASE_URL`.
 
-For Cloud Run, Cloud SQL connector integration is mounted under `/cloudsql`,
-and Terraform sets:
-
-- `POSTGRES_HOST=/cloudsql/<project>:<region>:<instance>`
-- `POSTGRES_PORT=5432`
-
-A small backend config change in this ticket makes the SQLAlchemy asyncpg
-connection string socket-aware when `POSTGRES_HOST` starts with `/`.
-
-For VM runtime, Terraform configures a Cloud SQL Auth Proxy systemd service on
-the VM and the backend uses:
+Terraform configures a Cloud SQL Auth Proxy systemd service on the VM and the
+backend uses:
 
 - `POSTGRES_HOST=127.0.0.1`
 - `POSTGRES_PORT=5432`
