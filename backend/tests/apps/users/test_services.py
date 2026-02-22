@@ -5,6 +5,7 @@ from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from backend.apps.addresses.models import AddressOwnerKind, AddressOwnerModel
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -37,6 +38,13 @@ async def test_create_customer_account_creates_profile(db_sessionmaker) -> None:
         )
         assert customer_profile is not None
         assert customer_profile.user_id == user.id
+        address_owner = await session.scalar(
+            select(AddressOwnerModel).where(
+                AddressOwnerModel.customer_profile_id == customer_profile.id
+            )
+        )
+        assert address_owner is not None
+        assert address_owner.owner_kind is AddressOwnerKind.CUSTOMER_PROFILE
         cleaner_profile = await session.scalar(
             select(CleanerProfileModel).where(CleanerProfileModel.user_id == user.id)
         )
@@ -75,6 +83,13 @@ async def test_create_cleaner_account_creates_profile(db_sessionmaker) -> None:
         )
         assert cleaner_profile is not None
         assert cleaner_profile.user_id == user.id
+        address_owner = await session.scalar(
+            select(AddressOwnerModel).where(
+                AddressOwnerModel.cleaner_profile_id == cleaner_profile.id
+            )
+        )
+        assert address_owner is not None
+        assert address_owner.owner_kind is AddressOwnerKind.CLEANER_PROFILE
         customer_profile = await session.scalar(
             select(CustomerProfileModel).where(CustomerProfileModel.user_id == user.id)
         )

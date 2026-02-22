@@ -53,7 +53,6 @@ async def test_customer_profile_model_create_and_get(db_sessionmaker) -> None:
         )
         user.customer_profile = CustomerProfileModel(
             phone_number="+15555550123",
-            cleaning_address="123 Main St",
             profile_picture_url="https://example.com/customer.png",
             status=CustomerStatus.PENDING,
         )

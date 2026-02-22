@@ -108,6 +108,7 @@ async def db_schema(db_engine: AsyncEngine) -> AsyncIterator[None]:
     from backend.apps import models as app_models
 
     async with db_engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
         await conn.run_sync(app_models.metadata.drop_all)
         await conn.run_sync(app_models.metadata.create_all)
     try:
