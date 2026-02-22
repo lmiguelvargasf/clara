@@ -45,9 +45,10 @@ tasks:
       - "{{.DOCKER_COMPOSE}} pull"
 
   db:up:
-    desc: Start only database service
+    desc: Start only database service and ensure PostGIS extension
     cmds:
       - "{{.DOCKER_COMPOSE}} up db --wait"
+      - '{{.DOCKER_COMPOSE}} exec -T db sh -lc ''psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS postgis"'''
 
   redis:up:
     desc: Start only redis service
@@ -55,9 +56,10 @@ tasks:
       - "{{.DOCKER_COMPOSE}} up redis --wait"
 
   infra:up:
-    desc: Start all infrastructure services (db, redis)
+    desc: Start all infrastructure services (db, redis) and ensure PostGIS extension
     cmds:
       - "{{.DOCKER_COMPOSE}} up --wait"
+      - '{{.DOCKER_COMPOSE}} exec -T db sh -lc ''psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS postgis"'''
 
   db:stop:
     desc: Stop database service
