@@ -1,0 +1,62 @@
+{
+  "files": [
+    {
+      "path": ".github/copilot-instructions.md",
+      "description": "Project-level AI coding agent overview, architecture highlights, and rule locations."
+    },
+    {
+      "path": "AGENTS.md",
+      "description": "Cross-agent routing layer and command policy (prefer Taskfile targets, route by path)."
+    },
+    {
+      "path": "Taskfile.yml",
+      "description": "Project workflow source of truth for common commands."
+    },
+    {
+      "path": "backend/AGENTS.md",
+      "description": "Backend router that delegates to canonical backend and Python instructions.",
+      "scope": ["backend/**"]
+    },
+    {
+      "path": ".github/instructions/backend.instructions.md",
+      "description": "Canonical backend standards, architecture conventions, and validation workflow.",
+      "scope": ["backend/**", "Taskfile.yml", "compose.yaml"]
+    },
+    {
+      "path": ".github/instructions/python.instructions.md",
+      "description": "Canonical Python coding standards (ruff/ty, async/resource safety, migrations, testing).",
+      "scope": ["backend/**/*.py", "**/*.py"]
+    },
+    {
+      "path": "backend/pyproject.toml",
+      "description": "Backend runtime/tooling source of truth: requires Python >=3.14, ruff target py314, ty python-version 3.14.",
+      "scope": ["backend/**"]
+    },
+    {
+      "path": "backend/.python-version",
+      "description": "Backend local Python version pin (3.14).",
+      "scope": ["backend/**"]
+    },
+    {
+      "path": "frontend/AGENTS.md",
+      "description": "Frontend router that delegates to canonical frontend and TypeScript instructions.",
+      "scope": ["frontend/**"]
+    },
+    {
+      "path": ".github/instructions/frontend.instructions.md",
+      "description": "Canonical frontend standards for Next.js/React workflows and validation.",
+      "scope": ["frontend/**", "Taskfile.yml", "compose.yaml"]
+    },
+    {
+      "path": ".github/instructions/typescript.instructions.md",
+      "description": "Canonical TypeScript standards for frontend code.",
+      "scope": [
+        "frontend/**/*.ts",
+        "frontend/**/*.tsx",
+        "frontend/**/*.mts",
+        "frontend/**/*.cts",
+        "frontend/**/*.d.ts"
+      ]
+    }
+  ]
+}
