@@ -1,7 +1,11 @@
+from collections.abc import Sequence
+
 from starlette.requests import Request
+from starlette_admin._types import RequestAction
 from starlette_admin.contrib.sqla import ModelView
 from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import FormValidationError
+from starlette_admin.fields import BaseField
 
 from backend.apps.users.models import CleanerProfileModel, UserType
 
@@ -37,6 +41,23 @@ class CleanerProfileAdminView(ModelView):
         "created_at",
         "updated_at",
     )
+    detail_fields_order = (
+        "id",
+        "user_first_name",
+        "user_last_name",
+        "user_email",
+        "phone_number",
+        "profile_picture_url",
+        "average_rating",
+        "background_check_consent",
+        "background_check_status",
+        "identity_document_number",
+        "identity_document_picture_url",
+        "bio",
+        "user_last_login_at",
+        "created_at",
+        "updated_at",
+    )
 
     def __init__(
         self,
@@ -50,6 +71,7 @@ class CleanerProfileAdminView(ModelView):
         super().__init__(model, icon, name, label, identity, converter)
         self.fields = insert_user_display_fields(list(self.fields))
         self._configure_list_fields()
+        self._configure_detail_fields()
 
     def _configure_list_fields(self) -> None:
         desired = set(self.list_fields_order)
@@ -66,6 +88,35 @@ class CleanerProfileAdminView(ModelView):
             field.exclude_from_list = field.name not in desired
             if field.name == "user_last_login_at":
                 field.label = "Last Login"
+
+    def _configure_detail_fields(self) -> None:
+        desired = set(self.detail_fields_order)
+        for field in self.fields:
+            field.exclude_from_detail = field.name not in desired
+            if field.name == "user_last_login_at":
+                field.label = "Last Login"
+
+    @staticmethod
+    def _order_fields(
+        fields: Sequence[BaseField], ordered_names: Sequence[str]
+    ) -> list[BaseField]:
+        desired = set(ordered_names)
+        fields_by_name = {field.name: field for field in fields}
+        ordered_fields = [
+            fields_by_name[name] for name in ordered_names if name in fields_by_name
+        ]
+        remaining_fields = [field for field in fields if field.name not in desired]
+        return [*ordered_fields, *remaining_fields]
+
+    def get_fields_list(
+        self,
+        request: Request,
+        action: RequestAction = RequestAction.LIST,
+    ) -> Sequence[BaseField]:
+        fields = list(super().get_fields_list(request, action))
+        if action is RequestAction.DETAIL:
+            return self._order_fields(fields, self.detail_fields_order)
+        return fields
 
     async def before_create(
         self, request: Request, data: dict[str, object], obj: CleanerProfileModel
