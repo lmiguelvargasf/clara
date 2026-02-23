@@ -239,6 +239,57 @@ This creates/updates:
 - Compute Engine VM, firewall rules, startup bootstrap, Cloud SQL Auth Proxy,
   and `systemd` backend service
 
+## Subsequent Deployments (After Initial Setup)
+
+Once the first staged deployment is complete (bootstrap apply + secret seeding +
+full apply), most future infra deployments are the standard Terraform
+plan/apply flow:
+
+```bash
+task infra:tf:plan:prod
+task infra:tf:apply:prod
+```
+
+Terraform automatically loads `terraform.tfvars` from `infra/envs/prod`, so the
+explicit `-var-file=terraform.tfvars` flag is optional when using the default
+filename. Keep passing `-- -var-file=...` only if you are using a non-default
+vars file.
+
+If Terraform updates startup scripts, VM metadata, or other instance-level
+configuration, you may need a reset/restart afterward depending on what
+changed.
+
+### Soft vs Hard reset (prod VM)
+
+Soft reset (backend service only; no VM reboot):
+
+```bash
+task infra:vm:restart:backend:prod
+```
+
+- Restarts only the `clara-backend` systemd service
+- Does not reboot the VM
+- Does not re-run the GCE startup script
+- Best for app/process recovery after code/env changes already present on the VM
+
+Hard reset (full VM reboot; startup script runs on boot):
+
+```bash
+task infra:vm:reset:prod
+```
+
+- Reboots the Compute Engine VM
+- Re-runs the GCE startup script during boot
+- Reconciles VM bootstrapping steps (repo/services/proxy setup)
+- Use when instance-level provisioning or startup-script behavior needs to be
+  re-applied
+
+Optional middle ground (re-run startup script without reboot):
+
+```bash
+task infra:vm:bootstrap:prod
+```
+
 ## VM Runtime (Private GitHub Repo + git clone)
 
 The VM startup script bootstraps everything on first create (and on subsequent

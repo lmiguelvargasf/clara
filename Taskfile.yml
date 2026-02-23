@@ -182,7 +182,7 @@ tasks:
       - "{{.INFRA_TASK}} vm:logs:proxy:prod -- {{.CLI_ARGS}}"
 
   infra:vm:restart:backend:prod:
-    desc: Restart the backend systemd service on the VM
+    desc: "Soft reset (no VM reboot): restart the backend systemd service on the VM"
     cmds:
       - "{{.INFRA_TASK}} vm:restart:backend:prod -- {{.CLI_ARGS}}"
 
