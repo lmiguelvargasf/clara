@@ -1,0 +1,161 @@
+# https://taskfile.dev
+
+version: '3'
+
+tasks:
+  tf:init:prod:
+    desc: Initialize Terraform for prod infra (expects infra/envs/prod/backend.hcl)
+    cmds:
+      - terraform -chdir=envs/prod init -backend-config=backend.hcl {{.CLI_ARGS}}
+
+  tf:plan:prod:
+    desc: Plan Terraform changes for prod infra
+    cmds:
+      - terraform -chdir=envs/prod plan {{.CLI_ARGS}}
+
+  tf:apply:prod:
+    desc: Apply Terraform changes for prod infra
+    cmds:
+      - terraform -chdir=envs/prod apply {{.CLI_ARGS}}
+
+  tf:apply:prod:bootstrap:
+    desc: Bootstrap prod infra prerequisites only (APIs, IAM, secrets, Cloud SQL instance/database)
+    cmds:
+      - |
+        terraform -chdir=envs/prod apply \
+          -var='bootstrap_mode=true' \
+          -target=google_project_service.required \
+          -target=module.iam \
+          -target=module.secrets \
+          -target=module.cloud_sql \
+          {{.CLI_ARGS}}
+
+  tf:destroy:prod:
+    desc: Destroy Terraform-managed prod infra
+    cmds:
+      - terraform -chdir=envs/prod destroy {{.CLI_ARGS}}
+
+  tf:fmt:
+    desc: Format Terraform code under infra/
+    cmds:
+      - terraform fmt -recursive {{.CLI_ARGS}}
+
+  tf:validate:prod:
+    desc: Validate Terraform config for prod infra (run init first)
+    cmds:
+      - terraform -chdir=envs/prod validate {{.CLI_ARGS}}
+
+  tf:output:prod:
+    desc: Show Terraform outputs for prod infra
+    cmds:
+      - terraform -chdir=envs/prod output {{.CLI_ARGS}}
+
+  vm:info:prod:
+    desc: Show key VM deployment outputs (requires applied prod infra)
+    cmds:
+      - |
+        terraform -chdir=envs/prod output vm_instance_name
+        terraform -chdir=envs/prod output vm_zone
+        terraform -chdir=envs/prod output vm_public_ip
+        terraform -chdir=envs/prod output vm_app_url
+
+  vm:health:prod:
+    desc: Curl the backend /health endpoint using the VM app URL from Terraform outputs
+    cmds:
+      - curl "$(terraform -chdir=envs/prod output -raw vm_app_url)/health" {{.CLI_ARGS}}
+
+  vm:ssh:prod:
+    desc: SSH to the backend VM using Terraform outputs
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+
+  vm:serial:prod:
+    desc: Show VM serial port output (startup-script logs)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute instances get-serial-port-output "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+
+  vm:status:prod:
+    desc: Check backend and Cloud SQL proxy systemd service status on the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo systemctl status cloud-sql-proxy --no-pager && sudo systemctl status clara-backend --no-pager"
+
+  vm:logs:startup:prod:
+    desc: Tail startup-script logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u google-startup-scripts.service -n 300 --no-pager"
+
+  vm:bootstrap:prod:
+    desc: Re-run the GCE startup script manually on the VM (without rebooting)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo google_metadata_script_runner startup"
+
+  vm:reset:prod:
+    desc: Hard reset the VM (reboots the instance and triggers the startup script on boot)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute instances reset "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+
+  vm:logs:backend:prod:
+    desc: Tail backend service logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u clara-backend -n 300 --no-pager"
+
+  vm:logs:proxy:prod:
+    desc: Tail Cloud SQL proxy logs from the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo journalctl -u cloud-sql-proxy -n 300 --no-pager"
+
+  vm:restart:backend:prod:
+    desc: Restart the backend systemd service on the VM
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"
+
+  vm:db:grants:prod:
+    desc: Reconcile DB grants for the app user on the VM (uses migrate/admin creds + app user from env files)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo /usr/local/bin/clara-reconcile-db-grants"
+
+  vm:deploy:main:prod:
+    desc: Pull latest main on the VM, sync backend deps, and restart the backend service (migrations + grants run via systemd ExecStartPre)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo -u clara -H bash -lc 'cd /opt/clara && git fetch origin && git checkout main && git reset --hard origin/main && /home/clara/.local/bin/uv sync --directory /opt/clara/backend' && sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"

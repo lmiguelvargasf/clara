@@ -1,3 +1,5 @@
+from urllib.parse import quote_plus
+
 from advanced_alchemy.extensions.litestar import (
     AsyncSessionConfig,
     SQLAlchemyAsyncConfig,
@@ -13,6 +15,14 @@ def build_connection_string(db_name: str | None = None) -> str:
     Build the SQLAlchemy async Postgres connection string from existing settings.
     """
     target_db = db_name or settings.postgres_db
+    if settings.postgres_host.startswith("/"):
+        # Cloud SQL connector sockets (VM or Cloud Run) are Unix domain sockets.
+        socket_host = quote_plus(settings.postgres_host)
+        return (
+            "postgresql+asyncpg://"
+            f"{settings.postgres_user}:{settings.postgres_password}"
+            f"@/{target_db}?host={socket_host}&port={settings.postgres_port}"
+        )
     return (
         "postgresql+asyncpg://"
         f"{settings.postgres_user}:{settings.postgres_password}"

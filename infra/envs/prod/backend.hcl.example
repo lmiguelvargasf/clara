@@ -1,0 +1,3 @@
+# Copy to backend.hcl and customize for your GCS state bucket.
+bucket = "replace-with-terraform-state-bucket"
+prefix = "clara/infra/prod"

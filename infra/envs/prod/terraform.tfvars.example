@@ -1,0 +1,39 @@
+project_id  = "replace-with-gcp-project-id"
+region      = "us-central1"
+service_name = "backend"
+
+db_name = "clara"
+db_user = "clara_app"
+
+# Secret containers only; add secret versions manually before full apply.
+db_password_secret_id       = "clara-prod-db-password"
+db_admin_password_secret_id = "clara-prod-db-admin-password"
+jwt_secret_id               = "clara-prod-jwt-secret"
+admin_session_secret_id     = "clara-prod-admin-session-secret"
+
+# Public IP/CIDR for the machine that runs Terraform (used by PostgreSQL provider for PostGIS bootstrap).
+terraform_runner_cidr = "203.0.113.10/32"
+
+cloud_sql_tier = "db-custom-1-3840"
+
+cors_allow_origins = [
+  "https://example.com",
+]
+
+# Placeholder values to satisfy current backend settings requirements.
+celery_broker_url    = "redis://placeholder.invalid:6379/0"
+celery_result_backend = "redis://placeholder.invalid:6379/0"
+
+# VM runtime settings
+vm_zone = "us-central1-a"
+vm_machine_type = "e2-medium"
+
+# SSH clone target for the private GitHub repo and a Secret Manager secret that stores the private deploy key.
+vm_repo_ssh_url = "git@github.com:lmiguelvargasf/clara.git"
+vm_repo_branch  = "main"
+vm_github_deploy_key_secret_id = "clara-prod-github-deploy-key"
+
+# Defaults are shown for clarity. Omit to use the defaults in variables.tf.
+# vm_ssh_allowed_cidrs = ["203.0.113.10/32"]  # defaults to [terraform_runner_cidr]
+# vm_app_allowed_cidrs = ["0.0.0.0/0"]        # exposes HTTP app port publicly
+# vm_app_port = 8000
