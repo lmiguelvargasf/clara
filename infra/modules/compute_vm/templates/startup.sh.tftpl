@@ -76,6 +76,15 @@ escape_env_value() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+require_non_empty() {
+  local name="$1"
+  local value="$2"
+  if [ -z "$value" ]; then
+    log "Required value is empty: $${name}"
+    exit 1
+  fi
+}
+
 write_env_file() {
   local target="$1"
   local postgres_user="$2"
@@ -139,6 +148,12 @@ DB_ADMIN_PASSWORD="$(secret_access "$${DB_ADMIN_PASSWORD_SECRET_ID}")"
 JWT_SECRET_VALUE="$(secret_access "$${JWT_SECRET_ID}")"
 ADMIN_SESSION_SECRET_VALUE="$(secret_access "$${ADMIN_SESSION_SECRET_ID}")"
 CORS_ALLOW_ORIGINS_JSON="$(printf '%s' "$${CORS_ALLOW_ORIGINS_JSON_B64}" | base64 --decode)"
+
+require_non_empty "GITHUB_DEPLOY_KEY_SECRET_ID" "$${GITHUB_DEPLOY_KEY}"
+require_non_empty "DB_PASSWORD_SECRET_ID" "$${APP_DB_PASSWORD}"
+require_non_empty "DB_ADMIN_PASSWORD_SECRET_ID" "$${DB_ADMIN_PASSWORD}"
+require_non_empty "JWT_SECRET_ID" "$${JWT_SECRET_VALUE}"
+require_non_empty "ADMIN_SESSION_SECRET_ID" "$${ADMIN_SESSION_SECRET_VALUE}"
 
 log "Configuring SSH for private GitHub clone"
 install -d -m 0700 -o "$${APP_USER}" -g "$${APP_USER}" "$${APP_HOME}/.ssh"
@@ -209,6 +224,7 @@ import asyncpg
 
 async def main() -> None:
     app_user = os.environ["APP_DB_USER"]
+    app_user_ident = '"' + app_user.replace('"', '""') + '"'
     conn = await asyncpg.connect(
         host=os.environ["POSTGRES_HOST"],
         port=int(os.environ["POSTGRES_PORT"]),
@@ -217,22 +233,22 @@ async def main() -> None:
         database=os.environ["POSTGRES_DB"],
     )
     try:
-        await conn.execute(f'GRANT USAGE, CREATE ON SCHEMA public TO "{app_user}"')
+        await conn.execute(f"GRANT USAGE, CREATE ON SCHEMA public TO {app_user_ident}")
         await conn.execute(
-            f'GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER '
-            f'ON ALL TABLES IN SCHEMA public TO "{app_user}"'
+            "GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER "
+            f"ON ALL TABLES IN SCHEMA public TO {app_user_ident}"
         )
         await conn.execute(
-            f'GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO "{app_user}"'
+            f"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {app_user_ident}"
         )
         await conn.execute(
-            f'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
-            f'GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER '
-            f'ON TABLES TO "{app_user}"'
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            "GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER "
+            f"ON TABLES TO {app_user_ident}"
         )
         await conn.execute(
-            f'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
-            f'GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO "{app_user}"'
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            f"GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {app_user_ident}"
         )
     finally:
         await conn.close()
@@ -297,7 +313,7 @@ TimeoutStartSec=300
 WantedBy=multi-user.target
 EOF
 
-unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE
+unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE CORS_ALLOW_ORIGINS_JSON
 
 systemctl daemon-reload
 systemctl enable --now cloud-sql-proxy.service

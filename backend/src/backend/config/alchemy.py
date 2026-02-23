@@ -16,7 +16,7 @@ def build_connection_string(db_name: str | None = None) -> str:
     """
     target_db = db_name or settings.postgres_db
     if settings.postgres_host.startswith("/"):
-        # Cloud Run mounts Cloud SQL connector sockets under /cloudsql.
+        # Cloud SQL connector sockets (VM or Cloud Run) are Unix domain sockets.
         socket_host = quote_plus(settings.postgres_host)
         return (
             "postgresql+asyncpg://"
