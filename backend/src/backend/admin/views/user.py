@@ -1,3 +1,4 @@
+from sqlalchemy.sql import Select
 from starlette.requests import Request
 from starlette_admin import PasswordField, action
 from starlette_admin.contrib.sqla import ModelView
@@ -10,13 +11,14 @@ from backend.apps.users.tasks import deactivate_inactive_users
 
 
 class UserAdminView(ModelView):
-    label = "Users"
-    name = "User"
-    identity = "user"
+    label = "Admin Users"
+    name = "Admin User"
+    identity = "admin-users"
 
     exclude_fields_from_list = ("password_hash",)
     exclude_fields_from_detail = ("password_hash",)
     exclude_fields_from_create = (
+        "user_type",
         "is_admin",
         "customer_profile",
         "cleaner_profile",
@@ -27,6 +29,7 @@ class UserAdminView(ModelView):
     )
     exclude_fields_from_edit = (
         "password_hash",
+        "user_type",
         "is_admin",
         "customer_profile",
         "cleaner_profile",
@@ -47,6 +50,24 @@ class UserAdminView(ModelView):
         "created_at",
         "updated_at",
     )
+
+    @staticmethod
+    def _apply_admin_scope(request: Request, statement: Select) -> Select:
+        # Keep relation select2 lookups for other admin views working by only
+        # filtering the dedicated Admin Users view pages and list API.
+        action_name = getattr(getattr(request.state, "action", None), "name", None)
+        if action_name == "API":
+            return statement
+        return statement.where(UserModel.is_admin.is_(True))
+
+    def get_details_query(self, request: Request) -> Select:
+        return self._apply_admin_scope(request, super().get_details_query(request))
+
+    def get_list_query(self, request: Request) -> Select:
+        return self._apply_admin_scope(request, super().get_list_query(request))
+
+    def get_count_query(self, request: Request) -> Select:
+        return self._apply_admin_scope(request, super().get_count_query(request))
 
     def __init__(
         self,
@@ -102,6 +123,7 @@ class UserAdminView(ModelView):
     async def before_create(
         self, request: Request, data: dict[str, object], obj: UserModel
     ) -> None:
+        obj.user_type = UserType.ADMIN
         user_type = self._coerce_user_type(obj.user_type)
         obj.user_type = user_type
         obj.is_admin = user_type is UserType.ADMIN
@@ -130,9 +152,14 @@ class UserAdminView(ModelView):
     async def before_edit(
         self, request: Request, data: dict[str, object], obj: UserModel
     ) -> None:
+        obj.user_type = UserType.ADMIN
         user_type = self._coerce_user_type(obj.user_type)
         obj.user_type = user_type
         obj.is_admin = user_type is UserType.ADMIN
+        if obj.customer_profile is not None or obj.cleaner_profile is not None:
+            raise FormValidationError(
+                {"user_type": "Admin users cannot have customer or cleaner profiles."}
+            )
         await super().before_edit(request, data, obj)
 
     @action(
