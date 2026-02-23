@@ -1,0 +1,452 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  type AudioRecorderSession,
+  isMicrophoneStreamingSupported,
+  startPcm16Recorder,
+} from "@/features/onboarding/audioRecorder";
+import type {
+  ChatMessage,
+  ClientMessage,
+  OnboardingProfile,
+  ServerAccountCreatedMessage,
+  ServerMessage,
+} from "@/features/onboarding/types";
+import { AUTH_STATE_CHANGED_EVENT } from "@/lib/restClient";
+
+type UseOnboardingLiveOptions = {
+  onAccountCreated?: (message: ServerAccountCreatedMessage) => void;
+};
+
+type UseOnboardingLiveResult = {
+  messages: ChatMessage[];
+  profile: OnboardingProfile;
+  status: string;
+  errorMessage: string | null;
+  isConnected: boolean;
+  isVoiceActive: boolean;
+  isSubmitting: boolean;
+  microphoneSupported: boolean;
+  sendText: (text: string) => void;
+  submitAccount: (
+    password: string,
+    passwordConfirmation: string,
+    profilePatch?: OnboardingProfile,
+  ) => void;
+  toggleVoice: () => void;
+  clearError: () => void;
+};
+
+type SendMessageOptions = {
+  suppressError?: boolean;
+};
+
+const restEndpoint =
+  process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "http://localhost:8000/api";
+
+const requiredProfileFields: Array<keyof OnboardingProfile> = [
+  "first_name",
+  "last_name",
+  "email",
+  "phone",
+];
+
+function buildWebSocketEndpoint(): string {
+  const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
+  return `${normalizedRestEndpoint.replace(/^http/i, "ws")}/onboarding/live`;
+}
+
+function parseServerMessage(payload: unknown): ServerMessage | null {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+  const candidate = payload as Partial<ServerMessage> & { type?: string };
+  if (!candidate.type || typeof candidate.type !== "string") {
+    return null;
+  }
+  switch (candidate.type) {
+    case "assistant.text":
+    case "assistant.audio.chunk":
+    case "profile.patch":
+    case "status":
+    case "account.created":
+    case "account.error":
+      return candidate as ServerMessage;
+    default:
+      return null;
+  }
+}
+
+function createMessageId(prefix: "assistant" | "user"): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+}
+
+function buildUserMessage(text: string): ChatMessage {
+  return {
+    id: createMessageId("user"),
+    sender: "user",
+    text,
+  };
+}
+
+function buildAssistantMessage(text: string): ChatMessage {
+  return {
+    id: createMessageId("assistant"),
+    sender: "assistant",
+    text,
+  };
+}
+
+function base64ToBytes(base64Data: string): Uint8Array {
+  const binary = atob(base64Data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function pcm16ToFloat32(pcm16Bytes: Uint8Array): Float32Array {
+  const view = new DataView(
+    pcm16Bytes.buffer,
+    pcm16Bytes.byteOffset,
+    pcm16Bytes.byteLength,
+  );
+  const samples = new Float32Array(Math.floor(pcm16Bytes.byteLength / 2));
+  for (let i = 0; i < samples.length; i += 1) {
+    const value = view.getInt16(i * 2, true);
+    samples[i] = value / 32768;
+  }
+  return samples;
+}
+
+function readSampleRate(mimeType: string | undefined): number {
+  if (!mimeType) {
+    return 24000;
+  }
+  const match = mimeType.match(/rate=(\d+)/i);
+  if (!match) {
+    return 24000;
+  }
+  return Number(match[1]) || 24000;
+}
+
+export function useOnboardingLive(
+  options?: UseOnboardingLiveOptions,
+): UseOnboardingLiveResult {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [profile, setProfile] = useState<OnboardingProfile>({});
+  const [status, setStatus] = useState("connecting");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const recorderRef = useRef<AudioRecorderSession | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const onAccountCreated = options?.onAccountCreated;
+  const onAccountCreatedRef = useRef(onAccountCreated);
+
+  useEffect(() => {
+    onAccountCreatedRef.current = onAccountCreated;
+  }, [onAccountCreated]);
+
+  const microphoneSupported = useMemo(
+    () => isMicrophoneStreamingSupported(),
+    [],
+  );
+
+  const sendMessage = useCallback(
+    (message: ClientMessage, options?: SendMessageOptions) => {
+      const socket = socketRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        if (!options?.suppressError) {
+          setErrorMessage("Connection is not ready.");
+        }
+        return false;
+      }
+      socket.send(JSON.stringify(message));
+      return true;
+    },
+    [],
+  );
+
+  const playAssistantAudioChunk = useCallback(
+    (payload: { data: string; mimeType?: string }) => {
+      playbackQueueRef.current = playbackQueueRef.current.then(async () => {
+        const sampleRate = readSampleRate(payload.mimeType);
+        const audioContext =
+          audioContextRef.current ?? new AudioContext({ sampleRate });
+        audioContextRef.current = audioContext;
+        const bytes = base64ToBytes(payload.data);
+        const samples = pcm16ToFloat32(bytes);
+        const channelSamples = new Float32Array(samples);
+        const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
+        buffer.copyToChannel(channelSamples, 0);
+        const source = audioContext.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioContext.destination);
+        source.start();
+        await new Promise<void>((resolve) => {
+          source.onended = () => resolve();
+        });
+      });
+    },
+    [],
+  );
+
+  const stopVoice = useCallback(() => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder) {
+      recorder.stop();
+      sendMessage({ type: "user.audio.end" }, { suppressError: true });
+    }
+    setIsVoiceActive(false);
+  }, [sendMessage]);
+
+  const startVoice = useCallback(async () => {
+    if (!microphoneSupported) {
+      setErrorMessage("Microphone is not supported in this browser.");
+      return;
+    }
+    if (recorderRef.current) {
+      return;
+    }
+    try {
+      const session = await startPcm16Recorder((chunk) => {
+        sendMessage(
+          {
+            type: "user.audio.chunk",
+            data: chunk.data,
+            mime_type: chunk.mimeType,
+          },
+          { suppressError: true },
+        );
+      });
+      recorderRef.current = session;
+      setIsVoiceActive(true);
+    } catch (error: unknown) {
+      const detail =
+        error instanceof Error
+          ? error.message
+          : "Unable to access microphone input.";
+      setErrorMessage(detail);
+      setIsVoiceActive(false);
+    }
+  }, [microphoneSupported, sendMessage]);
+
+  const toggleVoice = useCallback(() => {
+    if (isVoiceActive) {
+      stopVoice();
+      return;
+    }
+    void startVoice();
+  }, [isVoiceActive, startVoice, stopVoice]);
+
+  const sendText = useCallback(
+    (text: string) => {
+      const cleanedText = text.trim();
+      if (!cleanedText) {
+        return;
+      }
+      const sent = sendMessage({ type: "user.text", text: cleanedText });
+      if (sent) {
+        setMessages((prev) => [...prev, buildUserMessage(cleanedText)]);
+      }
+    },
+    [sendMessage],
+  );
+
+  const submitAccount = useCallback(
+    (
+      password: string,
+      passwordConfirmation: string,
+      profilePatch?: OnboardingProfile,
+    ) => {
+      const cleanedPassword = password.trim();
+      if (!cleanedPassword) {
+        setErrorMessage("Password is required.");
+        return;
+      }
+      const cleanedPasswordConfirmation = passwordConfirmation.trim();
+      if (!cleanedPasswordConfirmation) {
+        setErrorMessage("Password confirmation is required.");
+        return;
+      }
+      if (cleanedPasswordConfirmation !== cleanedPassword) {
+        setErrorMessage("Password confirmation does not match.");
+        return;
+      }
+      const effectiveProfile: OnboardingProfile = {
+        ...profile,
+        ...(profilePatch ?? {}),
+      };
+      const missingFields = requiredProfileFields.filter((fieldName) => {
+        const value = effectiveProfile[fieldName];
+        return !value || !value.trim();
+      });
+      if (missingFields.length > 0) {
+        setErrorMessage(
+          `Missing required fields: ${missingFields.join(", ").replaceAll("_", " ")}.`,
+        );
+        return;
+      }
+      const message: ClientMessage = {
+        type: "submit.account",
+        password: cleanedPassword,
+        password_confirmation: cleanedPasswordConfirmation,
+      };
+      if (profilePatch && Object.keys(profilePatch).length > 0) {
+        message.profile = profilePatch;
+      }
+      const sent = sendMessage(message);
+      if (sent) {
+        setProfile(effectiveProfile);
+        setIsSubmitting(true);
+      }
+    },
+    [profile, sendMessage],
+  );
+
+  const clearError = useCallback(() => {
+    setErrorMessage(null);
+  }, []);
+
+  useEffect(() => {
+    const socket = new WebSocket(buildWebSocketEndpoint());
+    socketRef.current = socket;
+    const isCurrentSocket = () => socketRef.current === socket;
+
+    const handleOpen = () => {
+      if (!isCurrentSocket()) {
+        return;
+      }
+      setIsConnected(true);
+      setStatus("connected");
+      setErrorMessage(null);
+      socket.send(
+        JSON.stringify({ type: "session.start" } satisfies ClientMessage),
+      );
+    };
+
+    const handleMessage = (event: MessageEvent<string>) => {
+      if (!isCurrentSocket()) {
+        return;
+      }
+      let parsedPayload: unknown;
+      try {
+        parsedPayload = JSON.parse(event.data);
+      } catch {
+        setErrorMessage("Received invalid JSON message from server.");
+        return;
+      }
+      const message = parseServerMessage(parsedPayload);
+      if (!message) {
+        return;
+      }
+      switch (message.type) {
+        case "assistant.text":
+          setMessages((prev) => [...prev, buildAssistantMessage(message.text)]);
+          break;
+        case "assistant.audio.chunk":
+          playAssistantAudioChunk({
+            data: message.data,
+            mimeType: message.mime_type,
+          });
+          break;
+        case "profile.patch":
+          setProfile((prev) => ({ ...prev, ...message.profile }));
+          break;
+        case "status":
+          setStatus(message.status);
+          break;
+        case "account.error":
+          setIsSubmitting(false);
+          setErrorMessage(message.detail);
+          break;
+        case "account.created":
+          setIsSubmitting(false);
+          localStorage.setItem("token", message.token);
+          localStorage.setItem("userId", String(message.user.id));
+          window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
+          onAccountCreatedRef.current?.(message);
+          break;
+      }
+    };
+
+    const handleError = () => {
+      if (!isCurrentSocket()) {
+        return;
+      }
+      if (socket.readyState === WebSocket.CLOSING) {
+        return;
+      }
+      setErrorMessage(
+        "WebSocket error while communicating with onboarding service.",
+      );
+    };
+
+    const handleClose = () => {
+      if (!isCurrentSocket()) {
+        return;
+      }
+      setIsConnected(false);
+      setStatus("closed");
+      stopVoice();
+    };
+
+    socket.addEventListener("open", handleOpen);
+    socket.addEventListener("message", handleMessage);
+    socket.addEventListener("error", handleError);
+    socket.addEventListener("close", handleClose);
+
+    return () => {
+      stopVoice();
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({ type: "session.close" } satisfies ClientMessage),
+        );
+      }
+      socket.close();
+      if (isCurrentSocket()) {
+        socketRef.current = null;
+      }
+      socket.removeEventListener("open", handleOpen);
+      socket.removeEventListener("message", handleMessage);
+      socket.removeEventListener("error", handleError);
+      socket.removeEventListener("close", handleClose);
+      const audioContext = audioContextRef.current;
+      audioContextRef.current = null;
+      if (audioContext) {
+        void audioContext.close();
+      }
+    };
+  }, [playAssistantAudioChunk, stopVoice]);
+
+  return {
+    messages,
+    profile,
+    status,
+    errorMessage,
+    isConnected,
+    isVoiceActive,
+    isSubmitting,
+    microphoneSupported,
+    sendText,
+    submitAccount,
+    toggleVoice,
+    clearError,
+  };
+}

@@ -1,18 +1,19 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Home Page", () => {
-  test("should load and display main elements", async ({ page }) => {
+  test("redirects root to /home and renders onboarding shell", async ({
+    page,
+  }) => {
     await page.goto("/");
     await expect(page).toHaveTitle("Nova");
+    await expect(page).toHaveURL(/\/home$/);
     await expect(
       page.getByRole("heading", {
-        name: /Build and ship faster/i,
+        name: /Create account/i,
       }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: /Registration timeline/i }),
-    ).toBeVisible();
-    await expect(page.getByText(/Data source/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chat" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Profile" })).toBeVisible();
   });
 
   test("should expose manifest metadata in the document head", async ({
@@ -46,5 +47,12 @@ test.describe("Home Page", () => {
     expect(serviceWorkerResponse.headers()["cache-control"]).toContain(
       "no-cache",
     );
+  });
+
+  test("should serve booking placeholder route", async ({ page }) => {
+    await page.goto("/bookings/new");
+    await expect(
+      page.getByRole("heading", { name: /Start your first cleaning request/i }),
+    ).toBeVisible();
   });
 });

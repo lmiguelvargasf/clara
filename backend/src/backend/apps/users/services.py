@@ -8,6 +8,7 @@ from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.apps.addresses.models import AddressLabel, AddressModel
 from backend.apps.addresses.services import AddressService
 
 from .models import (
@@ -24,6 +25,9 @@ _FIELD_DISPLAY_NAMES: dict[str, str] = {
     "first_name": "First name",
     "last_name": "Last name",
     "password": "Password",
+    "phone_number": "Phone number",
+    "address_line1": "Address line 1",
+    "city": "City",
 }
 
 
@@ -203,7 +207,13 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
             raise UserTypeConfigurationError(user_type=user_type, is_admin=is_admin)
 
         email_clean = self.normalize_email(email)
-        await self.ensure_email_available(email=email_clean)
+        try:
+            await self.ensure_email_available(email=email_clean)
+        except UserAlreadyExistsError:
+            # End the transaction opened by the uniqueness pre-check query so
+            # callers do not leak an idle transaction on early exits.
+            await db_session.rollback()
+            raise
         user = UserModel(
             email=email_clean,
             password_hash=self.hash_password(password),
@@ -267,6 +277,85 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                 status=status,
             ),
         )
+
+    async def create_customer_account_with_home_address(
+        self,
+        *,
+        db_session: AsyncSession,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        phone_number: str,
+        address_line1: str,
+        city: str,
+        state: str | None = None,
+        postal_code: str | None = None,
+        country_code: str = "US",
+        formatted: str | None = None,
+        home_details: str | None = None,
+        is_active: bool = True,
+        profile_picture_url: str | None = None,
+        status: CustomerStatus = CustomerStatus.ACTIVE,
+    ) -> UserModel:
+        self._validate_user_type_configuration(
+            user_type=UserType.CUSTOMER,
+            is_admin=False,
+        )
+        email_clean = self.normalize_email(email)
+        try:
+            await self.ensure_email_available(email=email_clean)
+        except UserAlreadyExistsError:
+            # End the transaction opened by the uniqueness pre-check query so
+            # callers do not leak an idle transaction on early exits.
+            await db_session.rollback()
+            raise
+        customer_profile = CustomerProfileModel(
+            phone_number=self._require_non_empty(phone_number, "phone_number"),
+            profile_picture_url=profile_picture_url,
+            status=status,
+        )
+        user = UserModel(
+            email=email_clean,
+            password_hash=self.hash_password(password),
+            first_name=first_name,
+            last_name=last_name,
+            user_type=UserType.CUSTOMER,
+            is_admin=False,
+            is_active=is_active,
+            customer_profile=customer_profile,
+        )
+        try:
+            db_session.add(user)
+            await db_session.flush()
+            address_service = AddressService(db_session)
+            owner = await address_service.ensure_customer_profile_owner(
+                customer_profile_id=customer_profile.id
+            )
+            address = AddressModel(
+                line1=self._require_non_empty(address_line1, "address_line1"),
+                city=self._require_non_empty(city, "city"),
+                state=state,
+                postal_code=postal_code,
+                country_code=(country_code.strip() or "US").upper(),
+                formatted=formatted,
+            )
+            db_session.add(address)
+            await db_session.flush()
+            await address_service.add_assignment(
+                address_owner_id=owner.id,
+                address_id=address.id,
+                label=AddressLabel.HOME,
+                is_default=True,
+                instructions=home_details,
+            )
+            await db_session.commit()
+        except IntegrityError as exc:
+            await db_session.rollback()
+            if self._is_user_email_unique_violation(exc):
+                raise UserAlreadyExistsError(email_clean) from None
+            raise
+        return user
 
     async def create_cleaner_account(
         self,
