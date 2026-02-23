@@ -98,6 +98,15 @@ tasks:
         gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
           --command="sudo journalctl -u google-startup-scripts.service -n 300 --no-pager"
 
+  vm:bootstrap:prod:
+    desc: Re-run the GCE startup script manually on the VM (without rebooting)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo google_metadata_script_runner startup"
+
   vm:logs:backend:prod:
     desc: Tail backend service logs from the VM
     cmds:

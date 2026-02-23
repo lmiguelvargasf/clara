@@ -161,6 +161,11 @@ tasks:
     cmds:
       - "{{.INFRA_TASK}} vm:logs:startup:prod -- {{.CLI_ARGS}}"
 
+  infra:vm:bootstrap:prod:
+    desc: Re-run the GCE startup script on the prod VM (without rebooting)
+    cmds:
+      - "{{.INFRA_TASK}} vm:bootstrap:prod -- {{.CLI_ARGS}}"
+
   infra:vm:logs:backend:prod:
     desc: Show backend service logs from the VM
     cmds:
