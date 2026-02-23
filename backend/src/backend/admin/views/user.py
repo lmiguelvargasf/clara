@@ -1,9 +1,13 @@
+from collections.abc import Sequence
+
 from sqlalchemy.sql import Select
 from starlette.requests import Request
 from starlette_admin import PasswordField, action
+from starlette_admin._types import RequestAction
 from starlette_admin.contrib.sqla import ModelView
 from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import FormValidationError
+from starlette_admin.fields import BaseField
 
 from backend.apps.users.models import CustomerProfileModel, UserModel, UserType
 from backend.apps.users.services import UserService
@@ -22,7 +26,13 @@ class UserAdminView(ModelView):
         "customer_profile",
         "cleaner_profile",
     )
-    exclude_fields_from_detail = ("password_hash",)
+    exclude_fields_from_detail = (
+        "password_hash",
+        "user_type",
+        "is_admin",
+        "customer_profile",
+        "cleaner_profile",
+    )
     exclude_fields_from_create = (
         "user_type",
         "is_admin",
@@ -56,6 +66,16 @@ class UserAdminView(ModelView):
         "created_at",
         "updated_at",
     )
+    detail_fields_order = (
+        "id",
+        "email",
+        "first_name",
+        "last_name",
+        "last_login_at",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+    )
 
     @staticmethod
     def _apply_admin_scope(request: Request, statement: Select) -> Select:
@@ -74,6 +94,28 @@ class UserAdminView(ModelView):
 
     def get_count_query(self, request: Request) -> Select:
         return self._apply_admin_scope(request, super().get_count_query(request))
+
+    @staticmethod
+    def _order_fields(
+        fields: Sequence[BaseField], ordered_names: Sequence[str]
+    ) -> list[BaseField]:
+        desired = set(ordered_names)
+        fields_by_name = {field.name: field for field in fields}
+        ordered_fields = [
+            fields_by_name[name] for name in ordered_names if name in fields_by_name
+        ]
+        remaining_fields = [field for field in fields if field.name not in desired]
+        return [*ordered_fields, *remaining_fields]
+
+    def get_fields_list(
+        self,
+        request: Request,
+        action: RequestAction = RequestAction.LIST,
+    ) -> Sequence[BaseField]:
+        fields = list(super().get_fields_list(request, action))
+        if action is RequestAction.DETAIL:
+            return self._order_fields(fields, self.detail_fields_order)
+        return fields
 
     def __init__(
         self,
