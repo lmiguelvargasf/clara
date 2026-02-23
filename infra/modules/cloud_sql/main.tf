@@ -8,7 +8,7 @@ resource "google_sql_database_instance" "this" {
 
   settings {
     edition = var.edition
-    tier = var.tier
+    tier    = var.tier
 
     ip_configuration {
       ipv4_enabled = true

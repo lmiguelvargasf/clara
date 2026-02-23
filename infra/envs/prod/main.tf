@@ -10,7 +10,7 @@ locals {
   name_prefix  = "${var.env}-${local.service_slug}"
 
   compute_vm_instance_name = substr("${local.name_prefix}-vm", 0, 63)
-  cloud_sql_instance_name = substr("${local.name_prefix}-db", 0, 98)
+  cloud_sql_instance_name  = substr("${local.name_prefix}-db", 0, 98)
 
   runtime_service_account_id = trimsuffix(
     substr(replace("${local.name_prefix}-run", "_", "-"), 0, 30),
@@ -42,10 +42,10 @@ module "secrets" {
   env        = var.env
   labels     = local.labels
   secret_ids = {
-    db_password        = var.db_password_secret_id
-    db_admin_password  = var.db_admin_password_secret_id
-    jwt_secret         = var.jwt_secret_id
-    admin_session      = var.admin_session_secret_id
+    db_password       = var.db_password_secret_id
+    db_admin_password = var.db_admin_password_secret_id
+    jwt_secret        = var.jwt_secret_id
+    admin_session     = var.admin_session_secret_id
   }
 
   depends_on = [google_project_service.required]
@@ -83,17 +83,17 @@ module "iam" {
 module "cloud_sql" {
   source = "../../modules/cloud_sql"
 
-  project_id           = var.project_id
-  region               = var.region
-  instance_name        = local.cloud_sql_instance_name
-  database_version     = var.cloud_sql_database_version
-  edition              = var.cloud_sql_edition
-  tier                 = var.cloud_sql_tier
-  deletion_protection  = var.cloud_sql_deletion_protection
-  db_name              = var.db_name
-  db_user              = var.db_user
-  manage_db_users      = !var.bootstrap_mode
-  app_user_password    = var.bootstrap_mode ? null : data.google_secret_manager_secret_version.db_password[0].secret_data
+  project_id          = var.project_id
+  region              = var.region
+  instance_name       = local.cloud_sql_instance_name
+  database_version    = var.cloud_sql_database_version
+  edition             = var.cloud_sql_edition
+  tier                = var.cloud_sql_tier
+  deletion_protection = var.cloud_sql_deletion_protection
+  db_name             = var.db_name
+  db_user             = var.db_user
+  manage_db_users     = !var.bootstrap_mode
+  app_user_password   = var.bootstrap_mode ? null : data.google_secret_manager_secret_version.db_password[0].secret_data
 
   manage_postgres_admin_password = !var.bootstrap_mode
   postgres_admin_password        = var.bootstrap_mode ? null : data.google_secret_manager_secret_version.db_admin_password[0].secret_data
@@ -131,18 +131,18 @@ module "compute_vm" {
   region     = var.region
   zone       = var.vm_zone
 
-  instance_name          = local.compute_vm_instance_name
-  machine_type           = var.vm_machine_type
-  network                = var.vm_network
-  subnetwork             = var.vm_subnetwork
-  boot_image             = var.vm_boot_image
-  boot_disk_size_gb      = var.vm_boot_disk_size_gb
-  create_static_ip       = var.vm_create_static_ip
-  ssh_allowed_cidrs      = var.vm_ssh_allowed_cidrs == null ? [var.terraform_runner_cidr] : var.vm_ssh_allowed_cidrs
-  app_allowed_cidrs      = var.vm_app_allowed_cidrs == null ? ["0.0.0.0/0"] : var.vm_app_allowed_cidrs
-  app_port               = var.vm_app_port
-  service_account_email  = module.iam.service_account_email
-  labels                 = local.labels
+  instance_name            = local.compute_vm_instance_name
+  machine_type             = var.vm_machine_type
+  network                  = var.vm_network
+  subnetwork               = var.vm_subnetwork
+  boot_image               = var.vm_boot_image
+  boot_disk_size_gb        = var.vm_boot_disk_size_gb
+  create_static_ip         = var.vm_create_static_ip
+  ssh_allowed_cidrs        = var.vm_ssh_allowed_cidrs == null ? [var.terraform_runner_cidr] : var.vm_ssh_allowed_cidrs
+  app_allowed_cidrs        = var.vm_app_allowed_cidrs == null ? ["0.0.0.0/0"] : var.vm_app_allowed_cidrs
+  app_port                 = var.vm_app_port
+  service_account_email    = module.iam.service_account_email
+  labels                   = local.labels
   additional_instance_tags = var.vm_additional_instance_tags
 
   repo_ssh_url                = var.vm_repo_ssh_url

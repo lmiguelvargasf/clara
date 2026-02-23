@@ -68,7 +68,7 @@ resource "google_compute_instance" "this" {
   allow_stopping_for_update = true
   can_ip_forward            = false
 
-  tags = distinct(concat([local.vm_tag], var.additional_instance_tags))
+  tags   = distinct(concat([local.vm_tag], var.additional_instance_tags))
   labels = var.labels
 
   boot_disk {
