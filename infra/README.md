@@ -141,6 +141,7 @@ task infra:vm:logs:startup:prod
 task infra:vm:logs:backend:prod
 task infra:vm:logs:proxy:prod
 task infra:vm:restart:backend:prod
+task infra:vm:db:grants:prod
 task infra:vm:deploy:main:prod
 ```
 
@@ -154,6 +155,8 @@ Tips:
 
 - `infra:vm:deploy:main:prod` pulls the latest `main` on the VM, runs
   `uv sync` in `/opt/clara/backend`, and restarts the backend service.
+  The backend service restart runs migrations and re-applies DB grants before
+  starting the app.
 
 ## Apply Workflow (Staged)
 
@@ -239,6 +242,7 @@ boots, it safely reconciles the repo and services):
 - installs Cloud SQL Auth Proxy
 - writes `/etc/clara/backend.env`
 - runs database migrations via `postgres` admin credentials
+- re-applies grants/default privileges for the app DB user after migrations
 - starts the backend with `systemd`
 
 Important:

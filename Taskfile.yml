@@ -176,8 +176,13 @@ tasks:
     cmds:
       - "{{.INFRA_TASK}} vm:restart:backend:prod -- {{.CLI_ARGS}}"
 
+  infra:vm:db:grants:prod:
+    desc: Reconcile DB grants for the app user on the VM
+    cmds:
+      - "{{.INFRA_TASK}} vm:db:grants:prod -- {{.CLI_ARGS}}"
+
   infra:vm:deploy:main:prod:
-    desc: Pull latest main on the VM, sync backend deps, and restart the backend
+    desc: Pull latest main on the VM, sync backend deps, and restart the backend (migrations + grants run automatically)
     cmds:
       - "{{.INFRA_TASK}} vm:deploy:main:prod -- {{.CLI_ARGS}}"
 

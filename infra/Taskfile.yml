@@ -125,8 +125,17 @@ tasks:
         gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
           --command="sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"
 
+  vm:db:grants:prod:
+    desc: Reconcile DB grants for the app user on the VM (uses migrate/admin creds + app user from env files)
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+          --command="sudo /usr/local/bin/clara-reconcile-db-grants"
+
   vm:deploy:main:prod:
-    desc: Pull latest main on the VM, sync backend deps, and restart the backend service
+    desc: Pull latest main on the VM, sync backend deps, and restart the backend service (migrations + grants run via systemd ExecStartPre)
     cmds:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"

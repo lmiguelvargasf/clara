@@ -33,6 +33,29 @@ log() {
   printf '[clara-bootstrap] %s\n' "$1"
 }
 
+retry() {
+  local attempts="$1"
+  shift
+  local n=1
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if [ "$n" -ge "$attempts" ]; then
+      return 1
+    fi
+    log "Command failed (attempt $${n}/$${attempts}): $*"
+    n="$((n + 1))"
+    sleep 5
+  done
+}
+
+repair_apt_state() {
+  log "Repairing apt/dpkg state"
+  dpkg --configure -a || true
+  apt-get -y --fix-broken install || true
+}
+
 metadata_get() {
   curl -fsSL -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/$1"
 }
@@ -80,20 +103,29 @@ write_env_file() {
   chmod 0640 "$${target}"
 }
 
+install_system_packages() {
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    jq \
+    openssh-client \
+    sudo \
+    build-essential \
+    pkg-config \
+    libpq-dev \
+    libssl-dev \
+    libffi-dev
+}
+
 log "Installing system packages"
-apt-get update
-apt-get install -y --no-install-recommends \
-  ca-certificates \
-  curl \
-  git \
-  jq \
-  openssh-client \
-  sudo \
-  build-essential \
-  pkg-config \
-  libpq-dev \
-  libssl-dev \
-  libffi-dev
+repair_apt_state
+if ! retry 3 install_system_packages; then
+  log "Retrying package install after apt repair"
+  repair_apt_state
+  retry 3 install_system_packages
+fi
 
 log "Creating application user and directories"
 id -u "$${APP_USER}" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$${APP_USER}"
@@ -155,6 +187,63 @@ log "Writing backend environment files"
 write_env_file "$${APP_ENV_FILE}" "$${DB_USER}" "$${APP_DB_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
 write_env_file "$${MIGRATE_ENV_FILE}" "postgres" "$${DB_ADMIN_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
 
+cat > /usr/local/bin/clara-reconcile-db-grants <<'EOF'
+#!/bin/bash
+set -euo pipefail
+
+set -a
+source /etc/clara/backend.env
+APP_DB_USER="$POSTGRES_USER"
+source /etc/clara/backend-migrate.env
+set +a
+
+cd /opt/clara/backend
+export APP_DB_USER
+
+/home/${app_user}/.local/bin/uv run python - <<'PY'
+import asyncio
+import os
+
+import asyncpg
+
+
+async def main() -> None:
+    app_user = os.environ["APP_DB_USER"]
+    conn = await asyncpg.connect(
+        host=os.environ["POSTGRES_HOST"],
+        port=int(os.environ["POSTGRES_PORT"]),
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+        database=os.environ["POSTGRES_DB"],
+    )
+    try:
+        await conn.execute(f'GRANT USAGE, CREATE ON SCHEMA public TO "{app_user}"')
+        await conn.execute(
+            f'GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER '
+            f'ON ALL TABLES IN SCHEMA public TO "{app_user}"'
+        )
+        await conn.execute(
+            f'GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO "{app_user}"'
+        )
+        await conn.execute(
+            f'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
+            f'GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER '
+            f'ON TABLES TO "{app_user}"'
+        )
+        await conn.execute(
+            f'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
+            f'GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO "{app_user}"'
+        )
+    finally:
+        await conn.close()
+
+
+asyncio.run(main())
+print("Granted privileges to", os.environ["APP_DB_USER"])
+PY
+EOF
+chmod 0755 /usr/local/bin/clara-reconcile-db-grants
+
 cat > /usr/local/bin/clara-run-migrations <<'EOF'
 #!/bin/bash
 set -euo pipefail
@@ -162,7 +251,8 @@ set -a
 source /etc/clara/backend-migrate.env
 set +a
 cd /opt/clara/backend
-exec /home/${app_user}/.local/bin/uv run litestar --app backend.application:create_app database upgrade --no-prompt
+/home/${app_user}/.local/bin/uv run litestar --app backend.application:create_app database upgrade --no-prompt
+/usr/local/bin/clara-reconcile-db-grants
 EOF
 chmod 0755 /usr/local/bin/clara-run-migrations
 
