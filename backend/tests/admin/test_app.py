@@ -65,3 +65,49 @@ async def test_admin_login_success(
 
     response = await admin_test_client.get("/admin")
     assert response.status_code == 200
+
+
+async def test_admin_user_list_api_returns_created_users(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    ph = PasswordHasher()
+    async with db_sessionmaker() as session:
+        session.add_all(
+            [
+                UserModel(
+                    email="admin@example.com",
+                    password_hash=ph.hash("TestPassword123"),
+                    first_name="Admin",
+                    last_name="User",
+                    user_type=UserType.ADMIN,
+                    is_admin=True,
+                    is_active=True,
+                ),
+                UserModel(
+                    email="customer@example.com",
+                    password_hash=ph.hash("TestPassword123"),
+                    first_name="Customer",
+                    last_name="User",
+                    user_type=UserType.CUSTOMER,
+                    is_admin=False,
+                    is_active=True,
+                ),
+            ]
+        )
+        await session.commit()
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    api_response = await admin_test_client.get("/admin/api/user")
+    assert api_response.status_code == 200, api_response.text
+    payload = api_response.json()
+    assert payload["total"] == 2
+    emails = {item["email"] for item in payload["items"]}
+    assert "admin@example.com" in emails
+    assert "customer@example.com" in emails
