@@ -166,6 +166,8 @@ class OnboardingSessionState:
             raise OnboardingPasswordRequiredError
 
         try:
+            # Onboarding intentionally creates a minimal customer account.
+            # Address collection is deferred to booking setup.
             user = await users_service.create_customer_account(
                 db_session=db_session,
                 email=self._profile["email"],

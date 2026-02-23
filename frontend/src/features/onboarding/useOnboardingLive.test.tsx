@@ -114,6 +114,7 @@ function HookHarness({
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   MockWebSocket.instances = [];
   vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
 });
@@ -207,8 +208,8 @@ test("stores auth payload and calls onAccountCreated on account.created", () => 
     });
   });
 
-  expect(localStorage.getItem("token")).toBe("jwt-token");
-  expect(localStorage.getItem("userId")).toBe("42");
+  expect(sessionStorage.getItem("token")).toBe("jwt-token");
+  expect(sessionStorage.getItem("userId")).toBe("42");
   expect(onAccountCreated).toHaveBeenCalledTimes(1);
 });
 

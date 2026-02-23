@@ -9,6 +9,7 @@ import { ConfirmDialog, ErrorMessage, Toast } from "@/components/ui";
 import {
   AUTH_STATE_CHANGED_EVENT,
   clearStoredAuth,
+  getStoredUserId,
   restGetMe,
   restSoftDeleteMe,
   restUpdateMe,
@@ -98,7 +99,7 @@ function ProfileRest() {
 
   useEffect(() => {
     const syncUserId = () => {
-      setUserId(localStorage.getItem("userId"));
+      setUserId(getStoredUserId());
     };
 
     syncUserId();

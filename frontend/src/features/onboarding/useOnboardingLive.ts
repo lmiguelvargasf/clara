@@ -14,7 +14,7 @@ import type {
   ServerAccountCreatedMessage,
   ServerMessage,
 } from "@/features/onboarding/types";
-import { AUTH_STATE_CHANGED_EVENT } from "@/lib/restClient";
+import { storeAuthSession } from "@/lib/restClient";
 
 type UseOnboardingLiveOptions = {
   onAccountCreated?: (message: ServerAccountCreatedMessage) => void;
@@ -378,9 +378,10 @@ export function useOnboardingLive(
           break;
         case "account.created":
           setIsSubmitting(false);
-          localStorage.setItem("token", message.token);
-          localStorage.setItem("userId", String(message.user.id));
-          window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
+          storeAuthSession({
+            token: message.token,
+            userId: String(message.user.id),
+          });
           onAccountCreatedRef.current?.(message);
           break;
       }
