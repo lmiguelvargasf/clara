@@ -15,7 +15,13 @@ class UserAdminView(ModelView):
     name = "Admin User"
     identity = "admin-users"
 
-    exclude_fields_from_list = ("password_hash",)
+    exclude_fields_from_list = (
+        "password_hash",
+        "user_type",
+        "is_admin",
+        "customer_profile",
+        "cleaner_profile",
+    )
     exclude_fields_from_detail = ("password_hash",)
     exclude_fields_from_create = (
         "user_type",
@@ -95,6 +101,7 @@ class UserAdminView(ModelView):
             )
             for field in self.fields
         ]
+        self.fields = sorted(self.fields, key=lambda field: (field.name != "id",))
 
     @staticmethod
     def _coerce_user_type(value: object | None) -> UserType:
