@@ -10,6 +10,23 @@ export type AudioRecorderSession = {
 };
 
 const PCM_MIME_TYPE = "audio/pcm;rate=16000";
+const PCM16_WORKLET_PROCESSOR_NAME = "pcm16-capture-processor";
+const PCM16_WORKLET_MODULE_SOURCE = `
+class Pcm16CaptureProcessor extends AudioWorkletProcessor {
+  process(inputs) {
+    const input = inputs[0];
+    if (!input || input.length === 0) {
+      return true;
+    }
+    const channel = input[0];
+    if (channel && channel.length > 0) {
+      this.port.postMessage(channel);
+    }
+    return true;
+  }
+}
+registerProcessor("${PCM16_WORKLET_PROCESSOR_NAME}", Pcm16CaptureProcessor);
+`;
 
 function float32ToPcm16Bytes(samples: Float32Array): Uint8Array {
   const output = new Int16Array(samples.length);
@@ -35,7 +52,8 @@ export function isMicrophoneStreamingSupported(): boolean {
   return (
     "mediaDevices" in navigator &&
     typeof navigator.mediaDevices.getUserMedia === "function" &&
-    "AudioContext" in window
+    "AudioContext" in window &&
+    "AudioWorkletNode" in window
   );
 }
 
@@ -49,26 +67,69 @@ export async function startPcm16Recorder(
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const audioContext = new AudioContext({ sampleRate: 16000 });
   const source = audioContext.createMediaStreamSource(stream);
-  const processor = audioContext.createScriptProcessor(4096, 1, 1);
+  let stopped = false;
+  let moduleUrl = "";
+  let workletNode: AudioWorkletNode | null = null;
 
-  processor.onaudioprocess = (event) => {
-    const channelData = event.inputBuffer.getChannelData(0);
-    const pcmBytes = float32ToPcm16Bytes(channelData);
-    onChunk({
-      data: bytesToBase64(pcmBytes),
-      mimeType: PCM_MIME_TYPE,
-    });
-  };
+  try {
+    moduleUrl = URL.createObjectURL(
+      new Blob([PCM16_WORKLET_MODULE_SOURCE], {
+        type: "application/javascript",
+      }),
+    );
+    await audioContext.audioWorklet.addModule(moduleUrl);
+    workletNode = new AudioWorkletNode(
+      audioContext,
+      PCM16_WORKLET_PROCESSOR_NAME,
+      {
+        numberOfInputs: 1,
+        numberOfOutputs: 0,
+        channelCount: 1,
+      },
+    );
 
-  source.connect(processor);
-  processor.connect(audioContext.destination);
+    workletNode.port.onmessage = (event: MessageEvent<Float32Array>) => {
+      const channelData = event.data;
+      if (!(channelData instanceof Float32Array) || channelData.length === 0) {
+        return;
+      }
+      const pcmBytes = float32ToPcm16Bytes(channelData);
+      onChunk({
+        data: bytesToBase64(pcmBytes),
+        mimeType: PCM_MIME_TYPE,
+      });
+    };
 
-  const stop = () => {
-    processor.disconnect();
+    source.connect(workletNode);
+  } catch (error) {
     source.disconnect();
     stream.getTracks().forEach((track) => {
       track.stop();
     });
+    if (moduleUrl) {
+      URL.revokeObjectURL(moduleUrl);
+    }
+    void audioContext.close();
+    throw error;
+  }
+
+  const stop = () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+
+    if (workletNode) {
+      workletNode.port.onmessage = null;
+      workletNode.disconnect();
+    }
+    source.disconnect();
+    stream.getTracks().forEach((track) => {
+      track.stop();
+    });
+    if (moduleUrl) {
+      URL.revokeObjectURL(moduleUrl);
+    }
     void audioContext.close();
   };
 

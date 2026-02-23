@@ -82,19 +82,22 @@ export default function ProfileSidebar({
 
   const handleCreate = () => {
     setLocalError(null);
-    if (!password.trim()) {
+    const trimmedPassword = password.trim();
+    const trimmedConfirmPassword = confirmPassword.trim();
+
+    if (!trimmedPassword) {
       setLocalError("Please enter a password.");
       return;
     }
-    if (password.trim().length < 8) {
+    if (trimmedPassword.length < 8) {
       setLocalError("Password must be at least 8 characters.");
       return;
     }
-    if (password !== confirmPassword) {
+    if (trimmedPassword !== trimmedConfirmPassword) {
       setLocalError("Passwords do not match.");
       return;
     }
-    onSubmitAccount(password.trim(), confirmPassword.trim(), draftProfile);
+    onSubmitAccount(trimmedPassword, trimmedConfirmPassword, draftProfile);
   };
 
   return (

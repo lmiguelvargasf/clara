@@ -61,7 +61,7 @@ class OnboardingController(Controller):
                     while True:
                         try:
                             payload = await socket.receive_json()
-                        except Exception:  # noqa: BLE001
+                        except ClientDisconnected, json.JSONDecodeError, ValueError:
                             break
                         try:
                             message = parse_client_message(payload)

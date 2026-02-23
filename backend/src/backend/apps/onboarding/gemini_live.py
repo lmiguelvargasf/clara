@@ -135,5 +135,3 @@ class GeminiLiveGateway:
             await session.send(
                 input={"tool_response": {"function_responses": list(responses)}}
             )
-        else:
-            return
