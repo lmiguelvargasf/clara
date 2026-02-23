@@ -1,8 +1,11 @@
 from starlette.requests import Request
 from starlette_admin.contrib.sqla import ModelView
+from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import FormValidationError
 
 from backend.apps.users.models import CleanerProfileModel, UserType
+
+from ._user_display_fields import insert_user_display_fields
 
 
 class CleanerProfileAdminView(ModelView):
@@ -21,6 +24,18 @@ class CleanerProfileAdminView(ModelView):
         "created_at",
         "updated_at",
     )
+
+    def __init__(
+        self,
+        model: type[CleanerProfileModel],
+        icon: str | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        identity: str | None = None,
+        converter: BaseSQLAModelConverter | None = None,
+    ) -> None:
+        super().__init__(model, icon, name, label, identity, converter)
+        self.fields = insert_user_display_fields(list(self.fields))
 
     async def before_create(
         self, request: Request, data: dict[str, object], obj: CleanerProfileModel

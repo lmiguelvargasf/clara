@@ -1,8 +1,11 @@
 from starlette.requests import Request
 from starlette_admin.contrib.sqla import ModelView
+from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import FormValidationError
 
 from backend.apps.users.models import CustomerProfileModel, UserType
+
+from ._user_display_fields import insert_user_display_fields
 
 
 class CustomerProfileAdminView(ModelView):
@@ -15,6 +18,46 @@ class CustomerProfileAdminView(ModelView):
 
     searchable_fields = ("phone_number",)
     sortable_fields = ("id", "status", "created_at", "updated_at")
+    list_fields_order = (
+        "id",
+        "user_first_name",
+        "user_last_name",
+        "user_email",
+        "phone_number",
+        "status",
+        "user_last_login_at",
+        "created_at",
+        "updated_at",
+    )
+
+    def __init__(
+        self,
+        model: type[CustomerProfileModel],
+        icon: str | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        identity: str | None = None,
+        converter: BaseSQLAModelConverter | None = None,
+    ) -> None:
+        super().__init__(model, icon, name, label, identity, converter)
+        self.fields = insert_user_display_fields(list(self.fields))
+        self._configure_list_fields()
+
+    def _configure_list_fields(self) -> None:
+        desired = set(self.list_fields_order)
+        fields_by_name = {field.name: field for field in self.fields}
+        ordered_fields = [
+            fields_by_name[name]
+            for name in self.list_fields_order
+            if name in fields_by_name
+        ]
+        remaining_fields = [field for field in self.fields if field.name not in desired]
+        self.fields = [*ordered_fields, *remaining_fields]
+
+        for field in self.fields:
+            field.exclude_from_list = field.name not in desired
+            if field.name == "user_last_login_at":
+                field.label = "Last Login"
 
     async def before_create(
         self, request: Request, data: dict[str, object], obj: CustomerProfileModel
