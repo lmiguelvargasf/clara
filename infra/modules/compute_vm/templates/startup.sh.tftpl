@@ -73,6 +73,12 @@ secret_access() {
 }
 
 escape_env_value() {
+  case "$1" in
+    *$'\n'*|*$'\r'*)
+      log "Env value contains unsupported newline/carriage-return characters"
+      exit 1
+      ;;
+  esac
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 

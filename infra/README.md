@@ -56,13 +56,13 @@ gcloud storage buckets update gs://replace-with-terraform-state-bucket \
 
 ### 2) Create local backend config
 
-Copy `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl.example` to
-`backend.hcl` and update values.
+Copy `infra/envs/prod/backend.hcl.example` to `infra/envs/prod/backend.hcl`
+and update values.
 
 ## Configure Prod Variables
 
-1. Copy `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars.example`
-   to `terraform.tfvars`
+1. Copy `infra/envs/prod/terraform.tfvars.example` to
+   `infra/envs/prod/terraform.tfvars`
 2. Fill in your real project/region values
 3. Set:
 
@@ -73,6 +73,11 @@ Copy `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl.example` to
 
 4. Set `terraform_runner_cidr` to the public IP/CIDR of the machine running
    Terraform (typically `/32`)
+5. Review `vm_app_allowed_cidrs` explicitly:
+
+   - `null` defaults to `["0.0.0.0/0"]` (public internet access to the app
+     port)
+   - Restrict it if the backend should not be publicly reachable
 
 Why `terraform_runner_cidr` is required:
 
@@ -88,17 +93,17 @@ your shell between sessions.
 
 Use these as the durable sources of truth instead:
 
-- `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars`
+- `infra/envs/prod/terraform.tfvars`
   for project/region/VM settings
-- `/Users/m/mathsistor/clara/infra/envs/prod/backend.hcl`
+- `infra/envs/prod/backend.hcl`
   for Terraform state backend config
 - Terraform outputs for runtime values (VM name/zone/IP/URL)
 
 Recommended one-time `gcloud` setup (persists across shells):
 
 ```bash
-gcloud config set project clara-prod-hack
-gcloud auth application-default set-quota-project clara-prod-hack
+gcloud config set project YOUR_PROJECT_ID
+gcloud auth application-default set-quota-project YOUR_PROJECT_ID
 ```
 
 Notes:
@@ -106,7 +111,7 @@ Notes:
 - `PROJECT_NUMBER` is usually not worth storing; derive it only when needed:
 
   ```bash
-  gcloud projects describe clara-prod-hack --format='value(projectNumber)'
+  gcloud projects describe YOUR_PROJECT_ID --format='value(projectNumber)'
   ```
 
 - If your public IP changes, update:
@@ -115,7 +120,7 @@ Notes:
   - `vm_ssh_allowed_cidrs`
   - `vm_app_allowed_cidrs` (if you restricted it to your IP)
 
-  in `/Users/m/mathsistor/clara/infra/envs/prod/terraform.tfvars`, then apply.
+  in `infra/envs/prod/terraform.tfvars`, then apply.
 
 ## Day-to-Day Commands (Root Taskfile)
 
@@ -204,6 +209,10 @@ echo -n 'replace-with-admin-session-secret' | gcloud secrets versions add clara-
 ```
 
 Use your actual secret IDs if they differ from the examples.
+
+If you run a full apply before adding secret versions, Terraform will fail
+when reading the `latest` secret versions from Secret Manager. Run this stage
+first, then rerun plan/apply.
 
 Also add the GitHub deploy key secret containing the private SSH key used to
 clone the repo on the VM:

@@ -1,7 +1,8 @@
 terraform {
   required_providers {
     postgresql = {
-      source = "cyrilgdn/postgresql"
+      source  = "cyrilgdn/postgresql"
+      version = ">= 1.24.0, < 2.0.0"
     }
   }
 }
