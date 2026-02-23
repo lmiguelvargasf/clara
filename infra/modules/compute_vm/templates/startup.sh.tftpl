@@ -126,6 +126,7 @@ install_system_packages() {
     git \
     jq \
     openssh-client \
+    openssh-server \
     sudo \
     build-essential \
     pkg-config \
@@ -188,7 +189,11 @@ if [ ! -d "$${REPO_DIR}/.git" ]; then
   rm -rf "$${REPO_DIR}"
   sudo -u "$${APP_USER}" -H git clone --branch "$${REPO_BRANCH}" "$${REPO_SSH_URL}" "$${REPO_DIR}"
 else
-  sudo -u "$${APP_USER}" -H bash -lc "cd '$${REPO_DIR}' && git fetch origin && git checkout '$${REPO_BRANCH}' && git reset --hard 'origin/$${REPO_BRANCH}'"
+  if ! sudo -u "$${APP_USER}" -H bash -lc "cd '$${REPO_DIR}' && git fetch origin && git checkout '$${REPO_BRANCH}' && git reset --hard 'origin/$${REPO_BRANCH}'"; then
+    log "Repository update failed; removing local checkout and recloning"
+    rm -rf "$${REPO_DIR}"
+    sudo -u "$${APP_USER}" -H git clone --branch "$${REPO_BRANCH}" "$${REPO_SSH_URL}" "$${REPO_DIR}"
+  fi
 fi
 
 log "Installing uv and syncing backend dependencies"
@@ -322,6 +327,15 @@ EOF
 unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE CORS_ALLOW_ORIGINS_JSON
 
 systemctl daemon-reload
+log "Ensuring SSH server is enabled"
+if systemctl list-unit-files ssh.service >/dev/null 2>&1; then
+  systemctl enable --now ssh.service
+elif systemctl list-unit-files sshd.service >/dev/null 2>&1; then
+  systemctl enable --now sshd.service
+else
+  log "ERROR: SSH service unit not found after package installation"
+  exit 1
+fi
 systemctl enable --now cloud-sql-proxy.service
 systemctl enable --now clara-backend.service
 
