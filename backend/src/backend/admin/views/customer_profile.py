@@ -9,6 +9,7 @@ from starlette_admin.fields import BaseField
 
 from backend.apps.users.models import CustomerProfileModel, UserType
 
+from ._field_ordering import order_fields
 from ._user_display_fields import insert_user_display_fields
 
 
@@ -84,18 +85,6 @@ class CustomerProfileAdminView(ModelView):
             if field.name == "user_last_login_at":
                 field.label = "Last Login"
 
-    @staticmethod
-    def _order_fields(
-        fields: Sequence[BaseField], ordered_names: Sequence[str]
-    ) -> list[BaseField]:
-        desired = set(ordered_names)
-        fields_by_name = {field.name: field for field in fields}
-        ordered_fields = [
-            fields_by_name[name] for name in ordered_names if name in fields_by_name
-        ]
-        remaining_fields = [field for field in fields if field.name not in desired]
-        return [*ordered_fields, *remaining_fields]
-
     def get_fields_list(
         self,
         request: Request,
@@ -103,7 +92,7 @@ class CustomerProfileAdminView(ModelView):
     ) -> Sequence[BaseField]:
         fields = list(super().get_fields_list(request, action))
         if action is RequestAction.DETAIL:
-            return self._order_fields(fields, self.detail_fields_order)
+            return order_fields(fields, self.detail_fields_order)
         return fields
 
     async def before_create(

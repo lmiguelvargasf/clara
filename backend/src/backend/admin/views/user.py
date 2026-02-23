@@ -9,9 +9,11 @@ from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import FormValidationError
 from starlette_admin.fields import BaseField
 
-from backend.apps.users.models import CustomerProfileModel, UserModel, UserType
+from backend.apps.users.models import UserModel, UserType
 from backend.apps.users.services import UserService
 from backend.apps.users.tasks import deactivate_inactive_users
+
+from ._field_ordering import order_fields
 
 
 class UserAdminView(ModelView):
@@ -95,18 +97,6 @@ class UserAdminView(ModelView):
     def get_count_query(self, request: Request) -> Select:
         return self._apply_admin_scope(request, super().get_count_query(request))
 
-    @staticmethod
-    def _order_fields(
-        fields: Sequence[BaseField], ordered_names: Sequence[str]
-    ) -> list[BaseField]:
-        desired = set(ordered_names)
-        fields_by_name = {field.name: field for field in fields}
-        ordered_fields = [
-            fields_by_name[name] for name in ordered_names if name in fields_by_name
-        ]
-        remaining_fields = [field for field in fields if field.name not in desired]
-        return [*ordered_fields, *remaining_fields]
-
     def get_fields_list(
         self,
         request: Request,
@@ -114,7 +104,7 @@ class UserAdminView(ModelView):
     ) -> Sequence[BaseField]:
         fields = list(super().get_fields_list(request, action))
         if action is RequestAction.DETAIL:
-            return self._order_fields(fields, self.detail_fields_order)
+            return order_fields(fields, self.detail_fields_order)
         return fields
 
     def __init__(
@@ -173,26 +163,10 @@ class UserAdminView(ModelView):
         self, request: Request, data: dict[str, object], obj: UserModel
     ) -> None:
         obj.user_type = UserType.ADMIN
-        user_type = self._coerce_user_type(obj.user_type)
-        obj.user_type = user_type
-        obj.is_admin = user_type is UserType.ADMIN
-
-        if user_type is UserType.ADMIN and (
-            obj.customer_profile is not None or obj.cleaner_profile is not None
-        ):
+        obj.is_admin = True
+        if obj.customer_profile is not None or obj.cleaner_profile is not None:
             raise FormValidationError(
                 {"user_type": "Admin users cannot have customer or cleaner profiles."}
-            )
-        if user_type is UserType.CUSTOMER:
-            if obj.cleaner_profile is not None:
-                raise FormValidationError(
-                    {"user_type": "Customer users cannot have a cleaner profile."}
-                )
-            if obj.customer_profile is None:
-                obj.customer_profile = CustomerProfileModel()
-        if user_type is UserType.CLEANER and obj.customer_profile is not None:
-            raise FormValidationError(
-                {"user_type": "Cleaner users cannot have a customer profile."}
             )
 
         obj.password_hash = UserService.hash_password(obj.password_hash)
@@ -202,9 +176,7 @@ class UserAdminView(ModelView):
         self, request: Request, data: dict[str, object], obj: UserModel
     ) -> None:
         obj.user_type = UserType.ADMIN
-        user_type = self._coerce_user_type(obj.user_type)
-        obj.user_type = user_type
-        obj.is_admin = user_type is UserType.ADMIN
+        obj.is_admin = True
         if obj.customer_profile is not None or obj.cleaner_profile is not None:
             raise FormValidationError(
                 {"user_type": "Admin users cannot have customer or cleaner profiles."}
