@@ -166,6 +166,11 @@ tasks:
     cmds:
       - "{{.INFRA_TASK}} vm:bootstrap:prod -- {{.CLI_ARGS}}"
 
+  infra:vm:reset:prod:
+    desc: Hard reset the prod VM (reboot + startup script on boot)
+    cmds:
+      - "{{.INFRA_TASK}} vm:reset:prod -- {{.CLI_ARGS}}"
+
   infra:vm:logs:backend:prod:
     desc: Show backend service logs from the VM
     cmds:
