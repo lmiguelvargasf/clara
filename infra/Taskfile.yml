@@ -134,7 +134,7 @@ tasks:
           --command="sudo journalctl -u cloud-sql-proxy -n 300 --no-pager"
 
   vm:restart:backend:prod:
-    desc: Restart the backend systemd service on the VM
+    desc: "Soft reset (no VM reboot): restart the backend systemd service on the VM"
     cmds:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
