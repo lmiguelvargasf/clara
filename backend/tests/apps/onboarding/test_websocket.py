@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from backend.apps.addresses.models import AddressModel
+from backend.apps.onboarding.controllers import OnboardingController
 from backend.apps.onboarding.gemini_live import GeminiLiveGateway
 from backend.apps.users.services import UserService
 from backend.config.base import settings
@@ -187,6 +188,40 @@ async def test_onboarding_live_ws_missing_gemini_key_returns_error(
         error_message = ws.receive_json()
         assert error_message["type"] == "account.error"
         assert "GEMINI_API_KEY" in error_message["detail"]
+        ws.close()
+
+
+@pytest.mark.asyncio
+async def test_onboarding_live_ws_unexpected_error_returns_generic_account_error(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeGeminiSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    async def _raise_unexpected(*_: object, **__: object) -> bool:
+        raise RuntimeError
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+    monkeypatch.setattr(
+        OnboardingController,
+        "_handle_client_message",
+        _raise_unexpected,
+    )
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        connected = ws.receive_json()
+        assert connected["type"] == "status"
+        assert connected["status"] == "connected"
+
+        ws.send_json({"type": "session.start"})
+        account_error = ws.receive_json()
+        assert account_error == {
+            "type": "account.error",
+            "detail": "Unexpected onboarding service error. Please try again.",
+        }
         ws.close()
 
 

@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
+import type { OnboardingProfile } from "@/features/onboarding/types";
+
+const completeProfile: OnboardingProfile = {
+  first_name: "Jane",
+  last_name: "Doe",
+  email: "jane@example.com",
+  phone: "+15555550123",
+};
+
+function renderSidebar(profile: OnboardingProfile = completeProfile) {
+  const onSubmitAccount = vi.fn();
+  const rendered = render(
+    <ProfileSidebar
+      profile={profile}
+      isSubmitting={false}
+      onSubmitAccount={onSubmitAccount}
+    />,
+  );
+  return { onSubmitAccount, ...rendered };
+}
+
+test("keeps create account disabled until required profile fields are complete", async () => {
+  const { rerender } = renderSidebar({});
+
+  const createButton = screen.getByRole("button", { name: /Create account/i });
+  expect(createButton).toBeDisabled();
+
+  rerender(
+    <ProfileSidebar
+      profile={completeProfile}
+      isSubmitting={false}
+      onSubmitAccount={vi.fn()}
+    />,
+  );
+
+  await waitFor(() => {
+    expect(createButton).toBeEnabled();
+  });
+});
+
+test("validates password inputs and submits trimmed password values", async () => {
+  const { onSubmitAccount } = renderSidebar();
+
+  const createButton = screen.getByRole("button", { name: /Create account/i });
+  await waitFor(() => {
+    expect(createButton).toBeEnabled();
+  });
+
+  fireEvent.click(createButton);
+  expect(screen.getByText("Please enter a password.")).toBeInTheDocument();
+
+  const [passwordInput, confirmPasswordInput] =
+    screen.getAllByLabelText(/password/i);
+
+  fireEvent.change(passwordInput, { target: { value: "a" } });
+  fireEvent.change(confirmPasswordInput, { target: { value: "a" } });
+  fireEvent.click(createButton);
+  expect(
+    screen.getByText("Password must be at least 8 characters."),
+  ).toBeInTheDocument();
+
+  fireEvent.change(passwordInput, { target: { value: "Password123!" } });
+  fireEvent.change(confirmPasswordInput, { target: { value: "Password321!" } });
+  fireEvent.click(createButton);
+  expect(screen.getByText("Passwords do not match.")).toBeInTheDocument();
+
+  fireEvent.change(passwordInput, { target: { value: "  Password123!  " } });
+  fireEvent.change(confirmPasswordInput, { target: { value: "Password123!" } });
+  fireEvent.click(createButton);
+
+  expect(onSubmitAccount).toHaveBeenCalledTimes(1);
+  expect(onSubmitAccount).toHaveBeenCalledWith(
+    "Password123!",
+    "Password123!",
+    completeProfile,
+  );
+  expect(screen.queryByText("Passwords do not match.")).not.toBeInTheDocument();
+});
+
+test("preserves dirty fields while syncing untouched fields from profile patches", async () => {
+  const onSubmitAccount = vi.fn();
+  const { rerender } = render(
+    <ProfileSidebar
+      profile={completeProfile}
+      isSubmitting={false}
+      onSubmitAccount={onSubmitAccount}
+    />,
+  );
+
+  const firstNameInput = screen.getByLabelText(/First name/i);
+  const lastNameInput = screen.getByLabelText(/Last name/i);
+  const emailInput = screen.getByLabelText(/Email/i);
+
+  await waitFor(() => {
+    expect(firstNameInput).toHaveValue("Jane");
+  });
+
+  fireEvent.change(firstNameInput, { target: { value: "Janet" } });
+
+  rerender(
+    <ProfileSidebar
+      profile={{
+        ...completeProfile,
+        first_name: "Maria",
+        last_name: "Stone",
+        email: "stone@example.com",
+      }}
+      isSubmitting={false}
+      onSubmitAccount={onSubmitAccount}
+    />,
+  );
+
+  await waitFor(() => {
+    expect(lastNameInput).toHaveValue("Stone");
+    expect(emailInput).toHaveValue("stone@example.com");
+  });
+  expect(firstNameInput).toHaveValue("Janet");
+});

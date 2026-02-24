@@ -2,6 +2,7 @@ import asyncio
 import base64
 import binascii
 import json
+import logging
 from collections.abc import Mapping
 from contextlib import suppress
 from typing import cast
@@ -30,6 +31,8 @@ from backend.apps.onboarding.services import (
     OnboardingSessionState,
 )
 from backend.apps.users.services import UserService
+
+logger = logging.getLogger(__name__)
 
 
 class OnboardingController(Controller):
@@ -94,6 +97,15 @@ class OnboardingController(Controller):
         except GeminiLiveDependencyError as exc:
             with suppress(WebSocketDisconnect):
                 await socket.send_json(build_account_error_message(str(exc)))
+                await socket.close(code=1011)
+        except Exception:
+            logger.exception("Unexpected onboarding websocket error.")
+            with suppress(WebSocketDisconnect):
+                await socket.send_json(
+                    build_account_error_message(
+                        "Unexpected onboarding service error. Please try again."
+                    )
+                )
                 await socket.close(code=1011)
 
     @staticmethod
