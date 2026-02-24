@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   type AudioRecorderSession,
@@ -163,10 +163,12 @@ export function useOnboardingLive(
     onAccountCreatedRef.current = onAccountCreated;
   }, [onAccountCreated]);
 
-  const microphoneSupported = useMemo(
-    () => isMicrophoneStreamingSupported(),
-    [],
-  );
+  // Keep SSR and the first client render identical, then detect support after mount.
+  const [microphoneSupported, setMicrophoneSupported] = useState(true);
+
+  useEffect(() => {
+    setMicrophoneSupported(isMicrophoneStreamingSupported());
+  }, []);
 
   const sendMessage = useCallback(
     (message: ClientMessage, options?: SendMessageOptions) => {
