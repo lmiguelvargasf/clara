@@ -34,8 +34,8 @@ output "https_lb_ip" {
 }
 
 output "https_lb_certificate_status" {
-  description = "Managed certificate status for the optional HTTPS load balancer (null when disabled)."
-  value       = try(google_compute_managed_ssl_certificate.https_lb[0].managed[0].status, null)
+  description = "Managed certificate resource name for the optional HTTPS load balancer (provider does not expose provisioning status on this resource)."
+  value       = try(google_compute_managed_ssl_certificate.https_lb[0].name, null)
 }
 
 output "https_lb_url" {
