@@ -174,6 +174,26 @@ variable "vm_app_public_ingress_enabled" {
   default     = true
 }
 
+variable "https_lb_enabled" {
+  description = "Enable a global HTTPS load balancer in front of the VM for TLS termination."
+  type        = bool
+  default     = false
+}
+
+variable "https_lb_domains" {
+  description = "Domain names for Google-managed SSL certificate when https_lb_enabled is true."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = (
+      !var.https_lb_enabled ||
+      length(var.https_lb_domains) > 0
+    )
+    error_message = "https_lb_domains must contain at least one domain when https_lb_enabled is true."
+  }
+}
+
 variable "vm_app_port" {
   description = "Internal backend app port on the VM (nginx proxies public HTTP traffic to this port)."
   type        = number

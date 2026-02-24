@@ -27,3 +27,22 @@ output "vm_app_url" {
   description = "Convenience backend URL for VM deployments (public HTTP via VM reverse proxy on port 80)."
   value       = try(module.compute_vm[0].app_url, null)
 }
+
+output "https_lb_ip" {
+  description = "Global IP address for the optional HTTPS load balancer (null when disabled)."
+  value       = try(google_compute_global_address.https_lb[0].address, null)
+}
+
+output "https_lb_certificate_status" {
+  description = "Managed certificate status for the optional HTTPS load balancer (null when disabled)."
+  value       = try(google_compute_managed_ssl_certificate.https_lb[0].managed[0].status, null)
+}
+
+output "https_lb_url" {
+  description = "Convenience HTTPS URL using the first configured HTTPS LB domain (null when disabled)."
+  value = (
+    var.https_lb_enabled && length(var.https_lb_domains) > 0
+    ? "https://${var.https_lb_domains[0]}"
+    : null
+  )
+}

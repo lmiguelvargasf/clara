@@ -29,6 +29,12 @@ celery_result_backend = "redis://placeholder.invalid:6379/0"
 vm_zone = "us-central1-a"
 vm_machine_type = "e2-medium"
 
+# Optional: front the VM with a global HTTPS load balancer and managed cert.
+# If enabled, point your domain's A record to the resulting https_lb_ip output.
+# For strict exposure through LB only, set vm_app_public_ingress_enabled=false.
+# https_lb_enabled = true
+# https_lb_domains = ["api.example.com"]
+
 # SSH clone target for the private GitHub repo and a Secret Manager secret that stores the private deploy key.
 vm_repo_ssh_url = "git@github.com:lmiguelvargasf/clara.git"
 vm_repo_branch  = "main"
