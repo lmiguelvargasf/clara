@@ -64,7 +64,7 @@ class OnboardingController(Controller):
                     while True:
                         try:
                             payload = await socket.receive_json()
-                        except (WebSocketDisconnect, json.JSONDecodeError, ValueError):
+                        except WebSocketDisconnect, json.JSONDecodeError, ValueError:
                             break
                         try:
                             message = parse_client_message(payload)
