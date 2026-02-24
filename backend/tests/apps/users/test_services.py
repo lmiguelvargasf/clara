@@ -2,10 +2,16 @@ from decimal import Decimal
 
 import pytest
 from asyncpg.exceptions import UniqueViolationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from backend.apps.addresses.models import AddressOwnerKind, AddressOwnerModel
+from backend.apps.addresses.models import (
+    AddressAssignmentModel,
+    AddressLabel,
+    AddressModel,
+    AddressOwnerKind,
+    AddressOwnerModel,
+)
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -13,7 +19,11 @@ from backend.apps.users.models import (
     CustomerStatus,
     UserType,
 )
-from backend.apps.users.services import CleanerAverageRatingRangeError, UserService
+from backend.apps.users.services import (
+    CleanerAverageRatingRangeError,
+    UserAlreadyExistsError,
+    UserService,
+)
 
 
 @pytest.mark.asyncio
@@ -116,6 +126,103 @@ async def test_create_cleaner_account_rejects_out_of_range_average_rating(
                 background_check_consent=True,
                 average_rating=Decimal("5.50"),
             )
+
+
+@pytest.mark.asyncio
+async def test_create_customer_account_with_home_address(db_sessionmaker) -> None:
+    async with db_sessionmaker() as session:
+        service = UserService(session)
+        user = await service.create_customer_account_with_home_address(
+            db_session=session,
+            email="customer-home@example.com",
+            password="SecurePassword123!",
+            first_name="Customer",
+            last_name="Home",
+            phone_number="+15555550111",
+            address_line1="123 Main St",
+            city="San Francisco",
+            state="CA",
+            postal_code="94110",
+            country_code="us",
+            formatted="123 Main St, San Francisco, CA 94110",
+            home_details="2 bed, 2 bath apartment.",
+        )
+
+    assert user.user_type is UserType.CUSTOMER
+    assert user.customer_profile is not None
+
+    async with db_sessionmaker() as session:
+        profile = await session.get(CustomerProfileModel, user.customer_profile.id)
+        assert profile is not None
+        assert profile.phone_number == "+15555550111"
+        owner = await session.scalar(
+            select(AddressOwnerModel).where(
+                AddressOwnerModel.customer_profile_id == profile.id
+            )
+        )
+        assert owner is not None
+        assignment = await session.scalar(
+            select(AddressAssignmentModel).where(
+                AddressAssignmentModel.address_owner_id == owner.id
+            )
+        )
+        assert assignment is not None
+        assert assignment.label is AddressLabel.HOME
+        assert assignment.is_default is True
+        assert assignment.instructions == "2 bed, 2 bath apartment."
+        address = await session.get(AddressModel, assignment.address_id)
+        assert address is not None
+        assert address.line1 == "123 Main St"
+        assert address.city == "San Francisco"
+        assert address.state == "CA"
+        assert address.postal_code == "94110"
+        assert address.country_code == "US"
+        assert address.formatted == "123 Main St, San Francisco, CA 94110"
+
+
+@pytest.mark.asyncio
+async def test_create_customer_account_with_home_address_duplicate_email_rolls_back(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        service = UserService(session)
+        await service.create_customer_account_with_home_address(
+            db_session=session,
+            email="duplicate-home@example.com",
+            password="SecurePassword123!",
+            first_name="Customer",
+            last_name="One",
+            phone_number="+15555550112",
+            address_line1="100 First St",
+            city="San Jose",
+            home_details="Single family home.",
+        )
+
+    async with db_sessionmaker() as session:
+        addresses_before = await session.scalar(
+            select(func.count()).select_from(AddressModel)
+        )
+
+    async with db_sessionmaker() as session:
+        service = UserService(session)
+        with pytest.raises(UserAlreadyExistsError):
+            await service.create_customer_account_with_home_address(
+                db_session=session,
+                email="duplicate-home@example.com",
+                password="SecurePassword123!",
+                first_name="Customer",
+                last_name="Two",
+                phone_number="+15555550113",
+                address_line1="200 Second St",
+                city="Oakland",
+                home_details="Townhouse.",
+            )
+
+    async with db_sessionmaker() as session:
+        addresses_after = await session.scalar(
+            select(func.count()).select_from(AddressModel)
+        )
+        assert addresses_after == addresses_before
 
 
 def test_is_user_email_unique_violation_matches_user_email_constraint() -> None:

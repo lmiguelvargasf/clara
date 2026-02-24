@@ -29,6 +29,80 @@ export const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
 const restEndpoint =
   process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "http://localhost:8000/api";
 const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
+const AUTH_TOKEN_STORAGE_KEY = "token";
+const AUTH_USER_ID_STORAGE_KEY = "userId";
+
+function canUseWebStorage(): boolean {
+  return typeof window !== "undefined";
+}
+
+function readLegacyAuthFromLocalStorage(): {
+  token: string;
+  userId: string | null;
+} | null {
+  if (!canUseWebStorage()) {
+    return null;
+  }
+
+  const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  if (!token) {
+    return null;
+  }
+
+  const userId = localStorage.getItem(AUTH_USER_ID_STORAGE_KEY);
+  sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+  if (userId) {
+    sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, userId);
+  }
+  localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
+
+  return { token, userId };
+}
+
+export function storeAuthSession(input: {
+  token: string;
+  userId: string;
+}): void {
+  if (!canUseWebStorage()) {
+    return;
+  }
+
+  // Use sessionStorage to reduce long-lived token persistence on shared devices.
+  sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, input.token);
+  sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, input.userId);
+  localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
+  window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
+}
+
+export function getStoredUserId(): string | null {
+  if (!canUseWebStorage()) {
+    return null;
+  }
+
+  const sessionUserId = sessionStorage.getItem(AUTH_USER_ID_STORAGE_KEY);
+  if (sessionUserId) {
+    return sessionUserId;
+  }
+
+  const legacyAuth = readLegacyAuthFromLocalStorage();
+  return legacyAuth?.userId ?? null;
+}
+
+export function getStoredAuthToken(): string | null {
+  if (!canUseWebStorage()) {
+    return null;
+  }
+
+  const sessionToken = sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  if (sessionToken) {
+    return sessionToken;
+  }
+
+  const legacyAuth = readLegacyAuthFromLocalStorage();
+  return legacyAuth?.token ?? null;
+}
 
 function isAuthPath(path: string): boolean {
   return path === "/auth" || path.startsWith("/auth/");
@@ -39,8 +113,14 @@ function isProtectedPath(path: string): boolean {
 }
 
 export function clearStoredAuth(): void {
-  localStorage.removeItem("token");
-  localStorage.removeItem("userId");
+  if (!canUseWebStorage()) {
+    return;
+  }
+
+  sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
+  localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
   window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
 }
 
@@ -52,7 +132,7 @@ async function restRequest<T>(
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const token = localStorage.getItem("token");
+  const token = getStoredAuthToken();
   if (token && !isAuthPath(path)) {
     headers.set("Authorization", `Bearer ${token}`);
   }

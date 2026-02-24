@@ -3,6 +3,21 @@ output "instance_name" {
   value       = google_compute_instance.this.name
 }
 
+output "instance_self_link" {
+  description = "Compute Engine instance self link."
+  value       = google_compute_instance.this.self_link
+}
+
+output "instance_id" {
+  description = "Compute Engine instance numeric ID (changes on replacement)."
+  value       = google_compute_instance.this.instance_id
+}
+
+output "vm_tag" {
+  description = "Primary network tag applied to the VM for firewall targeting."
+  value       = local.vm_tag
+}
+
 output "zone" {
   description = "Compute Engine instance zone."
   value       = google_compute_instance.this.zone

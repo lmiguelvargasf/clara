@@ -1,0 +1,267 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
+import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
+
+vi.mock("@/features/onboarding/audioRecorder", () => ({
+  isMicrophoneStreamingSupported: () => false,
+  startPcm16Recorder: vi.fn(),
+}));
+
+class MockWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+
+  static instances: MockWebSocket[] = [];
+
+  readonly url: string;
+  readyState = MockWebSocket.CONNECTING;
+  sent: string[] = [];
+  private readonly listeners = new Map<
+    string,
+    Array<(event: MockWebSocketEvent) => void>
+  >();
+
+  constructor(url: string) {
+    this.url = url;
+    MockWebSocket.instances.push(this);
+  }
+
+  addEventListener(
+    type: string,
+    listener: (event: MockWebSocketEvent) => void,
+  ) {
+    const existing = this.listeners.get(type) ?? [];
+    existing.push(listener);
+    this.listeners.set(type, existing);
+  }
+
+  removeEventListener(
+    type: string,
+    listener: (event: MockWebSocketEvent) => void,
+  ) {
+    const existing = this.listeners.get(type) ?? [];
+    this.listeners.set(
+      type,
+      existing.filter((item) => item !== listener),
+    );
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+  }
+
+  close() {
+    this.readyState = MockWebSocket.CLOSED;
+    this.emit("close", {});
+  }
+
+  open() {
+    this.readyState = MockWebSocket.OPEN;
+    this.emit("open", {});
+  }
+
+  message(payload: unknown) {
+    this.emit("message", { data: JSON.stringify(payload) });
+  }
+
+  private emit(type: string, event: MockWebSocketEvent) {
+    const callbacks = this.listeners.get(type) ?? [];
+    callbacks.forEach((callback) => {
+      callback(event);
+    });
+  }
+}
+
+type MockWebSocketEvent = Record<string, never> | { data: string };
+
+function HookHarness({
+  onAccountCreated,
+}: {
+  onAccountCreated: (message: ServerAccountCreatedMessage) => void;
+}) {
+  const state = useOnboardingLive({ onAccountCreated });
+  return (
+    <div>
+      <span data-testid="first-name">{state.profile.first_name ?? ""}</span>
+      <span data-testid="status">{state.status}</span>
+      <span data-testid="error">{state.errorMessage ?? ""}</span>
+      <button
+        type="button"
+        onClick={() => state.submitAccount("Password123!", "Password123!")}
+      >
+        Submit
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          state.submitAccount("Password123!", "Password123!", {
+            first_name: "Manual",
+            last_name: "Doe",
+            email: "manual@example.com",
+            phone: "+15555550150",
+          })
+        }
+      >
+        Submit edited
+      </button>
+      <button type="button" onClick={() => state.toggleVoice()}>
+        Voice
+      </button>
+    </div>
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  MockWebSocket.instances = [];
+  vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test("applies profile patches and sends submit.account when required fields exist", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+
+  const ws = MockWebSocket.instances[0];
+  expect(ws).toBeDefined();
+
+  act(() => {
+    ws.open();
+  });
+
+  act(() => {
+    ws.message({
+      type: "profile.patch",
+      profile: {
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        phone: "+15555550123",
+      },
+    });
+  });
+
+  expect(screen.getByTestId("first-name")).toHaveTextContent("Jane");
+
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+  const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual(
+    expect.objectContaining({
+      type: "submit.account",
+      password: "Password123!",
+      password_confirmation: "Password123!",
+    }),
+  );
+});
+
+test("sends manual profile edits with submit.account", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+
+  const ws = MockWebSocket.instances[0];
+  expect(ws).toBeDefined();
+
+  act(() => {
+    ws.open();
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Submit edited" }));
+
+  const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual(
+    expect.objectContaining({
+      type: "submit.account",
+      profile: {
+        first_name: "Manual",
+        last_name: "Doe",
+        email: "manual@example.com",
+        phone: "+15555550150",
+      },
+    }),
+  );
+});
+
+test("stores auth payload and calls onAccountCreated on account.created", () => {
+  const onAccountCreated = vi.fn();
+  render(<HookHarness onAccountCreated={onAccountCreated} />);
+
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  act(() => {
+    ws.message({
+      type: "account.created",
+      token: "jwt-token",
+      user: {
+        id: 42,
+        email: "jane@example.com",
+        first_name: "Jane",
+        last_name: "Doe",
+      },
+    });
+  });
+
+  expect(sessionStorage.getItem("token")).toBe("jwt-token");
+  expect(sessionStorage.getItem("userId")).toBe("42");
+  expect(onAccountCreated).toHaveBeenCalledTimes(1);
+});
+
+test("sets error status when account creation fails", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  act(() => {
+    ws.message({
+      type: "account.error",
+      detail: "User already exists.",
+    });
+  });
+
+  expect(screen.getByTestId("status")).toHaveTextContent("error");
+  expect(screen.getByTestId("error")).toHaveTextContent("User already exists.");
+});
+
+test("shows microphone fallback error when voice is toggled without support", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+  act(() => {
+    ws.open();
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+  expect(screen.getByTestId("error")).toHaveTextContent(
+    /Microphone is not supported/i,
+  );
+});
+
+test("clears websocket error after a successful connection opens", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    (ws as unknown as { emit: (type: string, event: unknown) => void }).emit(
+      "error",
+      {},
+    );
+  });
+  expect(screen.getByTestId("error")).toHaveTextContent(
+    /WebSocket error while communicating/i,
+  );
+
+  act(() => {
+    ws.open();
+  });
+  expect(screen.getByTestId("error")).toHaveTextContent("");
+});

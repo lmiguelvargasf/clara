@@ -1,0 +1,137 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+
+import OnboardingHome from "@/features/onboarding/OnboardingHome.client";
+import type {
+  OnboardingProfile,
+  ServerAccountCreatedMessage,
+} from "@/features/onboarding/types";
+import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
+
+const { pushMock } = vi.hoisted(() => ({
+  pushMock: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: pushMock,
+  }),
+}));
+
+vi.mock("@/features/onboarding/useOnboardingLive", () => ({
+  useOnboardingLive: vi.fn(),
+}));
+
+const mockedUseOnboardingLive = vi.mocked(useOnboardingLive);
+
+function buildUseOnboardingLiveState(overrides?: {
+  profile?: OnboardingProfile;
+  status?: string;
+}) {
+  return {
+    messages: [],
+    profile: overrides?.profile ?? {},
+    status: overrides?.status ?? "ready",
+    errorMessage: null,
+    isConnected: true,
+    isVoiceActive: false,
+    isSubmitting: false,
+    microphoneSupported: true,
+    sendText: vi.fn(),
+    submitAccount: vi.fn(),
+    toggleVoice: vi.fn(),
+    clearError: vi.fn(),
+  };
+}
+
+beforeEach(() => {
+  pushMock.mockReset();
+  mockedUseOnboardingLive.mockReset();
+});
+
+test("renders onboarding layout and supports mobile tab switching", () => {
+  mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
+
+  render(<OnboardingHome />);
+
+  const chatTab = screen.getByRole("button", { name: "Chat" });
+  const profileTab = screen.getByRole("button", { name: "Profile" });
+
+  expect(chatTab.className).toContain("border-b-2");
+  fireEvent.click(profileTab);
+  expect(profileTab.className).toContain("border-b-2");
+  expect(
+    screen.getByRole("heading", { name: /Create account/i }),
+  ).toBeInTheDocument();
+});
+
+test("renders profile values and keeps create button disabled until required fields are complete", () => {
+  mockedUseOnboardingLive.mockReturnValue(
+    buildUseOnboardingLiveState({
+      profile: {
+        first_name: "Jane",
+        email: "jane@example.com",
+      },
+    }),
+  );
+
+  render(<OnboardingHome />);
+
+  expect(screen.getByDisplayValue("Jane")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("jane@example.com")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /Create account/i }),
+  ).toBeDisabled();
+});
+
+test("enables create account button when required profile fields are complete", () => {
+  mockedUseOnboardingLive.mockReturnValue(
+    buildUseOnboardingLiveState({
+      profile: {
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        phone: "+15555550123",
+      },
+    }),
+  );
+
+  render(<OnboardingHome />);
+
+  expect(screen.getByRole("button", { name: /Create account/i })).toBeEnabled();
+});
+
+test("navigates to /bookings/new when onboarding account creation callback fires", () => {
+  let onAccountCreated:
+    | ((message: ServerAccountCreatedMessage) => void)
+    | undefined;
+
+  mockedUseOnboardingLive.mockImplementation((options) => {
+    onAccountCreated = options?.onAccountCreated;
+    return buildUseOnboardingLiveState({
+      profile: {
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        phone: "+15555550123",
+      },
+    });
+  });
+
+  render(<OnboardingHome />);
+  expect(onAccountCreated).toBeDefined();
+
+  act(() => {
+    onAccountCreated?.({
+      type: "account.created",
+      token: "jwt-token",
+      user: {
+        id: 42,
+        email: "jane@example.com",
+        first_name: "Jane",
+        last_name: "Doe",
+      },
+    });
+  });
+
+  expect(pushMock).toHaveBeenCalledWith("/bookings/new");
+});

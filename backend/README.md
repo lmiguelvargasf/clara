@@ -8,6 +8,11 @@ See the [project root README](../README.md) for setup instructions.
 - [Health Check](http://localhost:8000/health)
 - [Admin UI](http://localhost:8000/admin)
 
+## Onboarding Live API
+
+- WebSocket endpoint: `ws://localhost:8000/api/onboarding/live`
+- Requires `GEMINI_API_KEY` in `backend/.env` for Gemini Live integration.
+
 ## Tooling
 
 - **[Advanced Alchemy][]** – ORM and database migrations

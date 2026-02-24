@@ -72,6 +72,7 @@ and update values.
    - `vm_repo_ssh_url`
    - `vm_repo_branch`
    - `vm_github_deploy_key_secret_id`
+   - `gemini_api_key_secret_id`
 
 4. Set `terraform_runner_cidr` to the public IP/CIDR of the machine running
    Terraform (typically `/32`)
@@ -80,6 +81,13 @@ and update values.
    - `null` defaults to `["0.0.0.0/0"]` (public internet access to the VM's
      HTTP endpoint on port `80` via nginx)
    - Restrict it if the backend should not be publicly reachable
+6. For HTTPS/WSS (recommended when frontend is hosted on HTTPS origins):
+
+   - set `https_lb_enabled = true`
+   - set `https_lb_domains = ["api.your-domain.com"]`
+   - create a DNS A record for that domain pointing to Terraform output
+     `https_lb_ip`
+   - wait until output `https_lb_certificate_status` is `ACTIVE`
 
 The backend process still runs on the VM's internal port `8000`; public
 traffic is proxied through nginx on port `80`. This avoids mobile/carrier
@@ -93,6 +101,8 @@ Traveling operator options:
 - If you want the app/admin reachable from anywhere without a tunnel, keep
   `vm_app_public_ingress_enabled = true` (default) and access the VM public URL
   on port `80`
+- For TLS termination and `wss://` websocket compatibility, enable
+  `https_lb_enabled` and use the load balancer domain from `https_lb_url`
 - If you want admin/operator-only access, set `vm_app_public_ingress_enabled =
   false` and use an SSH tunnel instead
 
@@ -156,6 +166,9 @@ Terraform / outputs:
 ```bash
 task infra:tf:output:prod
 task infra:tf:output:prod -- -raw vm_app_url
+task infra:tf:output:prod -- -raw https_lb_ip
+task infra:tf:output:prod -- -raw https_lb_url
+task infra:tf:output:prod -- -raw https_lb_certificate_status
 ```
 
 VM operations:
@@ -199,6 +212,16 @@ Tips:
   ```
 
   Then open `<vm_app_url>/admin`.
+
+- For HTTPS load balancer mode (`https_lb_enabled = true`), use:
+
+  ```bash
+  task infra:tf:output:prod -- -raw https_lb_url
+  task infra:tf:output:prod -- -raw https_lb_certificate_status
+  ```
+
+  Use `<https_lb_url>` as backend base URL for frontend envs and wait for
+  certificate status `ACTIVE` before production traffic.
 
 - `infra:vm:deploy:main:prod` pulls the latest `main` on the VM, runs
   `uv sync` in `/opt/clara/backend`, and restarts the backend service.
@@ -248,6 +271,7 @@ echo -n 'replace-with-app-db-password' | gcloud secrets versions add clara-prod-
 echo -n 'replace-with-postgres-admin-password' | gcloud secrets versions add clara-prod-db-admin-password --data-file=-
 echo -n 'replace-with-jwt-secret' | gcloud secrets versions add clara-prod-jwt-secret --data-file=-
 echo -n 'replace-with-admin-session-secret' | gcloud secrets versions add clara-prod-admin-session-secret --data-file=-
+echo -n 'replace-with-gemini-api-key' | gcloud secrets versions add clara-prod-gemini-api-key --data-file=-
 ```
 
 Use your actual secret IDs if they differ from the examples.
@@ -263,6 +287,10 @@ clone the repo on the VM:
 gcloud secrets create clara-prod-github-deploy-key --replication-policy=automatic
 gcloud secrets versions add clara-prod-github-deploy-key --data-file="$HOME/.ssh/clara_prod_vm_deploy_key"
 ```
+
+For onboarding live websocket support, the backend also requires
+`GEMINI_API_KEY` in the VM runtime env. Terraform injects this from the
+`gemini_api_key_secret_id` secret.
 
 ### Stage 3: Full apply (users, PostGIS, VM runtime)
 
@@ -280,6 +308,8 @@ This creates/updates:
 - PostGIS extension in the app database
 - Compute Engine VM, firewall rules, startup bootstrap, Cloud SQL Auth Proxy,
   and `systemd` backend service
+- Optional global HTTPS load balancer + managed certificate (when
+  `https_lb_enabled = true`)
 
 ## Subsequent Deployments (After Initial Setup)
 
@@ -361,6 +391,9 @@ After a VM deployment apply:
 ```bash
 terraform -chdir=infra/envs/prod output -raw vm_public_ip
 terraform -chdir=infra/envs/prod output -raw vm_app_url
+terraform -chdir=infra/envs/prod output -raw https_lb_ip
+terraform -chdir=infra/envs/prod output -raw https_lb_url
+terraform -chdir=infra/envs/prod output -raw https_lb_certificate_status
 ```
 
 SSH in and inspect:

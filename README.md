@@ -145,6 +145,9 @@ task flower:dev
     cp frontend/.env.local.example frontend/.env.local
     ```
 
+    Set `GEMINI_API_KEY` in `backend/.env` to enable the `/api/onboarding/live`
+    websocket endpoint used by `/home`.
+
 #### Start services
 
 1. Pull database image:

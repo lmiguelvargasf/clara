@@ -24,6 +24,11 @@ locals {
     service   = local.service_slug
   }
 
+  https_lb_backend_source_ranges = [
+    "130.211.0.0/22",
+    "35.191.0.0/16",
+  ]
+
 }
 
 resource "google_project_service" "required" {
@@ -47,6 +52,7 @@ module "secrets" {
     db_admin_password = var.db_admin_password_secret_id
     jwt_secret        = var.jwt_secret_id
     admin_session     = var.admin_session_secret_id
+    gemini_api_key    = var.gemini_api_key_secret_id
   }
 
   depends_on = [google_project_service.required]
@@ -160,6 +166,7 @@ module "compute_vm" {
   db_admin_password_secret_id = module.secrets.secret_ids["db_admin_password"]
   jwt_secret_id               = module.secrets.secret_ids["jwt_secret"]
   admin_session_secret_id     = module.secrets.secret_ids["admin_session"]
+  gemini_api_key_secret_id    = module.secrets.secret_ids["gemini_api_key"]
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
   celery_broker_url       = var.celery_broker_url
@@ -176,4 +183,158 @@ module "compute_vm" {
     module.postgis,
     module.secrets,
   ]
+}
+
+resource "google_compute_firewall" "https_lb_to_vm" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-allow-lb", 0, 63)
+  network = var.vm_network
+
+  allow {
+    protocol = "tcp"
+    ports    = ["80"]
+  }
+
+  source_ranges = local.https_lb_backend_source_ranges
+  target_tags   = [module.compute_vm[0].vm_tag]
+
+  depends_on = [module.compute_vm]
+}
+
+resource "terraform_data" "https_lb_backend_vm_generation" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  input = module.compute_vm[0].instance_id
+}
+
+resource "google_compute_instance_group" "https_lb_backend" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  zone    = var.vm_zone
+  name    = substr("${local.compute_vm_instance_name}-ig", 0, 63)
+
+  instances = [module.compute_vm[0].instance_self_link]
+
+  named_port {
+    name = "http"
+    port = 80
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.https_lb_backend_vm_generation[0]]
+  }
+
+  depends_on = [module.compute_vm]
+}
+
+resource "google_compute_health_check" "https_lb_backend" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-hc", 0, 63)
+
+  http_health_check {
+    request_path       = "/health"
+    port_specification = "USE_SERVING_PORT"
+  }
+}
+
+resource "google_compute_backend_service" "https_lb_backend" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-be", 0, 63)
+
+  protocol    = "HTTP"
+  port_name   = "http"
+  timeout_sec = 30
+
+  health_checks = [google_compute_health_check.https_lb_backend[0].self_link]
+
+  backend {
+    group = google_compute_instance_group.https_lb_backend[0].self_link
+  }
+}
+
+resource "google_compute_url_map" "https_lb" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project         = var.project_id
+  name            = substr("${local.compute_vm_instance_name}-urlmap", 0, 63)
+  default_service = google_compute_backend_service.https_lb_backend[0].self_link
+}
+
+resource "google_compute_managed_ssl_certificate" "https_lb" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-cert", 0, 63)
+
+  managed {
+    domains = var.https_lb_domains
+  }
+}
+
+resource "google_compute_target_https_proxy" "https_lb" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-https-proxy", 0, 63)
+
+  url_map = google_compute_url_map.https_lb[0].self_link
+  ssl_certificates = [
+    google_compute_managed_ssl_certificate.https_lb[0].self_link,
+  ]
+}
+
+resource "google_compute_url_map" "https_lb_http_redirect" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-http-redirect", 0, 63)
+
+  default_url_redirect {
+    https_redirect = true
+    strip_query    = false
+  }
+}
+
+resource "google_compute_target_http_proxy" "https_lb_http_redirect" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-http-proxy", 0, 63)
+  url_map = google_compute_url_map.https_lb_http_redirect[0].self_link
+}
+
+resource "google_compute_global_address" "https_lb" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-https-ip", 0, 63)
+}
+
+resource "google_compute_global_forwarding_rule" "https_lb_https" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-https-fr", 0, 63)
+
+  ip_address = google_compute_global_address.https_lb[0].address
+  port_range = "443"
+  target     = google_compute_target_https_proxy.https_lb[0].self_link
+}
+
+resource "google_compute_global_forwarding_rule" "https_lb_http" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  project = var.project_id
+  name    = substr("${local.compute_vm_instance_name}-http-fr", 0, 63)
+
+  ip_address = google_compute_global_address.https_lb[0].address
+  port_range = "80"
+  target     = google_compute_target_http_proxy.https_lb_http_redirect[0].self_link
 }

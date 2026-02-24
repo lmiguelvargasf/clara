@@ -149,6 +149,11 @@ variable "admin_session_secret_id" {
   type        = string
 }
 
+variable "gemini_api_key_secret_id" {
+  description = "Secret Manager secret ID for Gemini API key used by onboarding live websocket."
+  type        = string
+}
+
 variable "cors_allow_origins_json" {
   description = "JSON-encoded CORS origins list for the backend env file."
   type        = string

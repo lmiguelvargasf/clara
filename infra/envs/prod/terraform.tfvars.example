@@ -10,6 +10,7 @@ db_password_secret_id       = "clara-prod-db-password"
 db_admin_password_secret_id = "clara-prod-db-admin-password"
 jwt_secret_id               = "clara-prod-jwt-secret"
 admin_session_secret_id     = "clara-prod-admin-session-secret"
+gemini_api_key_secret_id    = "clara-prod-gemini-api-key"
 
 # Public IP/CIDR for the machine that runs Terraform (used by PostgreSQL provider for PostGIS bootstrap).
 terraform_runner_cidr = "203.0.113.10/32"
@@ -27,6 +28,12 @@ celery_result_backend = "redis://placeholder.invalid:6379/0"
 # VM runtime settings
 vm_zone = "us-central1-a"
 vm_machine_type = "e2-medium"
+
+# Optional: front the VM with a global HTTPS load balancer and managed cert.
+# If enabled, point your domain's A record to the resulting https_lb_ip output.
+# For strict exposure through LB only, set vm_app_public_ingress_enabled=false.
+# https_lb_enabled = true
+# https_lb_domains = ["api.example.com"]
 
 # SSH clone target for the private GitHub repo and a Secret Manager secret that stores the private deploy key.
 vm_repo_ssh_url = "git@github.com:lmiguelvargasf/clara.git"

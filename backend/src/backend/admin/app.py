@@ -47,6 +47,11 @@ def create_admin_handler(
         if path.endswith("/") and path != "/admin/":
             path = path.rstrip("/")
         scope["path"] = path
+        # Litestar mount scopes can include root_path="/admin"; when combined
+        # with the rewritten path above, Starlette-Admin can generate links as
+        # "/api/..." (missing the admin prefix). Clearing root_path keeps
+        # generated API URLs under "/admin/api/...".
+        scope["root_path"] = ""
         await app(scope, receive, send)
 
     return admin_mount

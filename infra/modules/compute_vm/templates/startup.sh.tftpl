@@ -18,6 +18,7 @@ DB_PASSWORD_SECRET_ID="${db_password_secret_id}"
 DB_ADMIN_PASSWORD_SECRET_ID="${db_admin_password_secret_id}"
 JWT_SECRET_ID="${jwt_secret_id}"
 ADMIN_SESSION_SECRET_ID="${admin_session_secret_id}"
+GEMINI_API_KEY_SECRET_ID="${gemini_api_key_secret_id}"
 CELERY_BROKER_URL="${celery_broker_url}"
 CELERY_RESULT_BACKEND="${celery_result_backend}"
 CORS_ALLOW_ORIGINS_JSON_B64="${cors_allow_origins_json_b64}"
@@ -110,6 +111,7 @@ write_env_file() {
   local cors_json="$4"
   local jwt_secret="$5"
   local admin_session_secret="$6"
+  local gemini_api_key="$7"
 
   install -d -m 0750 -o root -g "$${APP_USER}" "$${APP_ENV_DIR}"
   umask 027
@@ -121,6 +123,7 @@ write_env_file() {
     printf 'POSTGRES_PORT="5432"\n'
     printf 'ADMIN_SESSION_SECRET="%s"\n' "$(escape_env_value "$${admin_session_secret}")"
     printf 'JWT_SECRET="%s"\n' "$(escape_env_value "$${jwt_secret}")"
+    printf 'GEMINI_API_KEY="%s"\n' "$(escape_env_value "$${gemini_api_key}")"
     printf 'CORS_ALLOW_ORIGINS="%s"\n' "$(escape_env_value "$${cors_json}")"
     printf 'CELERY_BROKER_URL="%s"\n' "$(escape_env_value "$${CELERY_BROKER_URL}")"
     printf 'CELERY_RESULT_BACKEND="%s"\n' "$(escape_env_value "$${CELERY_RESULT_BACKEND}")"
@@ -169,6 +172,7 @@ APP_DB_PASSWORD="$(secret_access "$${DB_PASSWORD_SECRET_ID}")"
 DB_ADMIN_PASSWORD="$(secret_access "$${DB_ADMIN_PASSWORD_SECRET_ID}")"
 JWT_SECRET_VALUE="$(secret_access "$${JWT_SECRET_ID}")"
 ADMIN_SESSION_SECRET_VALUE="$(secret_access "$${ADMIN_SESSION_SECRET_ID}")"
+GEMINI_API_KEY_VALUE="$(secret_access "$${GEMINI_API_KEY_SECRET_ID}")"
 CORS_ALLOW_ORIGINS_JSON="$(printf '%s' "$${CORS_ALLOW_ORIGINS_JSON_B64}" | base64 --decode)"
 
 require_non_empty "GITHUB_DEPLOY_KEY_SECRET_ID" "$${GITHUB_DEPLOY_KEY}"
@@ -176,6 +180,7 @@ require_non_empty "DB_PASSWORD_SECRET_ID" "$${APP_DB_PASSWORD}"
 require_non_empty "DB_ADMIN_PASSWORD_SECRET_ID" "$${DB_ADMIN_PASSWORD}"
 require_non_empty "JWT_SECRET_ID" "$${JWT_SECRET_VALUE}"
 require_non_empty "ADMIN_SESSION_SECRET_ID" "$${ADMIN_SESSION_SECRET_VALUE}"
+require_non_empty "GEMINI_API_KEY_SECRET_ID" "$${GEMINI_API_KEY_VALUE}"
 
 log "Configuring SSH for private GitHub clone"
 install -d -m 0700 -o "$${APP_USER}" -g "$${APP_USER}" "$${APP_HOME}/.ssh"
@@ -227,8 +232,8 @@ chmod 0755 "$${PROXY_TMP_PATH}"
 mv -f "$${PROXY_TMP_PATH}" /usr/local/bin/cloud-sql-proxy
 
 log "Writing backend environment files"
-write_env_file "$${APP_ENV_FILE}" "$${DB_USER}" "$${APP_DB_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
-write_env_file "$${MIGRATE_ENV_FILE}" "postgres" "$${DB_ADMIN_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
+write_env_file "$${APP_ENV_FILE}" "$${DB_USER}" "$${APP_DB_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}" "$${GEMINI_API_KEY_VALUE}"
+write_env_file "$${MIGRATE_ENV_FILE}" "postgres" "$${DB_ADMIN_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}" "$${GEMINI_API_KEY_VALUE}"
 
 cat > /usr/local/bin/clara-reconcile-db-grants <<'EOF'
 #!/bin/bash
@@ -344,6 +349,16 @@ EOF
 log "Configuring nginx reverse proxy on port 80"
 rm -f /etc/nginx/sites-enabled/default
 cat > /etc/nginx/sites-available/clara.conf <<EOF
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+map \$http_x_forwarded_proto \$proxy_x_forwarded_proto {
+    default \$http_x_forwarded_proto;
+    '' \$scheme;
+}
+
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
@@ -352,17 +367,19 @@ server {
     location / {
         proxy_pass http://127.0.0.1:$${APP_PORT};
         proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Proto \$proxy_x_forwarded_proto;
     }
 }
 EOF
 ln -sfn /etc/nginx/sites-available/clara.conf /etc/nginx/sites-enabled/clara.conf
 nginx -t
 
-unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE CORS_ALLOW_ORIGINS_JSON
+unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE GEMINI_API_KEY_VALUE CORS_ALLOW_ORIGINS_JSON
 
 systemctl daemon-reload
 log "Ensuring SSH server is enabled"
