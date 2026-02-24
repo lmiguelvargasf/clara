@@ -24,6 +24,6 @@ output "vm_public_ip" {
 }
 
 output "vm_app_url" {
-  description = "Convenience backend URL for VM deployments (HTTP on vm_app_port)."
+  description = "Convenience backend URL for VM deployments (public HTTP via VM reverse proxy on port 80)."
   value       = try(module.compute_vm[0].app_url, null)
 }

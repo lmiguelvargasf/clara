@@ -28,6 +28,7 @@ BACKEND_DIR="/opt/clara/backend"
 APP_ENV_DIR="/etc/clara"
 APP_ENV_FILE="$${APP_ENV_DIR}/backend.env"
 MIGRATE_ENV_FILE="$${APP_ENV_DIR}/backend-migrate.env"
+APT_LOCK_TIMEOUT_SECONDS="300"
 
 log() {
   printf '[clara-bootstrap] %s\n' "$1"
@@ -50,10 +51,21 @@ retry() {
   done
 }
 
+pause_apt_automation() {
+  log "Pausing apt timers/services to avoid dpkg lock contention"
+  systemctl stop apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
+  systemctl stop apt-daily.service apt-daily-upgrade.service >/dev/null 2>&1 || true
+}
+
+resume_apt_automation() {
+  log "Resuming apt timers"
+  systemctl start apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
+}
+
 repair_apt_state() {
   log "Repairing apt/dpkg state"
   dpkg --configure -a || true
-  apt-get -y --fix-broken install || true
+  apt-get -o "DPkg::Lock::Timeout=$${APT_LOCK_TIMEOUT_SECONDS}" -y --fix-broken install || true
 }
 
 metadata_get() {
@@ -119,12 +131,13 @@ write_env_file() {
 }
 
 install_system_packages() {
-  apt-get update
-  apt-get install -y --no-install-recommends \
+  apt-get -o "DPkg::Lock::Timeout=$${APT_LOCK_TIMEOUT_SECONDS}" update
+  apt-get -o "DPkg::Lock::Timeout=$${APT_LOCK_TIMEOUT_SECONDS}" install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
     jq \
+    nginx \
     openssh-client \
     openssh-server \
     sudo \
@@ -136,12 +149,14 @@ install_system_packages() {
 }
 
 log "Installing system packages"
+pause_apt_automation
 repair_apt_state
 if ! retry 3 install_system_packages; then
   log "Retrying package install after apt repair"
   repair_apt_state
   retry 3 install_system_packages
 fi
+resume_apt_automation
 
 log "Creating application user and directories"
 id -u "$${APP_USER}" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$${APP_USER}"
@@ -204,10 +219,12 @@ sudo -u "$${APP_USER}" -H "$${APP_HOME}/.local/bin/uv" python install "$${PYTHON
 sudo -u "$${APP_USER}" -H "$${APP_HOME}/.local/bin/uv" sync --directory "$${BACKEND_DIR}"
 
 log "Installing Cloud SQL Auth Proxy"
+PROXY_TMP_PATH="/usr/local/bin/cloud-sql-proxy.tmp"
 curl -fsSL \
   "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v$${CLOUD_SQL_PROXY_VERSION}/cloud-sql-proxy.linux.amd64" \
-  -o /usr/local/bin/cloud-sql-proxy
-chmod 0755 /usr/local/bin/cloud-sql-proxy
+  -o "$${PROXY_TMP_PATH}"
+chmod 0755 "$${PROXY_TMP_PATH}"
+mv -f "$${PROXY_TMP_PATH}" /usr/local/bin/cloud-sql-proxy
 
 log "Writing backend environment files"
 write_env_file "$${APP_ENV_FILE}" "$${DB_USER}" "$${APP_DB_PASSWORD}" "$${CORS_ALLOW_ORIGINS_JSON}" "$${JWT_SECRET_VALUE}" "$${ADMIN_SESSION_SECRET_VALUE}"
@@ -315,7 +332,7 @@ WorkingDirectory=$${BACKEND_DIR}
 EnvironmentFile=$${APP_ENV_FILE}
 Environment=PATH=$${APP_HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStartPre=/usr/local/bin/clara-run-migrations
-ExecStart=$${APP_HOME}/.local/bin/uv run litestar --app backend.application:create_app run --host 0.0.0.0 --port $${APP_PORT}
+ExecStart=$${APP_HOME}/.local/bin/uv run litestar --app backend.application:create_app run --host 127.0.0.1 --port $${APP_PORT}
 Restart=always
 RestartSec=5
 TimeoutStartSec=300
@@ -323,6 +340,27 @@ TimeoutStartSec=300
 [Install]
 WantedBy=multi-user.target
 EOF
+
+log "Configuring nginx reverse proxy on port 80"
+rm -f /etc/nginx/sites-enabled/default
+cat > /etc/nginx/sites-available/clara.conf <<EOF
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    location / {
+        proxy_pass http://127.0.0.1:$${APP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+EOF
+ln -sfn /etc/nginx/sites-available/clara.conf /etc/nginx/sites-enabled/clara.conf
+nginx -t
 
 unset GITHUB_DEPLOY_KEY APP_DB_PASSWORD DB_ADMIN_PASSWORD JWT_SECRET_VALUE ADMIN_SESSION_SECRET_VALUE CORS_ALLOW_ORIGINS_JSON
 
@@ -338,5 +376,7 @@ else
 fi
 systemctl enable --now cloud-sql-proxy.service
 systemctl enable --now clara-backend.service
+systemctl enable --now nginx.service
+systemctl restart nginx.service
 
 log "Bootstrap complete"

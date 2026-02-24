@@ -1,6 +1,7 @@
 locals {
   required_apis = toset([
     "compute.googleapis.com",
+    "iap.googleapis.com",
     "iam.googleapis.com",
     "secretmanager.googleapis.com",
     "sqladmin.googleapis.com",
@@ -131,19 +132,21 @@ module "compute_vm" {
   region     = var.region
   zone       = var.vm_zone
 
-  instance_name            = local.compute_vm_instance_name
-  machine_type             = var.vm_machine_type
-  network                  = var.vm_network
-  subnetwork               = var.vm_subnetwork
-  boot_image               = var.vm_boot_image
-  boot_disk_size_gb        = var.vm_boot_disk_size_gb
-  create_static_ip         = var.vm_create_static_ip
-  ssh_allowed_cidrs        = var.vm_ssh_allowed_cidrs == null ? [var.terraform_runner_cidr] : var.vm_ssh_allowed_cidrs
-  app_allowed_cidrs        = var.vm_app_allowed_cidrs == null ? ["0.0.0.0/0"] : var.vm_app_allowed_cidrs
-  app_port                 = var.vm_app_port
-  service_account_email    = module.iam.service_account_email
-  labels                   = local.labels
-  additional_instance_tags = var.vm_additional_instance_tags
+  instance_name              = local.compute_vm_instance_name
+  machine_type               = var.vm_machine_type
+  network                    = var.vm_network
+  subnetwork                 = var.vm_subnetwork
+  boot_image                 = var.vm_boot_image
+  boot_disk_size_gb          = var.vm_boot_disk_size_gb
+  create_static_ip           = var.vm_create_static_ip
+  ssh_allowed_cidrs          = var.vm_ssh_allowed_cidrs == null ? [var.terraform_runner_cidr] : var.vm_ssh_allowed_cidrs
+  enable_iap_ssh             = var.vm_enable_iap_ssh
+  app_allowed_cidrs          = var.vm_app_allowed_cidrs == null ? ["0.0.0.0/0"] : var.vm_app_allowed_cidrs
+  app_public_ingress_enabled = var.vm_app_public_ingress_enabled
+  app_port                   = var.vm_app_port
+  service_account_email      = module.iam.service_account_email
+  labels                     = local.labels
+  additional_instance_tags   = var.vm_additional_instance_tags
 
   repo_ssh_url                = var.vm_repo_ssh_url
   repo_branch                 = var.vm_repo_branch
