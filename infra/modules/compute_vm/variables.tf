@@ -59,9 +59,21 @@ variable "ssh_allowed_cidrs" {
   type        = list(string)
 }
 
+variable "enable_iap_ssh" {
+  description = "Allow SSH from GCP IAP TCP forwarding IP range (35.235.240.0/20)."
+  type        = bool
+  default     = true
+}
+
 variable "app_allowed_cidrs" {
-  description = "CIDR blocks allowed to reach the backend app port."
+  description = "CIDR blocks allowed to reach the public HTTP endpoint (reverse proxy on port 80)."
   type        = list(string)
+}
+
+variable "app_public_ingress_enabled" {
+  description = "Whether to create a public ingress firewall rule for the public HTTP endpoint (port 80)."
+  type        = bool
+  default     = true
 }
 
 variable "app_port" {

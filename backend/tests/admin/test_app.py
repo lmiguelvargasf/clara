@@ -37,6 +37,16 @@ async def test_admin_redirects_to_login_when_unauthenticated(
     assert "/admin/login" in response.headers["location"]
 
 
+async def test_admin_users_list_redirects_to_login_when_unauthenticated(
+    admin_test_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await admin_test_client.get(
+        "/admin/admin-users/list", follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert "/admin/login" in response.headers["location"]
+
+
 async def test_admin_login_success(
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
@@ -67,7 +77,7 @@ async def test_admin_login_success(
     assert response.status_code == 200
 
 
-async def test_admin_user_list_api_returns_created_users(
+async def test_admin_user_list_api_returns_only_admin_users(
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
 ) -> None:
@@ -104,13 +114,13 @@ async def test_admin_user_list_api_returns_created_users(
     )
     assert login_response.status_code == 303
 
-    api_response = await admin_test_client.get("/admin/api/user")
+    api_response = await admin_test_client.get("/admin/api/admin-users")
     assert api_response.status_code == 200, api_response.text
     payload = api_response.json()
-    assert payload["total"] == 2
+    assert payload["total"] == 1
     emails = {item["email"] for item in payload["items"]}
     assert "admin@example.com" in emails
-    assert "customer@example.com" in emails
+    assert "customer@example.com" not in emails
 
 
 async def test_admin_user_list_uses_admin_api_prefix(
@@ -139,12 +149,12 @@ async def test_admin_user_list_uses_admin_api_prefix(
     )
     assert login_response.status_code == 303
 
-    response = await admin_test_client.get("/admin/user/list")
+    response = await admin_test_client.get("/admin/admin-users/list")
     assert response.status_code == 200
-    assert "/admin/api/user/" in response.text
+    assert "/admin/api/admin-users/" in response.text
 
 
-async def test_admin_api_endpoints_for_user_and_customer_profile(
+async def test_admin_api_endpoints_for_admin_users_and_customer_profile(
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
 ) -> None:
@@ -171,7 +181,7 @@ async def test_admin_api_endpoints_for_user_and_customer_profile(
     assert login_response.status_code == 303
 
     user_api_response = await admin_test_client.get(
-        "/admin/api/user?skip=0&limit=10&order_by=id%20asc"
+        "/admin/api/admin-users?skip=0&limit=10&order_by=id%20asc"
     )
     assert user_api_response.status_code == 200
     assert "items" in user_api_response.json()

@@ -32,6 +32,8 @@ be added later without redesign.
 - `gcloud` CLI authenticated to the target project
 - Permissions to create Compute Engine, Cloud SQL, IAM, and Secret Manager
   resources
+- For IAP-based SSH workflows: permission to use IAP TCP forwarding (for
+  example, `roles/iap.tunnelResourceAccessor`)
 - A private GitHub deploy key added to the repo as a read-only deploy key
 - The private deploy key stored in Secret Manager (for example,
   `clara-prod-github-deploy-key`)
@@ -75,9 +77,24 @@ and update values.
    Terraform (typically `/32`)
 5. Review `vm_app_allowed_cidrs` explicitly:
 
-   - `null` defaults to `["0.0.0.0/0"]` (public internet access to the app
-     port)
+   - `null` defaults to `["0.0.0.0/0"]` (public internet access to the VM's
+     HTTP endpoint on port `80` via nginx)
    - Restrict it if the backend should not be publicly reachable
+
+The backend process still runs on the VM's internal port `8000`; public
+traffic is proxied through nginx on port `80`. This avoids mobile/carrier
+issues with nonstandard ports while keeping the app runtime on an unprivileged
+port.
+
+Traveling operator options:
+
+- Leave `vm_enable_iap_ssh = true` (default) so SSH access works via GCP IAP
+  even when your hotspot/public IP changes
+- If you want the app/admin reachable from anywhere without a tunnel, keep
+  `vm_app_public_ingress_enabled = true` (default) and access the VM public URL
+  on port `80`
+- If you want admin/operator-only access, set `vm_app_public_ingress_enabled =
+  false` and use an SSH tunnel instead
 
 Why `terraform_runner_cidr` is required:
 
@@ -117,10 +134,17 @@ Notes:
 - If your public IP changes, update:
 
   - `terraform_runner_cidr`
-  - `vm_ssh_allowed_cidrs`
   - `vm_app_allowed_cidrs` (if you restricted it to your IP)
 
   in `infra/envs/prod/terraform.tfvars`, then apply.
+
+Notes:
+
+- `vm_ssh_allowed_cidrs` does not need to track your laptop IP if you use IAP
+  SSH (default).
+- `terraform_runner_cidr` still matters for Terraform applies in this repo
+  because the PostgreSQL provider connects to Cloud SQL over the public IP for
+  PostGIS setup.
 
 ## Day-to-Day Commands (Root Taskfile)
 
@@ -140,6 +164,7 @@ VM operations:
 task infra:vm:info:prod
 task infra:vm:health:prod
 task infra:vm:ssh:prod
+task infra:vm:admin:tunnel:prod
 task infra:vm:serial:prod
 task infra:vm:status:prod
 task infra:vm:logs:startup:prod
@@ -157,6 +182,23 @@ Tips:
   ```bash
   task infra:vm:ssh:prod -- --command="sudo systemctl status clara-backend --no-pager"
   ```
+
+- Open the Django/Litestar admin through a local tunnel (recommended when
+  `vm_app_public_ingress_enabled = false`):
+
+  ```bash
+  task infra:vm:admin:tunnel:prod
+  ```
+
+  Then browse to `http://127.0.0.1:18000/admin`.
+
+- For public access mode (`vm_app_public_ingress_enabled = true`), use:
+
+  ```bash
+  task infra:tf:output:prod -- -raw vm_app_url
+  ```
+
+  Then open `<vm_app_url>/admin`.
 
 - `infra:vm:deploy:main:prod` pulls the latest `main` on the VM, runs
   `uv sync` in `/opt/clara/backend`, and restarts the backend service.

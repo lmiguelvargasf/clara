@@ -1,5 +1,11 @@
 locals {
-  vm_tag = "${var.instance_name}-vm"
+  vm_tag                  = "${var.instance_name}-vm"
+  public_http_port        = 80
+  iap_tcp_forwarding_cidr = "35.235.240.0/20"
+  ssh_source_ranges = distinct(concat(
+    var.ssh_allowed_cidrs,
+    var.enable_iap_ssh ? [local.iap_tcp_forwarding_cidr] : [],
+  ))
 
   startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {
     app_port                    = tostring(var.app_port)
@@ -41,18 +47,20 @@ resource "google_compute_firewall" "ssh" {
     ports    = ["22"]
   }
 
-  source_ranges = var.ssh_allowed_cidrs
+  source_ranges = local.ssh_source_ranges
   target_tags   = [local.vm_tag]
 }
 
 resource "google_compute_firewall" "app" {
+  count = var.app_public_ingress_enabled ? 1 : 0
+
   project = var.project_id
   name    = substr("${var.instance_name}-allow-app", 0, 63)
   network = var.network
 
   allow {
     protocol = "tcp"
-    ports    = [tostring(var.app_port)]
+    ports    = [tostring(local.public_http_port)]
   }
 
   source_ranges = var.app_allowed_cidrs

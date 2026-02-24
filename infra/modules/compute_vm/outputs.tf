@@ -14,6 +14,10 @@ output "public_ip" {
 }
 
 output "app_url" {
-  description = "Convenience HTTP URL for the backend app on the VM."
-  value       = var.create_static_ip ? "http://${google_compute_address.this[0].address}:${var.app_port}" : null
+  description = "Convenience public HTTP URL for the backend app on the VM (via reverse proxy on port 80)."
+  value = (
+    var.create_static_ip && var.app_public_ingress_enabled
+    ? "http://${google_compute_address.this[0].address}"
+    : null
+  )
 }
