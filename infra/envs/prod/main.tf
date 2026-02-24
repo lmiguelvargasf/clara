@@ -47,6 +47,7 @@ module "secrets" {
     db_admin_password = var.db_admin_password_secret_id
     jwt_secret        = var.jwt_secret_id
     admin_session     = var.admin_session_secret_id
+    gemini_api_key    = var.gemini_api_key_secret_id
   }
 
   depends_on = [google_project_service.required]
@@ -160,6 +161,7 @@ module "compute_vm" {
   db_admin_password_secret_id = module.secrets.secret_ids["db_admin_password"]
   jwt_secret_id               = module.secrets.secret_ids["jwt_secret"]
   admin_session_secret_id     = module.secrets.secret_ids["admin_session"]
+  gemini_api_key_secret_id    = module.secrets.secret_ids["gemini_api_key"]
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
   celery_broker_url       = var.celery_broker_url

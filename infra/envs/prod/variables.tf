@@ -55,6 +55,11 @@ variable "admin_session_secret_id" {
   type        = string
 }
 
+variable "gemini_api_key_secret_id" {
+  description = "Secret Manager secret ID for Gemini API key used by onboarding live websocket."
+  type        = string
+}
+
 variable "terraform_runner_cidr" {
   description = "Authorized network CIDR for the machine running Terraform PostgreSQL provider (for example, 203.0.113.10/32)."
   type        = string

@@ -248,6 +248,7 @@ echo -n 'replace-with-app-db-password' | gcloud secrets versions add clara-prod-
 echo -n 'replace-with-postgres-admin-password' | gcloud secrets versions add clara-prod-db-admin-password --data-file=-
 echo -n 'replace-with-jwt-secret' | gcloud secrets versions add clara-prod-jwt-secret --data-file=-
 echo -n 'replace-with-admin-session-secret' | gcloud secrets versions add clara-prod-admin-session-secret --data-file=-
+echo -n 'replace-with-gemini-api-key' | gcloud secrets versions add clara-prod-gemini-api-key --data-file=-
 ```
 
 Use your actual secret IDs if they differ from the examples.
@@ -263,6 +264,10 @@ clone the repo on the VM:
 gcloud secrets create clara-prod-github-deploy-key --replication-policy=automatic
 gcloud secrets versions add clara-prod-github-deploy-key --data-file="$HOME/.ssh/clara_prod_vm_deploy_key"
 ```
+
+For onboarding live websocket support, the backend also requires
+`GEMINI_API_KEY` in the VM runtime env. Terraform injects this from the
+`gemini_api_key_secret_id` secret.
 
 ### Stage 3: Full apply (users, PostGIS, VM runtime)
 

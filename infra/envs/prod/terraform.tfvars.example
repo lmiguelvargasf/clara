@@ -10,6 +10,7 @@ db_password_secret_id       = "clara-prod-db-password"
 db_admin_password_secret_id = "clara-prod-db-admin-password"
 jwt_secret_id               = "clara-prod-jwt-secret"
 admin_session_secret_id     = "clara-prod-admin-session-secret"
+gemini_api_key_secret_id    = "clara-prod-gemini-api-key"
 
 # Public IP/CIDR for the machine that runs Terraform (used by PostgreSQL provider for PostGIS bootstrap).
 terraform_runner_cidr = "203.0.113.10/32"
