@@ -415,11 +415,6 @@ export function useOnboardingLive(
 
     return () => {
       stopVoice();
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(
-          JSON.stringify({ type: "session.close" } satisfies ClientMessage),
-        );
-      }
       socket.close();
       if (isCurrentSocket()) {
         socketRef.current = null;

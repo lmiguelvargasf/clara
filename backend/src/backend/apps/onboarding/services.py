@@ -59,6 +59,11 @@ class OnboardingPasswordConfirmationMismatchError(OnboardingSessionError):
         super().__init__("Password confirmation does not match.")
 
 
+class OnboardingPasswordTooShortError(OnboardingSessionError):
+    def __init__(self) -> None:
+        super().__init__("Password must be at least 8 characters.")
+
+
 class OnboardingDuplicateEmailError(OnboardingSessionError):
     def __init__(self) -> None:
         super().__init__("User already exists.")
@@ -96,6 +101,8 @@ class OnboardingSessionState:
         cleaned_password = password.strip()
         if not cleaned_password:
             raise OnboardingPasswordRequiredError
+        if len(cleaned_password) < 8:
+            raise OnboardingPasswordTooShortError
         cleaned_confirmation = password_confirmation.strip()
         if not cleaned_confirmation:
             raise OnboardingPasswordConfirmationRequiredError

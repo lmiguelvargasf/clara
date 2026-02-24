@@ -220,6 +220,39 @@ async def test_onboarding_live_ws_requires_password_confirmation(
 
 
 @pytest.mark.asyncio
+async def test_onboarding_live_ws_rejects_short_password(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeGeminiSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "session.start"})
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "submit.account",
+                "password": "short",
+                "password_confirmation": "short",
+            }
+        )
+
+        account_error = ws.receive_json()
+        assert account_error == {
+            "type": "account.error",
+            "detail": "Password must be at least 8 characters.",
+        }
+        ws.close()
+
+
+@pytest.mark.asyncio
 async def test_onboarding_live_ws_duplicate_email_returns_error_and_no_new_address(
     onboarding_client,
     db_sessionmaker,
