@@ -8,8 +8,8 @@ from typing import cast
 
 from litestar import Controller, websocket
 from litestar.connection import WebSocket
+from litestar.exceptions import WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
-from uvicorn.protocols.utils import ClientDisconnected
 
 from backend.apps.onboarding.gemini_live import (
     GeminiLiveConfigurationError,
@@ -61,7 +61,7 @@ class OnboardingController(Controller):
                     while True:
                         try:
                             payload = await socket.receive_json()
-                        except ClientDisconnected, json.JSONDecodeError, ValueError:
+                        except (WebSocketDisconnect, json.JSONDecodeError, ValueError):
                             break
                         try:
                             message = parse_client_message(payload)
@@ -85,14 +85,14 @@ class OnboardingController(Controller):
                     consumer_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await consumer_task
-        except ClientDisconnected:
+        except WebSocketDisconnect:
             return
         except GeminiLiveConfigurationError as exc:
-            with suppress(ClientDisconnected):
+            with suppress(WebSocketDisconnect):
                 await socket.send_json(build_account_error_message(str(exc)))
                 await socket.close(code=1011)
         except GeminiLiveDependencyError as exc:
-            with suppress(ClientDisconnected):
+            with suppress(WebSocketDisconnect):
                 await socket.send_json(build_account_error_message(str(exc)))
                 await socket.close(code=1011)
 
@@ -257,7 +257,7 @@ class OnboardingController(Controller):
                         )
                 if not received_any:
                     break
-        except ClientDisconnected:
+        except WebSocketDisconnect:
             return
 
     async def _handle_tool_calls(

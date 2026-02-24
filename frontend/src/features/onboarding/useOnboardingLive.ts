@@ -154,6 +154,7 @@ export function useOnboardingLive(
   const socketRef = useRef<WebSocket | null>(null);
   const recorderRef = useRef<AudioRecorderSession | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const isActiveRef = useRef(true);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
   const onAccountCreated = options?.onAccountCreated;
   const onAccountCreatedRef = useRef(onAccountCreated);
@@ -185,9 +186,18 @@ export function useOnboardingLive(
   const playAssistantAudioChunk = useCallback(
     (payload: { data: string; mimeType?: string }) => {
       playbackQueueRef.current = playbackQueueRef.current.then(async () => {
+        if (!isActiveRef.current) {
+          return;
+        }
         const sampleRate = readSampleRate(payload.mimeType);
-        const audioContext =
-          audioContextRef.current ?? new AudioContext({ sampleRate });
+        let audioContext = audioContextRef.current;
+        if (!audioContext) {
+          audioContext = new AudioContext({ sampleRate });
+        }
+        if (!isActiveRef.current) {
+          void audioContext.close();
+          return;
+        }
         audioContextRef.current = audioContext;
         const bytes = base64ToBytes(payload.data);
         const samples = pcm16ToFloat32(bytes);
@@ -325,6 +335,7 @@ export function useOnboardingLive(
   }, []);
 
   useEffect(() => {
+    isActiveRef.current = true;
     const socket = new WebSocket(buildWebSocketEndpoint());
     socketRef.current = socket;
     const isCurrentSocket = () => socketRef.current === socket;
@@ -374,6 +385,7 @@ export function useOnboardingLive(
           break;
         case "account.error":
           setIsSubmitting(false);
+          setStatus("error");
           setErrorMessage(message.detail);
           break;
         case "account.created":
@@ -414,6 +426,7 @@ export function useOnboardingLive(
     socket.addEventListener("close", handleClose);
 
     return () => {
+      isActiveRef.current = false;
       stopVoice();
       socket.close();
       if (isCurrentSocket()) {
@@ -425,6 +438,7 @@ export function useOnboardingLive(
       socket.removeEventListener("close", handleClose);
       const audioContext = audioContextRef.current;
       audioContextRef.current = null;
+      playbackQueueRef.current = Promise.resolve();
       if (audioContext) {
         void audioContext.close();
       }

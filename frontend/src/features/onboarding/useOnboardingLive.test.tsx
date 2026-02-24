@@ -85,6 +85,7 @@ function HookHarness({
   return (
     <div>
       <span data-testid="first-name">{state.profile.first_name ?? ""}</span>
+      <span data-testid="status">{state.status}</span>
       <span data-testid="error">{state.errorMessage ?? ""}</span>
       <button
         type="button"
@@ -211,6 +212,25 @@ test("stores auth payload and calls onAccountCreated on account.created", () => 
   expect(sessionStorage.getItem("token")).toBe("jwt-token");
   expect(sessionStorage.getItem("userId")).toBe("42");
   expect(onAccountCreated).toHaveBeenCalledTimes(1);
+});
+
+test("sets error status when account creation fails", () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  act(() => {
+    ws.message({
+      type: "account.error",
+      detail: "User already exists.",
+    });
+  });
+
+  expect(screen.getByTestId("status")).toHaveTextContent("error");
+  expect(screen.getByTestId("error")).toHaveTextContent("User already exists.");
 });
 
 test("shows microphone fallback error when voice is toggled without support", () => {
