@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   description:
     "REST-ready application template with a Litestar backend and Next.js.",
   icons: {
-    icon: "/icon-192x192.png",
+    icon: "/favicon.svg",
     apple: "/icon-512x512.png",
   },
 };
