@@ -150,15 +150,27 @@ variable "vm_ssh_allowed_cidrs" {
   nullable    = true
 }
 
+variable "vm_enable_iap_ssh" {
+  description = "Allow SSH via GCP IAP TCP forwarding so operator access is not tied to the current local public IP."
+  type        = bool
+  default     = true
+}
+
 variable "vm_app_allowed_cidrs" {
-  description = "CIDR blocks allowed to reach the backend app port. Defaults to [0.0.0.0/0] when null."
+  description = "CIDR blocks allowed to reach the VM public HTTP endpoint (nginx on port 80). Defaults to [0.0.0.0/0] when null."
   type        = list(string)
   default     = null
   nullable    = true
 }
 
+variable "vm_app_public_ingress_enabled" {
+  description = "Whether to expose the VM public HTTP endpoint (nginx on port 80) through a GCP firewall rule."
+  type        = bool
+  default     = true
+}
+
 variable "vm_app_port" {
-  description = "Backend HTTP port on the VM."
+  description = "Internal backend app port on the VM (nginx proxies public HTTP traffic to this port)."
   type        = number
   default     = 8000
 }

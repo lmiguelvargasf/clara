@@ -70,7 +70,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" {{.CLI_ARGS}}
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap {{.CLI_ARGS}}
 
   vm:serial:prod:
     desc: Show VM serial port output (startup-script logs)
@@ -86,7 +86,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo systemctl status cloud-sql-proxy --no-pager && sudo systemctl status clara-backend --no-pager"
 
   vm:logs:startup:prod:
@@ -95,7 +95,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo journalctl -u google-startup-scripts.service -n 300 --no-pager"
 
   vm:bootstrap:prod:
@@ -104,7 +104,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo google_metadata_script_runner startup"
 
   vm:reset:prod:
@@ -121,7 +121,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo journalctl -u clara-backend -n 300 --no-pager"
 
   vm:logs:proxy:prod:
@@ -130,7 +130,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo journalctl -u cloud-sql-proxy -n 300 --no-pager"
 
   vm:restart:backend:prod:
@@ -139,7 +139,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"
 
   vm:db:grants:prod:
@@ -148,7 +148,7 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo /usr/local/bin/clara-reconcile-db-grants"
 
   vm:deploy:main:prod:
@@ -157,5 +157,14 @@ tasks:
       - |
         VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
         VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
-        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" \
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
           --command="sudo -u clara -H bash -lc 'cd /opt/clara && git fetch origin && git checkout main && git reset --hard origin/main && /home/clara/.local/bin/uv sync --directory /opt/clara/backend' && sudo systemctl restart clara-backend && sudo systemctl status clara-backend --no-pager"
+
+  vm:admin:tunnel:prod:
+    desc: Open an SSH tunnel (via IAP) from localhost:18000 to the backend app port on the VM for admin access
+    cmds:
+      - |
+        VM_NAME="$(terraform -chdir=envs/prod output -raw vm_instance_name)"
+        VM_ZONE="$(terraform -chdir=envs/prod output -raw vm_zone)"
+        gcloud compute ssh "$VM_NAME" --zone "$VM_ZONE" --tunnel-through-iap \
+          -- -N -L 18000:127.0.0.1:8000
