@@ -203,6 +203,12 @@ resource "google_compute_firewall" "https_lb_to_vm" {
   depends_on = [module.compute_vm]
 }
 
+resource "terraform_data" "https_lb_backend_vm_generation" {
+  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
+
+  input = module.compute_vm[0].instance_id
+}
+
 resource "google_compute_instance_group" "https_lb_backend" {
   count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
 
@@ -215,6 +221,10 @@ resource "google_compute_instance_group" "https_lb_backend" {
   named_port {
     name = "http"
     port = 80
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.https_lb_backend_vm_generation[0]]
   }
 
   depends_on = [module.compute_vm]
