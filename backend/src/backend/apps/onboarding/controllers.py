@@ -139,6 +139,9 @@ class OnboardingController(Controller):
     ) -> bool:
         message_type = message["type"]
         if message_type == "session.start":
+            profile_patch = message.get("profile")
+            if isinstance(profile_patch, Mapping):
+                onboarding.merge_profile_patch(profile_patch)
             await socket.send_json(build_status_message(status="ready"))
             await socket.send_json(
                 {

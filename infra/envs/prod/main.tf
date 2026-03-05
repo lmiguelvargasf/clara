@@ -250,7 +250,7 @@ resource "google_compute_backend_service" "https_lb_backend" {
 
   protocol    = "HTTP"
   port_name   = "http"
-  timeout_sec = 30
+  timeout_sec = 3600
 
   health_checks = [google_compute_health_check.https_lb_backend[0].self_link]
 
