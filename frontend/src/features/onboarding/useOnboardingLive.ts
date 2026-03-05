@@ -43,6 +43,8 @@ type SendMessageOptions = {
   suppressError?: boolean;
 };
 
+type SubmitAccountMessage = Extract<ClientMessage, { type: "submit.account" }>;
+
 const restEndpoint =
   process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "http://localhost:8000/api";
 
@@ -52,6 +54,8 @@ const requiredProfileFields: Array<keyof OnboardingProfile> = [
   "email",
   "phone",
 ];
+const reconnectDelayMs = 1_000;
+const keepaliveIntervalMs = 20_000;
 
 function buildWebSocketEndpoint(): string {
   const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
@@ -151,9 +155,14 @@ export function useOnboardingLive(
   const [isConnected, setIsConnected] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [socketGeneration, setSocketGeneration] = useState(0);
   const socketRef = useRef<WebSocket | null>(null);
   const recorderRef = useRef<AudioRecorderSession | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const reconnectTimeoutRef = useRef<number | null>(null);
+  const keepaliveIntervalRef = useRef<number | null>(null);
+  const shouldReconnectRef = useRef(true);
+  const pendingSubmitRef = useRef<SubmitAccountMessage | null>(null);
   const isActiveRef = useRef(true);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
   const onAccountCreated = options?.onAccountCreated;
@@ -170,19 +179,64 @@ export function useOnboardingLive(
     setMicrophoneSupported(isMicrophoneStreamingSupported());
   }, []);
 
+  const clearReconnectTimeout = useCallback(() => {
+    const reconnectTimeout = reconnectTimeoutRef.current;
+    if (reconnectTimeout === null) {
+      return;
+    }
+    window.clearTimeout(reconnectTimeout);
+    reconnectTimeoutRef.current = null;
+  }, []);
+
+  const clearKeepaliveInterval = useCallback(() => {
+    const keepaliveInterval = keepaliveIntervalRef.current;
+    if (keepaliveInterval === null) {
+      return;
+    }
+    window.clearInterval(keepaliveInterval);
+    keepaliveIntervalRef.current = null;
+  }, []);
+
+  const scheduleReconnect = useCallback(() => {
+    if (!shouldReconnectRef.current || reconnectTimeoutRef.current !== null) {
+      return;
+    }
+    setIsConnected(false);
+    setStatus("reconnecting");
+    reconnectTimeoutRef.current = window.setTimeout(() => {
+      reconnectTimeoutRef.current = null;
+      if (!shouldReconnectRef.current) {
+        return;
+      }
+      setSocketGeneration((prev) => prev + 1);
+    }, reconnectDelayMs);
+  }, []);
+
+  useEffect(() => {
+    shouldReconnectRef.current = true;
+    return () => {
+      shouldReconnectRef.current = false;
+      clearReconnectTimeout();
+      clearKeepaliveInterval();
+    };
+  }, [clearKeepaliveInterval, clearReconnectTimeout]);
+
   const sendMessage = useCallback(
     (message: ClientMessage, options?: SendMessageOptions) => {
       const socket = socketRef.current;
       if (!socket || socket.readyState !== WebSocket.OPEN) {
         if (!options?.suppressError) {
-          setErrorMessage("Connection is not ready.");
+          setErrorMessage("Connection is not ready. Reconnecting...");
+        }
+        if (!socket || socket.readyState !== WebSocket.CONNECTING) {
+          scheduleReconnect();
         }
         return false;
       }
       socket.send(JSON.stringify(message));
       return true;
     },
-    [],
+    [scheduleReconnect],
   );
 
   const playAssistantAudioChunk = useCallback(
@@ -223,10 +277,15 @@ export function useOnboardingLive(
     recorderRef.current = null;
     if (recorder) {
       recorder.stop();
-      sendMessage({ type: "user.audio.end" }, { suppressError: true });
+      const socket = socketRef.current;
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({ type: "user.audio.end" } satisfies ClientMessage),
+        );
+      }
     }
     setIsVoiceActive(false);
-  }, [sendMessage]);
+  }, []);
 
   const startVoice = useCallback(async () => {
     if (!microphoneSupported) {
@@ -315,7 +374,7 @@ export function useOnboardingLive(
         );
         return;
       }
-      const message: ClientMessage = {
+      const message: SubmitAccountMessage = {
         type: "submit.account",
         password: cleanedPassword,
         password_confirmation: cleanedPasswordConfirmation,
@@ -323,13 +382,20 @@ export function useOnboardingLive(
       if (profilePatch && Object.keys(profilePatch).length > 0) {
         message.profile = profilePatch;
       }
-      const sent = sendMessage(message);
+      const sent = sendMessage(message, { suppressError: true });
+      setProfile(effectiveProfile);
       if (sent) {
-        setProfile(effectiveProfile);
         setIsSubmitting(true);
+        return;
       }
+      pendingSubmitRef.current = message;
+      setIsSubmitting(true);
+      setErrorMessage(
+        "Connection dropped. Reconnecting and retrying account creation.",
+      );
+      scheduleReconnect();
     },
-    [profile, sendMessage],
+    [profile, scheduleReconnect, sendMessage],
   );
 
   const clearError = useCallback(() => {
@@ -338,6 +404,10 @@ export function useOnboardingLive(
 
   useEffect(() => {
     isActiveRef.current = true;
+    if (socketGeneration > 0) {
+      setStatus("connecting");
+    }
+    clearKeepaliveInterval();
     const socket = new WebSocket(buildWebSocketEndpoint());
     socketRef.current = socket;
     const isCurrentSocket = () => socketRef.current === socket;
@@ -346,12 +416,28 @@ export function useOnboardingLive(
       if (!isCurrentSocket()) {
         return;
       }
+      clearReconnectTimeout();
+      clearKeepaliveInterval();
+      keepaliveIntervalRef.current = window.setInterval(() => {
+        if (socket.readyState !== WebSocket.OPEN) {
+          return;
+        }
+        socket.send(
+          JSON.stringify({ type: "session.keepalive" } satisfies ClientMessage),
+        );
+      }, keepaliveIntervalMs);
       setIsConnected(true);
       setStatus("connected");
       setErrorMessage(null);
       socket.send(
         JSON.stringify({ type: "session.start" } satisfies ClientMessage),
       );
+      const pendingSubmit = pendingSubmitRef.current;
+      if (!pendingSubmit) {
+        return;
+      }
+      pendingSubmitRef.current = null;
+      socket.send(JSON.stringify(pendingSubmit));
     };
 
     const handleMessage = (event: MessageEvent<string>) => {
@@ -386,11 +472,13 @@ export function useOnboardingLive(
           setStatus(message.status);
           break;
         case "account.error":
+          pendingSubmitRef.current = null;
           setIsSubmitting(false);
           setStatus("error");
           setErrorMessage(message.detail);
           break;
         case "account.created":
+          pendingSubmitRef.current = null;
           setIsSubmitting(false);
           storeAuthSession({
             token: message.token,
@@ -408,6 +496,7 @@ export function useOnboardingLive(
       if (socket.readyState === WebSocket.CLOSING) {
         return;
       }
+      scheduleReconnect();
       setErrorMessage(
         "WebSocket error while communicating with onboarding service.",
       );
@@ -417,9 +506,14 @@ export function useOnboardingLive(
       if (!isCurrentSocket()) {
         return;
       }
+      clearKeepaliveInterval();
       setIsConnected(false);
-      setStatus("closed");
       stopVoice();
+      if (!shouldReconnectRef.current) {
+        setStatus("closed");
+        return;
+      }
+      scheduleReconnect();
     };
 
     socket.addEventListener("open", handleOpen);
@@ -429,15 +523,16 @@ export function useOnboardingLive(
 
     return () => {
       isActiveRef.current = false;
+      clearKeepaliveInterval();
       stopVoice();
-      socket.close();
-      if (isCurrentSocket()) {
-        socketRef.current = null;
-      }
       socket.removeEventListener("open", handleOpen);
       socket.removeEventListener("message", handleMessage);
       socket.removeEventListener("error", handleError);
       socket.removeEventListener("close", handleClose);
+      socket.close();
+      if (isCurrentSocket()) {
+        socketRef.current = null;
+      }
       const audioContext = audioContextRef.current;
       audioContextRef.current = null;
       playbackQueueRef.current = Promise.resolve();
@@ -445,7 +540,14 @@ export function useOnboardingLive(
         void audioContext.close();
       }
     };
-  }, [playAssistantAudioChunk, stopVoice]);
+  }, [
+    clearKeepaliveInterval,
+    clearReconnectTimeout,
+    playAssistantAudioChunk,
+    scheduleReconnect,
+    socketGeneration,
+    stopVoice,
+  ]);
 
   return {
     messages,

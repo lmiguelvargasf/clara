@@ -169,6 +169,7 @@ async def test_onboarding_live_ws_accepts_and_processes_text(
         assert profile["type"] == "profile.patch"
         assert profile["profile"] == {}
 
+        ws.send_json({"type": "session.keepalive"})
         ws.send_json({"type": "user.text", "text": "Hello Clara"})
         assistant = ws.receive_json()
         assert assistant["type"] == "assistant.text"
