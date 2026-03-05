@@ -50,6 +50,45 @@ tasks:
     cmds:
       - terraform -chdir=envs/prod output {{.CLI_ARGS}}
 
+  tf:update-runner-cidr:prod:
+    desc: Update envs/prod/terraform.tfvars terraform_runner_cidr to current public IPv4 (/32)
+    cmds:
+      - |
+        set -euo pipefail
+        TFVARS="envs/prod/terraform.tfvars"
+        if [ ! -f "$TFVARS" ]; then
+          echo "Missing $TFVARS. Copy envs/prod/terraform.tfvars.example first." >&2
+          exit 1
+        fi
+        IP="$(curl -4 -s ifconfig.me)"
+        if [ -z "$IP" ]; then
+          echo "Failed to detect public IPv4 via curl -4 -s ifconfig.me" >&2
+          exit 1
+        fi
+        if ! printf '%s' "$IP" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+          echo "Invalid IPv4 from ifconfig.me: $IP" >&2
+          exit 1
+        fi
+        OLD="$(sed -n 's/^terraform_runner_cidr\s*=\s*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
+        perl -0pi -e "s#(?m)^terraform_runner_cidr\\s*=\\s*\"[^\"]+\"#terraform_runner_cidr = \"$IP/32\"#" "$TFVARS"
+        NEW="$(sed -n 's/^terraform_runner_cidr\s*=\s*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
+        if [ -z "$NEW" ]; then
+          echo "terraform_runner_cidr not found in $TFVARS" >&2
+          exit 1
+        fi
+        echo "Public IPv4: $IP"
+        echo "terraform_runner_cidr: ${OLD:-<unset>} -> $NEW"
+
+  deploy:main:prod:
+    desc: Refresh runner CIDR, apply prod infra, deploy latest main on VM, and verify health
+    cmds:
+      - task tf:update-runner-cidr:prod
+      - task tf:apply:prod -- -target=module.cloud_sql -auto-approve
+      - task tf:plan:prod
+      - task tf:apply:prod -- -auto-approve
+      - task vm:deploy:main:prod
+      - task vm:health:prod
+
   vm:info:prod:
     desc: Show key VM deployment outputs (requires applied prod infra)
     cmds:

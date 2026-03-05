@@ -131,6 +131,16 @@ tasks:
     cmds:
       - "{{.INFRA_TASK}} tf:output:prod -- {{.CLI_ARGS}}"
 
+  infra:tf:update-runner-cidr:prod:
+    desc: Update infra/envs/prod/terraform.tfvars terraform_runner_cidr to current public IPv4 (/32)
+    cmds:
+      - "{{.INFRA_TASK}} tf:update-runner-cidr:prod -- {{.CLI_ARGS}}"
+
+  infra:deploy:main:prod:
+    desc: Refresh runner CIDR, apply prod infra, deploy latest main on VM, and verify health
+    cmds:
+      - "{{.INFRA_TASK}} deploy:main:prod -- {{.CLI_ARGS}}"
+
   infra:vm:info:prod:
     desc: Show key VM deployment outputs (instance/zone/IP/URL)
     cmds:
