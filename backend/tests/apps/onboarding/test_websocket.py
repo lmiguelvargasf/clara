@@ -180,6 +180,47 @@ async def test_onboarding_live_ws_accepts_and_processes_text(
 
 
 @pytest.mark.asyncio
+async def test_onboarding_live_ws_session_start_restores_profile_state(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeGeminiSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        ws.receive_json()
+
+        ws.send_json(
+            {
+                "type": "session.start",
+                "profile": {
+                    "first_name": "Jane",
+                    "last_name": "Doe",
+                    "email": "jane@example.com",
+                    "phone": "+15555550123",
+                },
+            }
+        )
+        ready = ws.receive_json()
+        assert ready["type"] == "status"
+        assert ready["status"] == "ready"
+
+        profile = ws.receive_json()
+        assert profile["type"] == "profile.patch"
+        assert profile["profile"] == {
+            "first_name": "Jane",
+            "last_name": "Doe",
+            "email": "jane@example.com",
+            "phone": "+15555550123",
+        }
+        ws.close()
+
+
+@pytest.mark.asyncio
 async def test_onboarding_live_ws_missing_gemini_key_returns_error(
     onboarding_client,
     monkeypatch: pytest.MonkeyPatch,

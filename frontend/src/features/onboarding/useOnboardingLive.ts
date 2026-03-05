@@ -163,6 +163,7 @@ export function useOnboardingLive(
   const keepaliveIntervalRef = useRef<number | null>(null);
   const shouldReconnectRef = useRef(true);
   const pendingSubmitRef = useRef<SubmitAccountMessage | null>(null);
+  const profileRef = useRef<OnboardingProfile>({});
   const isActiveRef = useRef(true);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
   const onAccountCreated = options?.onAccountCreated;
@@ -171,6 +172,10 @@ export function useOnboardingLive(
   useEffect(() => {
     onAccountCreatedRef.current = onAccountCreated;
   }, [onAccountCreated]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   // Keep SSR and the first client render identical, then detect support after mount.
   const [microphoneSupported, setMicrophoneSupported] = useState(true);
@@ -429,9 +434,12 @@ export function useOnboardingLive(
       setIsConnected(true);
       setStatus("connected");
       setErrorMessage(null);
-      socket.send(
-        JSON.stringify({ type: "session.start" } satisfies ClientMessage),
-      );
+      const currentProfile = profileRef.current;
+      const startMessage: ClientMessage = { type: "session.start" };
+      if (Object.keys(currentProfile).length > 0) {
+        startMessage.profile = currentProfile;
+      }
+      socket.send(JSON.stringify(startMessage));
       const pendingSubmit = pendingSubmitRef.current;
       if (!pendingSubmit) {
         return;
@@ -508,8 +516,8 @@ export function useOnboardingLive(
       }
       clearKeepaliveInterval();
       setIsConnected(false);
-      stopVoice();
       if (!shouldReconnectRef.current) {
+        stopVoice();
         setStatus("closed");
         return;
       }
@@ -524,7 +532,6 @@ export function useOnboardingLive(
     return () => {
       isActiveRef.current = false;
       clearKeepaliveInterval();
-      stopVoice();
       socket.removeEventListener("open", handleOpen);
       socket.removeEventListener("message", handleMessage);
       socket.removeEventListener("error", handleError);
@@ -548,6 +555,13 @@ export function useOnboardingLive(
     socketGeneration,
     stopVoice,
   ]);
+
+  useEffect(
+    () => () => {
+      stopVoice();
+    },
+    [stopVoice],
+  );
 
   return {
     messages,

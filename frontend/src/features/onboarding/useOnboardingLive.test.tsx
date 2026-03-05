@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  isMicrophoneStreamingSupported,
+  startPcm16Recorder,
+} from "@/features/onboarding/audioRecorder";
 import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
 
 vi.mock("@/features/onboarding/audioRecorder", () => ({
-  isMicrophoneStreamingSupported: () => false,
+  isMicrophoneStreamingSupported: vi.fn(() => false),
   startPcm16Recorder: vi.fn(),
 }));
 
@@ -87,6 +91,9 @@ function HookHarness({
       <span data-testid="first-name">{state.profile.first_name ?? ""}</span>
       <span data-testid="status">{state.status}</span>
       <span data-testid="error">{state.errorMessage ?? ""}</span>
+      <span data-testid="voice-active">
+        {state.isVoiceActive ? "yes" : "no"}
+      </span>
       <button
         type="button"
         onClick={() => state.submitAccount("Password123!", "Password123!")}
@@ -114,9 +121,11 @@ function HookHarness({
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   localStorage.clear();
   sessionStorage.clear();
   MockWebSocket.instances = [];
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(false);
   vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
 });
 
@@ -325,8 +334,19 @@ test("reconnects and retries submit.account after an unexpected close", () => {
   });
 
   const sentMessages = reconnectedSocket.sent.map((entry) => JSON.parse(entry));
-  expect(sentMessages).toContainEqual(
-    expect.objectContaining({ type: "session.start" }),
+  const sessionStartMessage = sentMessages.find(
+    (message) => message.type === "session.start",
+  );
+  expect(sessionStartMessage).toEqual(
+    expect.objectContaining({
+      type: "session.start",
+      profile: {
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        phone: "+15555550123",
+      },
+    }),
   );
   expect(sentMessages).toContainEqual(
     expect.objectContaining({
@@ -335,4 +355,45 @@ test("reconnects and retries submit.account after an unexpected close", () => {
       password_confirmation: "Password123!",
     }),
   );
+});
+
+test("keeps voice active while reconnecting after socket loss", async () => {
+  vi.useFakeTimers();
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
+  const stopRecorder = vi.fn();
+  vi.mocked(startPcm16Recorder).mockResolvedValue({ stop: stopRecorder });
+
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await Promise.resolve();
+  });
+  expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
+
+  act(() => {
+    ws.close();
+  });
+
+  act(() => {
+    vi.advanceTimersByTime(1_000);
+  });
+
+  const reconnectedSocket = MockWebSocket.instances[1];
+  expect(reconnectedSocket).toBeDefined();
+  if (!reconnectedSocket) {
+    throw new Error("Expected websocket reconnect to create a second socket.");
+  }
+  act(() => {
+    reconnectedSocket.open();
+  });
+
+  expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
+  expect(startPcm16Recorder).toHaveBeenCalledTimes(1);
+  expect(stopRecorder).not.toHaveBeenCalled();
 });
