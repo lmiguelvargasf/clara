@@ -14,6 +14,7 @@ export type OnboardingProfile = {
 
 export type ClientMessage =
   | { type: "session.start" }
+  | { type: "session.keepalive" }
   | { type: "user.text"; text: string }
   | { type: "user.audio.chunk"; data: string; mime_type: string }
   | { type: "user.audio.end" }

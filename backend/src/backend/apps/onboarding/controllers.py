@@ -148,6 +148,9 @@ class OnboardingController(Controller):
             )
             return True
 
+        if message_type == "session.keepalive":
+            return True
+
         if message_type == "session.close":
             return False
 

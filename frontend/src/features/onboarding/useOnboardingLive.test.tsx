@@ -121,6 +121,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -264,4 +265,74 @@ test("clears websocket error after a successful connection opens", () => {
     ws.open();
   });
   expect(screen.getByTestId("error")).toHaveTextContent("");
+});
+
+test("sends keepalive messages while websocket stays open", () => {
+  vi.useFakeTimers();
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  act(() => {
+    vi.advanceTimersByTime(20_000);
+  });
+
+  const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual(
+    expect.objectContaining({ type: "session.keepalive" }),
+  );
+});
+
+test("reconnects and retries submit.account after an unexpected close", () => {
+  vi.useFakeTimers();
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+
+  const ws = MockWebSocket.instances[0];
+  act(() => {
+    ws.open();
+  });
+  act(() => {
+    ws.message({
+      type: "profile.patch",
+      profile: {
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        phone: "+15555550123",
+      },
+    });
+  });
+
+  act(() => {
+    ws.close();
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+  act(() => {
+    vi.advanceTimersByTime(1_000);
+  });
+
+  const reconnectedSocket = MockWebSocket.instances[1];
+  expect(reconnectedSocket).toBeDefined();
+  if (!reconnectedSocket) {
+    throw new Error("Expected websocket reconnect to create a second socket.");
+  }
+  act(() => {
+    reconnectedSocket.open();
+  });
+
+  const sentMessages = reconnectedSocket.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual(
+    expect.objectContaining({ type: "session.start" }),
+  );
+  expect(sentMessages).toContainEqual(
+    expect.objectContaining({
+      type: "submit.account",
+      password: "Password123!",
+      password_confirmation: "Password123!",
+    }),
+  );
 });

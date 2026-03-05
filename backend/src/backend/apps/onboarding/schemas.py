@@ -3,6 +3,7 @@ from typing import Literal, NotRequired, Self, TypedDict, cast
 
 ClientMessageType = Literal[
     "session.start",
+    "session.keepalive",
     "user.text",
     "user.audio.chunk",
     "user.audio.end",
@@ -91,6 +92,7 @@ class OnboardingProtocolError(ValueError):
 
 _VALID_CLIENT_MESSAGE_TYPES: set[str] = {
     "session.start",
+    "session.keepalive",
     "user.text",
     "user.audio.chunk",
     "user.audio.end",
