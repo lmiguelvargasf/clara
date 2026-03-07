@@ -28,12 +28,12 @@ class CleaningEstimatorController(Controller):
         request: Request,
     ) -> Response[CleaningEstimateResponse]:
         form_data = await request.form()
-        upload = form_data.get("image")
-        if not isinstance(upload, UploadFile):
-            raise HTTPException(status_code=400, detail="Image file is required.")
-
-        service = CleaningEstimatorService()
         try:
+            upload = form_data.get("image")
+            if not isinstance(upload, UploadFile):
+                raise HTTPException(status_code=400, detail="Image file is required.")
+
+            service = CleaningEstimatorService()
             result = await service.estimate_from_upload(upload=upload)
             return Response(
                 result.estimate,
@@ -53,3 +53,5 @@ class CleaningEstimatorController(Controller):
                 detail=str(exc),
                 headers=self._debug_headers(exc.gemini_status_code),
             ) from None
+        finally:
+            await form_data.close()

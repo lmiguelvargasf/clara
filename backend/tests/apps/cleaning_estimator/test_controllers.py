@@ -1,4 +1,7 @@
-from litestar import Litestar
+from types import SimpleNamespace
+
+from litestar import Litestar, Request
+from litestar.datastructures.upload_file import UploadFile
 from litestar.status_codes import (
     HTTP_200_OK,
     HTTP_400_BAD_REQUEST,
@@ -132,3 +135,42 @@ async def test_estimate_cleaning_includes_gemini_status_on_parse_errors(
         "status_code": 502,
         "detail": "Gemini returned an invalid cleaning estimate response.",
     }
+
+
+async def test_estimate_cleaning_closes_form_data(
+    test_client: AsyncTestClient[Litestar],
+    mocker,
+) -> None:
+    estimate = build_cleaning_estimate()
+    close_mock = mocker.AsyncMock()
+    form_data = SimpleNamespace(
+        get=lambda key: (
+            UploadFile(
+                content_type="image/jpeg",
+                filename="kitchen.jpg",
+                file_data=b"fake-image",
+            )
+            if key == "image"
+            else None
+        ),
+        close=close_mock,
+    )
+    mocker.patch.object(
+        CleaningEstimatorService,
+        "estimate_from_upload",
+        mocker.AsyncMock(
+            return_value=CleaningEstimateResult(
+                estimate=estimate,
+                gemini_status_code=200,
+            )
+        ),
+    )
+    mocker.patch.object(Request, "form", mocker.AsyncMock(return_value=form_data))
+
+    response = await test_client.post(
+        "/api/estimate-cleaning",
+        data={"ignored": "because request.form is mocked"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    close_mock.assert_awaited_once()
