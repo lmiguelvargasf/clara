@@ -22,6 +22,7 @@ class _FakeGeminiSession:
     def __init__(self) -> None:
         self._queue: asyncio.Queue[SimpleNamespace | None] = asyncio.Queue()
         self._ws = _FakeGeminiTransport()
+        self.realtime_input_calls: list[dict[str, object]] = []
 
     async def send(
         self,
@@ -36,16 +37,19 @@ class _FakeGeminiSession:
                     text=f"Echo: {payload}",
                     data=None,
                     tool_call=None,
+                    server_content=None,
                 )
             )
 
     async def send_realtime_input(self, **kwargs) -> None:
-        if kwargs.get("activity_end"):
+        self.realtime_input_calls.append(dict(kwargs))
+        if kwargs.get("audio_stream_end"):
             await self._queue.put(
                 SimpleNamespace(
                     text="Voice input received.",
                     data=None,
                     tool_call=None,
+                    server_content=None,
                 )
             )
 
@@ -105,6 +109,7 @@ class _DuplicateEmailToolCallSession(_FakeGeminiSession):
                         ),
                     ]
                 ),
+                server_content=None,
             )
         )
 
@@ -139,6 +144,27 @@ class _MinimalProfileToolCallSession(_FakeGeminiSession):
                         ),
                     ]
                 ),
+                server_content=None,
+            )
+        )
+
+
+class _InterruptedResponseSession(_FakeGeminiSession):
+    async def send(
+        self,
+        *,
+        end_of_turn: bool = False,
+        **kwargs: object,
+    ) -> None:
+        payload = kwargs.get("input")
+        if not isinstance(payload, str) or "interrupt" not in payload.lower():
+            return
+        await self._queue.put(
+            SimpleNamespace(
+                text=None,
+                data=None,
+                tool_call=None,
+                server_content=SimpleNamespace(interrupted=True),
             )
         )
 
@@ -180,6 +206,35 @@ async def test_onboarding_live_ws_accepts_and_processes_text(
 
 
 @pytest.mark.asyncio
+async def test_onboarding_live_ws_marks_audio_stream_end_for_voice_turns(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeGeminiSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "session.start"})
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "user.audio.end"})
+
+        assistant = ws.receive_json()
+        assert assistant == {
+            "type": "assistant.text",
+            "text": "Voice input received.",
+        }
+        assert fake_session.realtime_input_calls[-1] == {"audio_stream_end": True}
+        ws.close()
+
+
+@pytest.mark.asyncio
 async def test_onboarding_live_ws_session_start_restores_profile_state(
     onboarding_client,
     monkeypatch: pytest.MonkeyPatch,
@@ -217,6 +272,31 @@ async def test_onboarding_live_ws_session_start_restores_profile_state(
             "email": "jane@example.com",
             "phone": "+15555550123",
         }
+        ws.close()
+
+
+@pytest.mark.asyncio
+async def test_onboarding_live_ws_forwards_gemini_interruptions(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _InterruptedResponseSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "session.start"})
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "user.text", "text": "interrupt me"})
+
+        interrupted = ws.receive_json()
+        assert interrupted == {"type": "assistant.interrupted"}
         ws.close()
 
 

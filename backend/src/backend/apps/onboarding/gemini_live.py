@@ -41,6 +41,7 @@ class GeminiLiveSession(Protocol):
         self,
         *,
         audio: dict[str, object] | None = None,
+        audio_stream_end: bool = False,
         activity_end: bool = False,
     ) -> None: ...
 

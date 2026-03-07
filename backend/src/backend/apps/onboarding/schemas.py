@@ -14,6 +14,7 @@ ClientMessageType = Literal[
 ServerMessageType = Literal[
     "assistant.text",
     "assistant.audio.chunk",
+    "assistant.interrupted",
     "profile.patch",
     "status",
     "account.created",
