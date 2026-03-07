@@ -127,3 +127,54 @@ test("redirects an existing cleaner session to the application-status route", as
     expect(replaceMock).toHaveBeenCalledWith("/cleaner/application-status");
   });
 });
+
+test("blocks oversized image uploads before submitting", async () => {
+  render(<CleanerApplicationFlow />);
+
+  fireEvent.change(screen.getByLabelText("First name"), {
+    target: { value: "Casey" },
+  });
+  fireEvent.change(screen.getByLabelText("Last name"), {
+    target: { value: "Cleaner" },
+  });
+  fireEvent.change(screen.getByLabelText("Email address"), {
+    target: { value: "cleaner@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Phone number"), {
+    target: { value: "+15555550188" },
+  });
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "SecurePassword123!" },
+  });
+  fireEvent.change(screen.getByLabelText("Confirm password"), {
+    target: { value: "SecurePassword123!" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+  const oversizedIdentityFile = new File(["identity"], "identity.png", {
+    type: "image/png",
+  });
+  Object.defineProperty(oversizedIdentityFile, "size", {
+    value: 9 * 1024 * 1024,
+  });
+
+  fireEvent.change(screen.getByLabelText("Identity document number"), {
+    target: { value: "ID-777" },
+  });
+  fireEvent.change(screen.getByLabelText(/Upload identity document/i), {
+    target: { files: [oversizedIdentityFile] },
+  });
+
+  expect(
+    screen.getByText("Identity document image must be 8 MB or smaller."),
+  ).toBeInTheDocument();
+
+  fireEvent.click(
+    screen.getByLabelText(
+      /I consent to manual verification and background review/i,
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+  expect(mockedRestApplyCleaner).not.toHaveBeenCalled();
+});

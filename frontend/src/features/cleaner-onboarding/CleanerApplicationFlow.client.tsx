@@ -31,6 +31,14 @@ type FormState = {
 type FieldName = keyof FormState;
 type FieldErrors = Partial<Record<FieldName, string>>;
 
+const ALLOWED_IMAGE_CONTENT_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const IDENTITY_DOCUMENT_MAX_BYTES = 8 * 1024 * 1024;
+const PROFILE_PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+
 const steps: Array<{
   key: StepKey;
   eyebrow: string;
@@ -114,14 +122,59 @@ function validateIdentityStep(form: FormState): FieldErrors {
   if (!form.identityDocumentNumber.trim()) {
     errors.identityDocumentNumber = "Identity document number is required.";
   }
-  if (!form.identityDocumentPicture) {
-    errors.identityDocumentPicture = "Identity document image is required.";
+  const identityDocumentPictureError = validateImageFile(
+    form.identityDocumentPicture,
+    {
+      fieldLabel: "Identity document image",
+      maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
+      required: true,
+    },
+  );
+  if (identityDocumentPictureError) {
+    errors.identityDocumentPicture = identityDocumentPictureError;
   }
   if (!form.backgroundCheckConsent) {
     errors.backgroundCheckConsent =
       "You must consent to the background check review.";
   }
   return errors;
+}
+
+function validateProfileStep(form: FormState): FieldErrors {
+  const errors: FieldErrors = {};
+  const profilePictureError = validateImageFile(form.profilePicture, {
+    fieldLabel: "Profile photo",
+    maxBytes: PROFILE_PICTURE_MAX_BYTES,
+    required: false,
+  });
+  if (profilePictureError) {
+    errors.profilePicture = profilePictureError;
+  }
+  return errors;
+}
+
+function formatMaxMegabytes(maxBytes: number): string {
+  return `${Math.round(maxBytes / (1024 * 1024))} MB`;
+}
+
+function validateImageFile(
+  file: File | null,
+  options: {
+    fieldLabel: string;
+    maxBytes: number;
+    required: boolean;
+  },
+): string | null {
+  if (!file) {
+    return options.required ? `${options.fieldLabel} is required.` : null;
+  }
+  if (!ALLOWED_IMAGE_CONTENT_TYPES.has(file.type)) {
+    return "Uploads must be JPEG, PNG, or WebP images.";
+  }
+  if (file.size > options.maxBytes) {
+    return `${options.fieldLabel} must be ${formatMaxMegabytes(options.maxBytes)} or smaller.`;
+  }
+  return null;
 }
 
 function hasErrors(errors: FieldErrors): boolean {
@@ -198,13 +251,47 @@ export default function CleanerApplicationFlow() {
     setErrorMessage(null);
   };
 
+  const setImageFile = (
+    key: "identityDocumentPicture" | "profilePicture",
+    file: File | null,
+  ) => {
+    const validationMessage = validateImageFile(file, {
+      fieldLabel:
+        key === "identityDocumentPicture"
+          ? "Identity document image"
+          : "Profile photo",
+      maxBytes:
+        key === "identityDocumentPicture"
+          ? IDENTITY_DOCUMENT_MAX_BYTES
+          : PROFILE_PICTURE_MAX_BYTES,
+      required: false,
+    });
+
+    setForm((current) => ({
+      ...current,
+      [key]: validationMessage ? null : file,
+    }));
+    setFieldErrors((current) => {
+      const next = { ...current };
+      if (validationMessage) {
+        next[key] = validationMessage;
+      } else {
+        delete next[key];
+      }
+      return next;
+    });
+    setErrorMessage(null);
+  };
+
   const goToNextStep = () => {
     const errors =
       currentStep.key === "account"
         ? validateAccountStep(form)
         : currentStep.key === "identity"
           ? validateIdentityStep(form)
-          : {};
+          : currentStep.key === "profile"
+            ? validateProfileStep(form)
+            : {};
 
     if (hasErrors(errors)) {
       setFieldErrors(errors);
@@ -223,7 +310,8 @@ export default function CleanerApplicationFlow() {
   const handleSubmit = async () => {
     const accountErrors = validateAccountStep(form);
     const identityErrors = validateIdentityStep(form);
-    const errors = mergeErrors(accountErrors, identityErrors);
+    const profileErrors = validateProfileStep(form);
+    const errors = mergeErrors(accountErrors, identityErrors, profileErrors);
 
     if (hasErrors(errors)) {
       setFieldErrors(errors);
@@ -231,6 +319,8 @@ export default function CleanerApplicationFlow() {
         setCurrentStepIndex(0);
       } else if (hasErrors(identityErrors)) {
         setCurrentStepIndex(1);
+      } else if (hasErrors(profileErrors)) {
+        setCurrentStepIndex(2);
       }
       return;
     }
@@ -478,13 +568,13 @@ export default function CleanerApplicationFlow() {
                     Upload identity document
                   </span>
                   <p className="mt-1 text-sm text-slate-500">
-                    Accepted formats: JPG, PNG, or WebP.
+                    Accepted formats: JPG, PNG, or WebP up to 8 MB.
                   </p>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(event) =>
-                      setValue(
+                      setImageFile(
                         "identityDocumentPicture",
                         event.target.files?.[0] ?? null,
                       )
@@ -530,13 +620,13 @@ export default function CleanerApplicationFlow() {
                   </span>
                   <p className="mt-1 text-sm text-slate-500">
                     Add a clear headshot if you want your review to include a
-                    ready-to-use profile image.
+                    ready-to-use profile image. Maximum size: 5 MB.
                   </p>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(event) =>
-                      setValue(
+                      setImageFile(
                         "profilePicture",
                         event.target.files?.[0] ?? null,
                       )
@@ -548,6 +638,7 @@ export default function CleanerApplicationFlow() {
                       ? `Selected: ${form.profilePicture.name}`
                       : "No profile photo selected."}
                   </p>
+                  <FieldError message={fieldErrors.profilePicture} />
                 </label>
 
                 <label className="block">
