@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
-import type { RestUser } from "@/lib/restClient";
+import type { User } from "@/lib/restClient";
 import { clearStoredAuth, restGetMe } from "@/lib/restClient";
 
 type StatusCopy = {
@@ -39,7 +39,7 @@ const statusCopy: Record<"pending" | "verified" | "rejected", StatusCopy> = {
 };
 
 export default function CleanerApplicationStatus() {
-  const [user, setUser] = useState<RestUser | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 

@@ -4,7 +4,7 @@ export type RestCleanerProfileSummary = {
   background_check_status: "verified" | "pending" | "rejected";
 };
 
-export type RestUser = {
+export type User = {
   id: number;
   email: string;
   first_name: string;
@@ -15,7 +15,7 @@ export type RestUser = {
 
 type RestLoginResponse = {
   token: string;
-  user: RestUser;
+  user: User;
   reactivated: boolean;
 };
 
@@ -289,7 +289,7 @@ export async function restApplyCleaner(input: {
   });
 }
 
-export async function restGetMe(): Promise<RestUser> {
+export async function restGetMe(): Promise<User> {
   return restRequest("/users/me");
 }
 
@@ -298,7 +298,7 @@ export async function restUpdateMe(input: {
   firstName: string;
   lastName: string;
   password?: string;
-}): Promise<RestUser> {
+}): Promise<User> {
   return restRequest("/users/me", {
     method: "PATCH",
     body: JSON.stringify({
@@ -316,14 +316,14 @@ export async function restSoftDeleteMe(): Promise<RestDeleteResponse> {
   });
 }
 
-export async function restGetUserById(userId: string): Promise<RestUser> {
+export async function restGetUserById(userId: string): Promise<User> {
   return restRequest(`/users/${encodeURIComponent(userId)}`);
 }
 
 export async function restGetUsersPage(params: {
   limit?: number;
   cursor?: string | null;
-}): Promise<RestCursorPage<RestUser>> {
+}): Promise<RestCursorPage<User>> {
   const searchParams = new URLSearchParams();
   if (params.limit) {
     searchParams.set("limit", String(params.limit));
@@ -335,7 +335,7 @@ export async function restGetUsersPage(params: {
   return restRequest(`/users${suffix ? `?${suffix}` : ""}`);
 }
 
-export function getPostAuthRedirect(user: Pick<RestUser, "user_type">): string {
+export function getPostAuthRedirect(user: Pick<User, "user_type">): string {
   if (user.user_type === "cleaner") {
     return "/cleaner/application-status";
   }

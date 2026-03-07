@@ -5,14 +5,14 @@ import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
 import { restGetMe } from "@/lib/restClient";
 
-type RestUser = {
+type User = {
   email: string;
   firstName: string | null;
   lastName: string | null;
 };
 
 export default function CurrentUserCard() {
-  const [user, setUser] = useState<RestUser | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
