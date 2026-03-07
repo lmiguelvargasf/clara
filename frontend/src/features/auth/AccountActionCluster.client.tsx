@@ -1,0 +1,138 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { startTransition } from "react";
+
+import { clearStoredAuth, type RestUserType } from "@/lib/restClient";
+
+import { getPrimarySessionLink } from "./sessionLinks";
+import { useAuthSession } from "./useAuthSession";
+
+type AccountActionClusterProps = {
+  description?: string | null;
+  isReadyOverride?: boolean;
+  logoutRedirectHref?: string;
+  showProfileLink?: boolean;
+  showPrimaryLink?: boolean;
+  title?: string;
+  userTypeOverride?: RestUserType | null;
+};
+
+export default function AccountActionCluster({
+  description,
+  isReadyOverride,
+  logoutRedirectHref = "/login",
+  showProfileLink = true,
+  showPrimaryLink = true,
+  title = "Quick access",
+  userTypeOverride,
+}: AccountActionClusterProps) {
+  const router = useRouter();
+  const { isReady, userType } = useAuthSession();
+  const resolvedIsReady = isReadyOverride ?? isReady;
+  const resolvedUserType = userTypeOverride ?? userType;
+
+  const handleLogout = () => {
+    clearStoredAuth();
+    startTransition(() => {
+      router.push(logoutRedirectHref);
+    });
+  };
+
+  const baseCardClasses = [
+    "rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.94)] p-6",
+    "shadow-[0_22px_60px_rgba(15,34,39,0.08)]",
+  ].join(" ");
+
+  if (!resolvedIsReady) {
+    return (
+      <aside className={baseCardClasses}>
+        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+          {title}
+        </p>
+        <p className="mt-3 text-sm text-slate-500">Loading your account...</p>
+      </aside>
+    );
+  }
+
+  if (!resolvedUserType) {
+    return (
+      <aside className={baseCardClasses}>
+        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+          {title}
+        </p>
+        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
+          Sign in to continue
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          Access booking, profile updates, and cleaner application status from
+          one place.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+          >
+            Login
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+          >
+            Home
+          </Link>
+        </div>
+      </aside>
+    );
+  }
+
+  const primaryLink = getPrimarySessionLink(resolvedUserType);
+  const resolvedDescription =
+    description === undefined
+      ? resolvedUserType === "cleaner"
+        ? "Keep your application status and profile easy to reach."
+        : "Keep booking and profile updates within reach."
+      : description;
+
+  return (
+    <aside className={baseCardClasses}>
+      <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+        {title}
+      </p>
+      {resolvedDescription ? (
+        <p className="mt-4 text-sm leading-6 text-slate-600">
+          {resolvedDescription}
+        </p>
+      ) : null}
+
+      <div
+        className={`${resolvedDescription ? "mt-6" : "mt-4"} flex flex-wrap gap-3`}
+      >
+        {showPrimaryLink ? (
+          <Link
+            href={primaryLink.href}
+            className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105"
+          >
+            {primaryLink.label}
+          </Link>
+        ) : null}
+        {showProfileLink ? (
+          <Link
+            href="/profile"
+            className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+          >
+            Profile
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="inline-flex items-center rounded-full border border-transparent px-2 py-2 text-sm font-semibold text-slate-600 transition hover:text-slate-950"
+        >
+          Log out
+        </button>
+      </div>
+    </aside>
+  );
+}

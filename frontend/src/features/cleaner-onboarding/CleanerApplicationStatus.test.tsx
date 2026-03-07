@@ -1,26 +1,53 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
 import CleanerApplicationStatus from "@/features/cleaner-onboarding/CleanerApplicationStatus.client";
-import { restGetMe } from "@/lib/restClient";
+import { restGetMe, storeAuthSession } from "@/lib/restClient";
 
-vi.mock("@/lib/restClient", () => ({
-  clearStoredAuth: vi.fn(),
-  restGetMe: vi.fn(),
+const { pushMock } = vi.hoisted(() => ({
+  pushMock: vi.fn(),
 }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: pushMock,
+  }),
+}));
+
+vi.mock("@/lib/restClient", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/restClient")>(
+      "@/lib/restClient",
+    );
+  return {
+    ...actual,
+    restGetMe: vi.fn(),
+  };
+});
 
 const mockedRestGetMe = vi.mocked(restGetMe);
 
 beforeEach(() => {
+  pushMock.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
   mockedRestGetMe.mockReset();
 });
 
-test("renders the pending cleaner application state", async () => {
+test("renders the pending cleaner application state with profile and logout access", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "cleaner",
+  });
   mockedRestGetMe.mockResolvedValue({
     id: 42,
     email: "cleaner@example.com",
     first_name: "Casey",
     last_name: "Cleaner",
     user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
     cleaner_profile: {
       background_check_status: "pending",
     },
@@ -35,5 +62,12 @@ test("renders the pending cleaner application state", async () => {
       }),
     ).toBeInTheDocument();
   });
-  expect(screen.getByText("cleaner@example.com")).toBeInTheDocument();
-});
+  expect(screen.getAllByText("cleaner@example.com")).toHaveLength(2);
+  expect(
+    await screen.findByRole("link", { name: "Profile" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "Log out" }),
+  ).toBeInTheDocument();
+}, 10000);

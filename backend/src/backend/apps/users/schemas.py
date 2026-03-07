@@ -13,6 +13,9 @@ class UserResponse(Struct):
     first_name: str
     last_name: str
     user_type: UserType
+    phone_number: str | None = None
+    profile_picture_url: str | None = None
+    bio: str | None = None
     cleaner_profile: CleanerProfileSummary | None = None
 
 
@@ -28,6 +31,8 @@ class UserUpdate(Struct):
     password: str | None = None
     first_name: str | None = None
     last_name: str | None = None
+    phone_number: str | None = None
+    bio: str | None = None
 
 
 class LoginRequest(Struct):

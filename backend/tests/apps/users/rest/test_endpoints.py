@@ -6,11 +6,13 @@ from litestar.status_codes import (
     HTTP_201_CREATED,
     HTTP_400_BAD_REQUEST,
     HTTP_401_UNAUTHORIZED,
+    HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
 )
 from litestar.testing import AsyncTestClient
 from sqlalchemy import select
 
+from backend.apps.users.controllers import UserController
 from backend.apps.users.models import (
     CustomerProfileModel,
     CustomerStatus,
@@ -20,6 +22,30 @@ from backend.apps.users.models import (
 from backend.auth.jwt import jwt_auth
 
 pytestmark = pytest.mark.integration
+
+
+class _FakeProfilePictureStorage:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.files: dict[str, tuple[bytes, str]] = {}
+        self.uploaded: list[str] = []
+
+    async def upload_profile_picture(self, upload) -> str:
+        payload = await upload.read()
+        storage_uri = f"file:///profile-pictures/{upload.filename}"
+        self.files[storage_uri] = (
+            payload,
+            upload.content_type or "application/octet-stream",
+        )
+        self.uploaded.append(storage_uri)
+        return storage_uri
+
+    async def delete_profile_picture(self, storage_uri: str) -> None:
+        self.deleted.append(storage_uri)
+        self.files.pop(storage_uri, None)
+
+    async def read_profile_picture(self, storage_uri: str) -> tuple[bytes, str]:
+        return self.files[storage_uri]
 
 
 async def test_rest_soft_delete_reactivates_user(
@@ -41,11 +67,24 @@ async def test_rest_soft_delete_reactivates_user(
     token = register_data["token"]
     assert register_data["reactivated"] is False
     assert register_data["user"]["email"] == payload["email"]
+    assert register_data["user"]["phone_number"] is None
+    assert register_data["user"]["profile_picture_url"] is None
+    assert register_data["user"]["bio"] is None
 
     headers = {"Authorization": f"Bearer {token}"}
     me_response = await rest_client.get("/api/users/me", headers=headers)
     assert me_response.status_code == HTTP_200_OK
-    assert me_response.json()["email"] == payload["email"]
+    assert me_response.json() == {
+        "id": register_data["user"]["id"],
+        "email": payload["email"],
+        "first_name": payload["first_name"],
+        "last_name": payload["last_name"],
+        "user_type": "customer",
+        "phone_number": None,
+        "profile_picture_url": None,
+        "bio": None,
+        "cleaner_profile": None,
+    }
 
     delete_response = await rest_client.delete("/api/users/me", headers=headers)
     assert delete_response.status_code == HTTP_200_OK
@@ -72,6 +111,9 @@ async def test_rest_soft_delete_reactivates_user(
     login_data = login_response.json()
     assert login_data["reactivated"] is True
     assert login_data["token"]
+    assert login_data["user"]["phone_number"] is None
+    assert login_data["user"]["profile_picture_url"] is None
+    assert login_data["user"]["bio"] is None
 
     async with db_sessionmaker() as session:
         user = await session.scalar(
@@ -274,6 +316,66 @@ async def test_rest_update_me_password_success(
     assert ph.verify(updated_user.password_hash, new_password)
 
 
+async def test_rest_update_me_customer_phone_success(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+) -> None:
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"phone_number": "+15555550144"},
+    )
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["phone_number"] == "+15555550144"
+    assert response.json()["profile_picture_url"] is None
+    assert response.json()["bio"] is None
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, user.id)
+
+    assert updated_user is not None
+    assert updated_user.customer_profile is not None
+    assert updated_user.customer_profile.phone_number == "+15555550144"
+
+
+async def test_rest_update_me_cleaner_phone_and_bio_success(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+    db_sessionmaker,
+) -> None:
+    cleaner = await create_user(
+        email="cleaner-profile@example.com",
+        user_type=UserType.CLEANER,
+        phone_number="+15555550155",
+        bio="Reliable and detail-oriented.",
+    )
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "phone_number": "+15555550156",
+            "bio": "Punctual, careful, and consistent.",
+        },
+    )
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["user_type"] == "cleaner"
+    assert response.json()["phone_number"] == "+15555550156"
+    assert response.json()["profile_picture_url"] is None
+    assert response.json()["bio"] == "Punctual, careful, and consistent."
+    assert response.json()["cleaner_profile"] == {"background_check_status": "pending"}
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, cleaner.id)
+
+    assert updated_user is not None
+    assert updated_user.cleaner_profile is not None
+    assert updated_user.cleaner_profile.phone_number == "+15555550156"
+    assert updated_user.cleaner_profile.bio == "Punctual, careful, and consistent."
+
+
 async def test_rest_login_invalid_credentials(
     rest_client: AsyncTestClient[Litestar],
     user: UserModel,
@@ -299,3 +401,149 @@ async def test_rest_login_inactive_user(
         json={"email": user.email, "password": "InactivePassword123!"},
     )
     assert response.status_code == HTTP_401_UNAUTHORIZED
+
+
+async def test_rest_upload_profile_picture_updates_customer_profile(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeProfilePictureStorage()
+    monkeypatch.setattr(
+        UserController,
+        "_build_profile_picture_storage",
+        staticmethod(lambda: storage),
+    )
+
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.post(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"profile_picture": ("profile.png", b"customer-image", "image/png")},
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+    assert response.json()["profile_picture_url"] == (
+        "file:///profile-pictures/profile.png"
+    )
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, user.id)
+
+    assert updated_user is not None
+    assert updated_user.customer_profile is not None
+    assert updated_user.customer_profile.profile_picture_url == (
+        "file:///profile-pictures/profile.png"
+    )
+
+
+async def test_rest_get_profile_picture_returns_binary_payload(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeProfilePictureStorage()
+    storage.files["file:///profile-pictures/profile.png"] = (
+        b"customer-image",
+        "image/png",
+    )
+    monkeypatch.setattr(
+        UserController,
+        "_build_profile_picture_storage",
+        staticmethod(lambda: storage),
+    )
+
+    async with db_sessionmaker() as session:
+        db_user = await session.get(UserModel, user.id)
+        assert db_user is not None
+        assert db_user.customer_profile is not None
+        db_user.customer_profile.profile_picture_url = (
+            "file:///profile-pictures/profile.png"
+        )
+        await session.commit()
+
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.get(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.content == b"customer-image"
+    assert response.headers["cache-control"] == "private, max-age=0, must-revalidate"
+    assert response.headers["content-type"].startswith("image/png")
+
+
+async def test_rest_get_profile_picture_returns_not_found_without_asset(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+) -> None:
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.get(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == HTTP_404_NOT_FOUND
+
+
+async def test_rest_update_me_cleaner_phone_requires_cleaner_profile(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        ph = PasswordHasher()
+        cleaner = UserModel(
+            email="broken-cleaner-phone@example.com",
+            password_hash=ph.hash("SecurePassword123!"),
+            first_name="Broken",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        session.add(cleaner)
+        await session.commit()
+        await session.refresh(cleaner)
+
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"phone_number": "+15555550122"},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "Invalid user type configuration" in response.json()["detail"]
+
+
+async def test_rest_update_me_cleaner_bio_requires_cleaner_profile(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        ph = PasswordHasher()
+        cleaner = UserModel(
+            email="broken-cleaner-bio@example.com",
+            password_hash=ph.hash("SecurePassword123!"),
+            first_name="Broken",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        session.add(cleaner)
+        await session.commit()
+        await session.refresh(cleaner)
+
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"bio": "Still trying to save a bio."},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "Invalid user type configuration" in response.json()["detail"]

@@ -1,16 +1,29 @@
+import logging
+
 from advanced_alchemy.exceptions import (
     NotFoundError,
     RepositoryError,
 )
 from litestar import Controller, Request, delete, get, patch, post
+from litestar.datastructures import UploadFile
 from litestar.exceptions import HTTPException
 from litestar.params import Parameter
+from litestar.response import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.pagination import CursorPage, CursorPageMeta
+from backend.apps.cleaner_onboarding.services import (
+    CleanerOnboardingConfigurationError,
+    CleanerOnboardingUploadError,
+    CleanerOnboardingValidationError,
+)
 from backend.apps.users.auth import create_access_token
 from backend.apps.users.models import UserModel
 from backend.apps.users.pagination import UserCursorPaginator
+from backend.apps.users.profile_pictures import (
+    UserProfilePictureNotFoundError,
+    UserProfilePictureStorage,
+)
 from backend.apps.users.schemas import (
     DeleteResponse,
     LoginRequest,
@@ -24,7 +37,10 @@ from backend.apps.users.services import (
     UserAlreadyExistsError,
     UserFieldEmptyError,
     UserService,
+    UserTypeConfigurationError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _require_user(request: Request) -> UserModel:
@@ -112,6 +128,10 @@ class AuthController(Controller):
 class UserController(Controller):
     path = "/api/users"
 
+    @staticmethod
+    def _build_profile_picture_storage() -> UserProfilePictureStorage:
+        return UserProfilePictureStorage()
+
     @get(path="")
     async def list_users(
         self,
@@ -190,14 +210,110 @@ class UserController(Controller):
                 first_name=data.first_name,
                 last_name=data.last_name,
                 password=data.password,
+                phone_number=data.phone_number,
+                bio=data.bio,
             )
         except UserFieldEmptyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except UserTypeConfigurationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         except UserAlreadyExistsError:
             raise HTTPException(
                 status_code=409, detail="User already exists."
             ) from None
         return users_service.to_schema(updated_user, schema_type=UserResponse)
+
+    @post(path="/me/profile-picture")
+    async def upload_profile_picture(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+    ) -> UserResponse:
+        form = await request.form()
+        uploaded_storage_uri: str | None = None
+        try:
+            upload = form.get("profile_picture")
+            if not isinstance(upload, UploadFile):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Profile picture is required.",
+                )
+
+            users_service = UserService(db_session)
+            db_user = await _require_authenticated_user(request, users_service)
+            storage = self._build_profile_picture_storage()
+            previous_storage_uri = db_user.profile_picture_url
+            uploaded_storage_uri = await storage.upload_profile_picture(upload)
+            try:
+                updated_user = await users_service.set_profile_picture_url(
+                    db_session=db_session,
+                    user=db_user,
+                    profile_picture_url=uploaded_storage_uri,
+                )
+            except Exception:
+                try:
+                    await storage.delete_profile_picture(uploaded_storage_uri)
+                except Exception:
+                    logger.exception(
+                        "Failed to clean up uploaded profile picture %s.",
+                        uploaded_storage_uri,
+                    )
+                raise
+
+            if previous_storage_uri and previous_storage_uri != uploaded_storage_uri:
+                try:
+                    await storage.delete_profile_picture(previous_storage_uri)
+                except Exception:
+                    logger.exception(
+                        "Failed to delete replaced profile picture %s.",
+                        previous_storage_uri,
+                    )
+
+            return users_service.to_schema(updated_user, schema_type=UserResponse)
+        except CleanerOnboardingValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except UserTypeConfigurationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except CleanerOnboardingConfigurationError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        except CleanerOnboardingUploadError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        finally:
+            await form.close()
+
+    @get(path="/me/profile-picture")
+    async def get_profile_picture(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+    ) -> Response[bytes]:
+        users_service = UserService(db_session)
+        db_user = await _require_authenticated_user(request, users_service)
+        if not db_user.profile_picture_url:
+            raise HTTPException(status_code=404, detail="Profile picture not found.")
+
+        storage = self._build_profile_picture_storage()
+        try:
+            payload, media_type = await storage.read_profile_picture(
+                db_user.profile_picture_url
+            )
+        except UserProfilePictureNotFoundError:
+            raise HTTPException(
+                status_code=404,
+                detail="Profile picture not found.",
+            ) from None
+        except (
+            CleanerOnboardingConfigurationError,
+            CleanerOnboardingUploadError,
+        ) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+
+        return Response(
+            payload,
+            media_type=media_type,
+            headers={"Cache-Control": "private, max-age=0, must-revalidate"},
+            status_code=200,
+        )
 
     @delete(path="/me", status_code=200)
     async def delete_me(

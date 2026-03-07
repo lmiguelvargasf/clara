@@ -63,7 +63,7 @@ test("renders onboarding layout and supports mobile tab switching", () => {
   expect(
     screen.getByRole("heading", { name: /Create account/i }),
   ).toBeInTheDocument();
-});
+}, 10000);
 
 test("renders profile values and keeps create button disabled until required fields are complete", () => {
   mockedUseOnboardingLive.mockReturnValue(

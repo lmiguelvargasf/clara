@@ -8,7 +8,13 @@ from litestar.testing import AsyncTestClient
 
 from backend.application import create_app
 from backend.apps import models as app_models
-from backend.apps.users.models import UserModel, UserType
+from backend.apps.users.models import (
+    CleanerBackgroundCheckStatus,
+    CleanerProfileModel,
+    CustomerProfileModel,
+    UserModel,
+    UserType,
+)
 from backend.auth.jwt import jwt_auth
 from backend.config.alchemy import build_connection_string, session_config
 
@@ -25,18 +31,37 @@ def create_user(db_sessionmaker) -> UserFactory:
         last_name: str = "User",
         is_admin: bool = False,
         is_active: bool = True,
+        user_type: UserType | None = None,
+        phone_number: str | None = None,
+        bio: str | None = None,
     ) -> UserModel:
         async with db_sessionmaker() as session:
             ph = PasswordHasher()
+            resolved_user_type = (
+                UserType.ADMIN if is_admin else (user_type or UserType.CUSTOMER)
+            )
             user_model = UserModel(
                 email=email,
                 password_hash=ph.hash(password),
                 first_name=first_name,
                 last_name=last_name,
-                user_type=UserType.ADMIN if is_admin else UserType.CUSTOMER,
+                user_type=resolved_user_type,
                 is_admin=is_admin,
                 is_active=is_active,
             )
+            if resolved_user_type is UserType.CUSTOMER:
+                user_model.customer_profile = CustomerProfileModel(
+                    phone_number=phone_number,
+                )
+            elif resolved_user_type is UserType.CLEANER:
+                user_model.cleaner_profile = CleanerProfileModel(
+                    phone_number=phone_number or "+15555550123",
+                    background_check_status=CleanerBackgroundCheckStatus.PENDING,
+                    identity_document_number="ID-12345",
+                    identity_document_picture_url="file:///tmp/identity.png",
+                    background_check_consent=True,
+                    bio=bio,
+                )
             session.add(user_model)
             await session.commit()
             await session.refresh(user_model)
