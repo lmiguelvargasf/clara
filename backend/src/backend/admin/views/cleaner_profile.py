@@ -89,6 +89,8 @@ class CleanerProfileAdminView(ModelView):
             field.exclude_from_list = field.name not in desired
             if field.name == "user_last_login_at":
                 field.label = "Last Login"
+            if field.name == "background_check_status":
+                field.label = "Application Status"
 
     def _configure_detail_fields(self) -> None:
         desired = set(self.detail_fields_order)
@@ -96,6 +98,12 @@ class CleanerProfileAdminView(ModelView):
             field.exclude_from_detail = field.name not in desired
             if field.name == "user_last_login_at":
                 field.label = "Last Login"
+            if field.name == "background_check_status":
+                field.label = "Application Status"
+            if field.name == "identity_document_picture_url":
+                field.label = "Identity Document Object"
+            if field.name == "profile_picture_url":
+                field.label = "Profile Picture Object"
 
     def get_fields_list(
         self,

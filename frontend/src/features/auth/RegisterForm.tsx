@@ -4,7 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
-import { restRegister, storeAuthSession } from "@/lib/restClient";
+import {
+  getPostAuthRedirect,
+  restRegister,
+  storeAuthSession,
+} from "@/lib/restClient";
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -33,11 +37,12 @@ export default function RegisterForm() {
       storeAuthSession({
         token: result.token,
         userId: String(result.user.id),
+        userType: result.user.user_type,
       });
       if (result.reactivated) {
         sessionStorage.setItem("toastMessage", "Account has been reactivated.");
       }
-      router.push("/");
+      router.push(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : "Registration failed.";

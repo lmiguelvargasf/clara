@@ -7,6 +7,10 @@ def create_access_token(user: UserModel) -> str:
     return str(
         jwt_auth.create_token(
             identifier=str(user.id),
-            token_extras={"email": user.email, "is_admin": user.is_admin},
+            token_extras={
+                "email": user.email,
+                "is_admin": user.is_admin,
+                "user_type": user.user_type.value,
+            },
         )
     )

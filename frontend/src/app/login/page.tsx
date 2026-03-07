@@ -15,6 +15,14 @@ export default function LoginPage() {
             ← Back to Home
           </Link>
         </div>
+        <div className="mt-3">
+          <Link
+            href="/cleaners/apply"
+            className="text-sm font-medium text-teal-700 hover:text-teal-800"
+          >
+            Apply as a cleaner
+          </Link>
+        </div>
       </main>
     </div>
   );

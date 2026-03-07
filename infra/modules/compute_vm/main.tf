@@ -22,6 +22,7 @@ locals {
     jwt_secret_id               = var.jwt_secret_id
     admin_session_secret_id     = var.admin_session_secret_id
     gemini_api_key_secret_id    = var.gemini_api_key_secret_id
+    cleaner_onboarding_upload_bucket = var.cleaner_onboarding_upload_bucket
     project_id                  = var.project_id
     python_version              = var.python_version
     repo_branch                 = var.repo_branch

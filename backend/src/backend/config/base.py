@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_live_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
     gemini_system_instruction: str | None = None
+    cleaner_onboarding_upload_bucket: str | None = None
+    cleaner_onboarding_upload_prefix: str = "cleaner-onboarding"
+    cleaner_onboarding_identity_document_max_bytes: int = 8 * 1024 * 1024
+    cleaner_onboarding_profile_picture_max_bytes: int = 5 * 1024 * 1024
 
     celery_broker_url: str
     celery_result_backend: str

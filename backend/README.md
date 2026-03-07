@@ -13,6 +13,11 @@ See the [project root README](../README.md) for setup instructions.
 - WebSocket endpoint: `ws://localhost:8000/api/onboarding/live`
 - Requires `GEMINI_API_KEY` in `backend/.env` for Gemini Live integration.
 
+## Cleaner Onboarding API
+
+- REST endpoint: `POST /api/cleaner-onboarding/apply`
+- Requires `CLEANER_ONBOARDING_UPLOAD_BUCKET` in `backend/.env` for uploads.
+
 ## Tooling
 
 - **[Advanced Alchemy][]** – ORM and database migrations

@@ -1,19 +1,30 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
+import { getStoredUserType } from "@/lib/restClient";
 
 type MobileTab = "chat" | "profile";
 
 export default function OnboardingHome() {
   const router = useRouter();
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
+  const [redirectingCleaner, setRedirectingCleaner] = useState(false);
+
+  useEffect(() => {
+    if (getStoredUserType() !== "cleaner") {
+      return;
+    }
+    setRedirectingCleaner(true);
+    router.replace("/cleaner/application-status");
+  }, [router]);
+
   const handleAccountCreated = useCallback(() => {
     router.push("/bookings/new");
   }, [router]);
@@ -37,6 +48,14 @@ export default function OnboardingHome() {
     () => mobileTab !== "profile" && status !== "connecting",
     [mobileTab, status],
   );
+
+  if (redirectingCleaner) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
+        Redirecting to your cleaner application...
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-white text-slate-900">

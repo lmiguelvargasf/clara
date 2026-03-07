@@ -147,6 +147,8 @@ task flower:dev
 
     Set `GEMINI_API_KEY` in `backend/.env` to enable the `/api/onboarding/live`
     websocket endpoint used by `/home`.
+    Set `CLEANER_ONBOARDING_UPLOAD_BUCKET` in `backend/.env` to enable
+    cleaner application uploads through `/api/cleaner-onboarding/apply`.
 
 #### Start services
 

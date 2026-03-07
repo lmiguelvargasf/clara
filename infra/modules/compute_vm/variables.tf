@@ -154,6 +154,11 @@ variable "gemini_api_key_secret_id" {
   type        = string
 }
 
+variable "cleaner_onboarding_upload_bucket" {
+  description = "Private GCS bucket name used for cleaner onboarding uploads."
+  type        = string
+}
+
 variable "cors_allow_origins_json" {
   description = "JSON-encoded CORS origins list for the backend env file."
   type        = string
