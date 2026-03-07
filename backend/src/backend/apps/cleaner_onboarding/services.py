@@ -144,13 +144,25 @@ async def _read_upload_payload(
     if content_type not in _ALLOWED_IMAGE_CONTENT_TYPES:
         raise CleanerOnboardingValidationError.invalid_upload_type()
 
-    file_bytes = await upload.read()
+    # Bound reads to avoid buffering arbitrarily large uploads before we can
+    # enforce the configured file-size limit.
+    file_bytes = bytearray()
+    chunk_size = 64 * 1024
+    while True:
+        remaining = max_bytes + 1 - len(file_bytes)
+        if remaining <= 0:
+            break
+        chunk = await upload.read(min(chunk_size, remaining))
+        if not chunk:
+            break
+        file_bytes.extend(chunk)
+
     if not file_bytes:
         raise CleanerOnboardingValidationError.upload_empty()
     if len(file_bytes) > max_bytes:
         raise CleanerOnboardingValidationError.upload_too_large(max_bytes=max_bytes)
 
-    return filename, content_type, file_bytes
+    return filename, content_type, bytes(file_bytes)
 
 
 def _build_object_name(

@@ -40,9 +40,25 @@ const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
 const AUTH_TOKEN_STORAGE_KEY = "token";
 const AUTH_USER_ID_STORAGE_KEY = "userId";
 const AUTH_USER_TYPE_STORAGE_KEY = "userType";
+const VALID_USER_TYPES = new Set<RestUserType>([
+  "admin",
+  "customer",
+  "cleaner",
+]);
 
 function canUseWebStorage(): boolean {
   return typeof window !== "undefined";
+}
+
+function isRestUserType(value: string): value is RestUserType {
+  return VALID_USER_TYPES.has(value as RestUserType);
+}
+
+function parseStoredUserType(value: string | null): RestUserType | null {
+  if (!value || !isRestUserType(value)) {
+    return null;
+  }
+  return value;
 }
 
 function readLegacyAuthFromLocalStorage(): {
@@ -60,9 +76,9 @@ function readLegacyAuthFromLocalStorage(): {
   }
 
   const userId = localStorage.getItem(AUTH_USER_ID_STORAGE_KEY);
-  const userType = localStorage.getItem(
-    AUTH_USER_TYPE_STORAGE_KEY,
-  ) as RestUserType | null;
+  const userType = parseStoredUserType(
+    localStorage.getItem(AUTH_USER_TYPE_STORAGE_KEY),
+  );
   sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
   if (userId) {
     sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, userId);
@@ -89,8 +105,9 @@ export function storeAuthSession(input: {
   // Use sessionStorage to reduce long-lived token persistence on shared devices.
   sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, input.token);
   sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, input.userId);
-  if (input.userType) {
-    sessionStorage.setItem(AUTH_USER_TYPE_STORAGE_KEY, input.userType);
+  const userType = parseStoredUserType(input.userType ?? null);
+  if (userType) {
+    sessionStorage.setItem(AUTH_USER_TYPE_STORAGE_KEY, userType);
   } else {
     sessionStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
   }
@@ -119,9 +136,9 @@ export function getStoredUserType(): RestUserType | null {
     return null;
   }
 
-  const sessionUserType = sessionStorage.getItem(
-    AUTH_USER_TYPE_STORAGE_KEY,
-  ) as RestUserType | null;
+  const sessionUserType = parseStoredUserType(
+    sessionStorage.getItem(AUTH_USER_TYPE_STORAGE_KEY),
+  );
   if (sessionUserType) {
     return sessionUserType;
   }
