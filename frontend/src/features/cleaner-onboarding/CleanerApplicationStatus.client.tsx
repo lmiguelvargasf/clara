@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
+import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import type { User } from "@/lib/restClient";
-import { clearStoredAuth, restGetMe } from "@/lib/restClient";
+import { restGetMe } from "@/lib/restClient";
 
 type StatusCopy = {
   eyebrow: string;
@@ -154,42 +155,58 @@ export default function CleanerApplicationStatus() {
                 </p>
               </section>
 
-              <section className="grid gap-4 md:grid-cols-[1.2fr_0.8fr]">
-                <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-6">
-                  <p className="text-sm font-semibold text-slate-900">
-                    What Clara reviews
-                  </p>
-                  <ul className="mt-4 space-y-3 text-sm leading-6 text-slate-600">
-                    <li>Your identity document number and uploaded image</li>
-                    <li>
-                      Your consent for background verification and screening
-                    </li>
-                    <li>
-                      Your profile details before cleaner access is enabled
-                    </li>
-                  </ul>
+              <section className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+                <div className="space-y-4">
+                  <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-6">
+                    <p className="text-sm font-semibold text-slate-900">
+                      What Clara reviews
+                    </p>
+                    <ul className="mt-4 space-y-3 text-sm leading-6 text-slate-600">
+                      <li>Your identity document number and uploaded image</li>
+                      <li>
+                        Your consent for background verification and screening
+                      </li>
+                      <li>
+                        Your profile details before cleaner access is enabled
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="rounded-[28px] border border-slate-200 bg-white p-6">
+                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+                      Cleaner profile
+                    </p>
+                    <p className="mt-3 text-lg font-semibold text-slate-900">
+                      {user.email}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-500">
+                      Phone: {user.phone_number ?? "Add this in your profile"}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      {user.bio?.trim() ||
+                        "No bio added yet. You can update this from your profile."}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="rounded-[28px] border border-slate-200 bg-white p-6">
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                    Signed in as
-                  </p>
-                  <p className="mt-3 text-lg font-semibold text-slate-900">
-                    {user.email}
-                  </p>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Role: cleaner applicant
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearStoredAuth();
-                      window.location.assign("/login");
-                    }}
-                    className="mt-6 rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    Log out
-                  </button>
+                <div className="space-y-4">
+                  <div className="rounded-[28px] border border-slate-200 bg-white p-6">
+                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+                      Signed in as
+                    </p>
+                    <p className="mt-3 text-lg font-semibold text-slate-900">
+                      {user.email}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-500">
+                      Role: cleaner applicant
+                    </p>
+                  </div>
+
+                  <AccountActionCluster
+                    description="Move between application status, profile updates, and Clara home without losing track of the cleaner account."
+                    logoutRedirectHref="/"
+                    showPrimaryLink={false}
+                  />
                 </div>
               </section>
             </div>

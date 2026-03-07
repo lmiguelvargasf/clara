@@ -1,5 +1,6 @@
 import {
   clearStoredAuth,
+  getPostAuthRedirect,
   getStoredAuthToken,
   getStoredUserId,
   getStoredUserType,
@@ -48,4 +49,11 @@ test("storeAuthSession persists only validated user types", () => {
   });
 
   expect(getStoredUserType()).toBeNull();
+});
+
+test("getPostAuthRedirect sends customers to the booking placeholder", () => {
+  expect(getPostAuthRedirect({ user_type: "customer" })).toBe("/bookings/new");
+  expect(getPostAuthRedirect({ user_type: "cleaner" })).toBe(
+    "/cleaner/application-status",
+  );
 });

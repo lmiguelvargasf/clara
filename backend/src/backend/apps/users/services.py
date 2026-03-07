@@ -26,6 +26,7 @@ _FIELD_DISPLAY_NAMES: dict[str, str] = {
     "last_name": "Last name",
     "password": "Password",
     "phone_number": "Phone number",
+    "bio": "Bio",
     "address_line1": "Address line 1",
     "city": "City",
 }
@@ -459,6 +460,8 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         first_name: str | None = None,
         last_name: str | None = None,
         password: str | None = None,
+        phone_number: str | None = None,
+        bio: str | None = None,
     ) -> UserModel:
         has_updates = False
 
@@ -484,6 +487,33 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
             if not password:
                 raise UserFieldEmptyError("password")
             user.password_hash = self.hash_password(password)
+            has_updates = True
+
+        if phone_number is not None:
+            cleaned_phone_number = self._require_non_empty(
+                phone_number,
+                "phone_number",
+            )
+            if user.user_type is UserType.CLEANER:
+                if user.cleaner_profile is not None:
+                    user.cleaner_profile.phone_number = cleaned_phone_number
+                    has_updates = True
+            elif user.user_type is UserType.CUSTOMER:
+                if user.customer_profile is None:
+                    user.customer_profile = CustomerProfileModel(
+                        phone_number=cleaned_phone_number,
+                        status=CustomerStatus.ACTIVE,
+                    )
+                else:
+                    user.customer_profile.phone_number = cleaned_phone_number
+                has_updates = True
+
+        if (
+            bio is not None
+            and user.user_type is UserType.CLEANER
+            and user.cleaner_profile is not None
+        ):
+            user.cleaner_profile.bio = bio.strip() or None
             has_updates = True
 
         if has_updates:

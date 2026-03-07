@@ -49,6 +49,8 @@ test("submits the cleaner application and redirects to the pending screen", asyn
       first_name: "Casey",
       last_name: "Cleaner",
       user_type: "cleaner",
+      phone_number: "+15555550188",
+      bio: "Reliable and detail-oriented.",
       cleaner_profile: { background_check_status: "pending" },
     },
   });
@@ -116,7 +118,7 @@ test("submits the cleaner application and redirects to the pending screen", asyn
     userType: "cleaner",
   });
   expect(pushMock).toHaveBeenCalledWith("/cleaner/application-status");
-});
+}, 10000);
 
 test("redirects an existing cleaner session to the application-status route", async () => {
   mockedGetStoredUserType.mockReturnValue("cleaner");

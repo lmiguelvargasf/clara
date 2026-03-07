@@ -41,11 +41,22 @@ async def test_rest_soft_delete_reactivates_user(
     token = register_data["token"]
     assert register_data["reactivated"] is False
     assert register_data["user"]["email"] == payload["email"]
+    assert register_data["user"]["phone_number"] is None
+    assert register_data["user"]["bio"] is None
 
     headers = {"Authorization": f"Bearer {token}"}
     me_response = await rest_client.get("/api/users/me", headers=headers)
     assert me_response.status_code == HTTP_200_OK
-    assert me_response.json()["email"] == payload["email"]
+    assert me_response.json() == {
+        "id": register_data["user"]["id"],
+        "email": payload["email"],
+        "first_name": payload["first_name"],
+        "last_name": payload["last_name"],
+        "user_type": "customer",
+        "phone_number": None,
+        "bio": None,
+        "cleaner_profile": None,
+    }
 
     delete_response = await rest_client.delete("/api/users/me", headers=headers)
     assert delete_response.status_code == HTTP_200_OK
@@ -72,6 +83,8 @@ async def test_rest_soft_delete_reactivates_user(
     login_data = login_response.json()
     assert login_data["reactivated"] is True
     assert login_data["token"]
+    assert login_data["user"]["phone_number"] is None
+    assert login_data["user"]["bio"] is None
 
     async with db_sessionmaker() as session:
         user = await session.scalar(
@@ -272,6 +285,64 @@ async def test_rest_update_me_password_success(
     assert updated_user.password_hash != old_hash
     ph = PasswordHasher()
     assert ph.verify(updated_user.password_hash, new_password)
+
+
+async def test_rest_update_me_customer_phone_success(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+) -> None:
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"phone_number": "+15555550144"},
+    )
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["phone_number"] == "+15555550144"
+    assert response.json()["bio"] is None
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, user.id)
+
+    assert updated_user is not None
+    assert updated_user.customer_profile is not None
+    assert updated_user.customer_profile.phone_number == "+15555550144"
+
+
+async def test_rest_update_me_cleaner_phone_and_bio_success(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+    db_sessionmaker,
+) -> None:
+    cleaner = await create_user(
+        email="cleaner-profile@example.com",
+        user_type=UserType.CLEANER,
+        phone_number="+15555550155",
+        bio="Reliable and detail-oriented.",
+    )
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "phone_number": "+15555550156",
+            "bio": "Punctual, careful, and consistent.",
+        },
+    )
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["user_type"] == "cleaner"
+    assert response.json()["phone_number"] == "+15555550156"
+    assert response.json()["bio"] == "Punctual, careful, and consistent."
+    assert response.json()["cleaner_profile"] == {"background_check_status": "pending"}
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, cleaner.id)
+
+    assert updated_user is not None
+    assert updated_user.cleaner_profile is not None
+    assert updated_user.cleaner_profile.phone_number == "+15555550156"
+    assert updated_user.cleaner_profile.bio == "Punctual, careful, and consistent."
 
 
 async def test_rest_login_invalid_credentials(

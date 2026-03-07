@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import ProfilePage from "@/app/profile/page";
+import { restGetMe, restUpdateMe, storeAuthSession } from "@/lib/restClient";
+
+const { pushMock } = vi.hoisted(() => ({
+  pushMock: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: pushMock,
+  }),
+}));
+
+vi.mock("@/lib/restClient", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/restClient")>(
+      "@/lib/restClient",
+    );
+  return {
+    ...actual,
+    restGetMe: vi.fn(),
+    restUpdateMe: vi.fn(),
+    restSoftDeleteMe: vi.fn(),
+  };
+});
+
+const mockedRestGetMe = vi.mocked(restGetMe);
+const mockedRestUpdateMe = vi.mocked(restUpdateMe);
+
+beforeEach(() => {
+  pushMock.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+  mockedRestGetMe.mockReset();
+  mockedRestUpdateMe.mockReset();
+});
+
+test("renders the customer profile with booking quick access", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: "+15555550123",
+    bio: null,
+    cleaner_profile: null,
+  });
+
+  render(<ProfilePage />);
+
+  await waitFor(() => {
+    expect(
+      screen.getByRole("heading", { name: "Jane Doe" }),
+    ).toBeInTheDocument();
+  });
+  expect(screen.getByText("Customer context")).toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: "Book a cleaning" }),
+  ).toBeInTheDocument();
+}, 10000);
+
+test("submits cleaner phone number and bio updates", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "7",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 7,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      background_check_status: "pending",
+    },
+  });
+  mockedRestUpdateMe.mockResolvedValue({
+    id: 7,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550190",
+    bio: "Punctual and thorough.",
+    cleaner_profile: {
+      background_check_status: "pending",
+    },
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByDisplayValue("Reliable and detail-oriented.");
+
+  fireEvent.change(screen.getByLabelText("Phone number"), {
+    target: { value: "+15555550190" },
+  });
+  fireEvent.change(screen.getByLabelText("Short bio"), {
+    target: { value: "Punctual and thorough." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save account changes" }));
+
+  await waitFor(() => {
+    expect(mockedRestUpdateMe).toHaveBeenCalledWith({
+      email: "cleaner@example.com",
+      firstName: "Casey",
+      lastName: "Cleaner",
+      phoneNumber: "+15555550190",
+      bio: "Punctual and thorough.",
+    });
+  });
+});

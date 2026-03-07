@@ -181,6 +181,8 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     assert payload["reactivated"] is False
     assert payload["user"]["email"] == "cleaner-apply@example.com"
     assert payload["user"]["user_type"] == "cleaner"
+    assert payload["user"]["phone_number"] == "+15555550188"
+    assert payload["user"]["bio"] == "Reliable and detail-oriented."
     assert payload["user"]["cleaner_profile"] == {"background_check_status": "pending"}
     assert storage.uploaded == [
         "identity-document/identity.png",
@@ -192,6 +194,8 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     assert me_response.status_code == HTTP_200_OK
     me_payload = me_response.json()
     assert me_payload["user_type"] == "cleaner"
+    assert me_payload["phone_number"] == "+15555550188"
+    assert me_payload["bio"] == "Reliable and detail-oriented."
     assert me_payload["cleaner_profile"] == {"background_check_status": "pending"}
 
     async with db_sessionmaker() as session:

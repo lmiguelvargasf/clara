@@ -10,6 +10,8 @@ export type User = {
   first_name: string;
   last_name: string;
   user_type: RestUserType;
+  phone_number: string | null;
+  bio: string | null;
   cleaner_profile: RestCleanerProfileSummary | null;
 };
 
@@ -297,7 +299,9 @@ export async function restUpdateMe(input: {
   email: string;
   firstName: string;
   lastName: string;
+  phoneNumber?: string;
   password?: string;
+  bio?: string;
 }): Promise<User> {
   return restRequest("/users/me", {
     method: "PATCH",
@@ -305,7 +309,11 @@ export async function restUpdateMe(input: {
       email: input.email,
       first_name: input.firstName,
       last_name: input.lastName,
+      ...(input.phoneNumber !== undefined
+        ? { phone_number: input.phoneNumber }
+        : {}),
       ...(input.password ? { password: input.password } : {}),
+      ...(input.bio !== undefined ? { bio: input.bio } : {}),
     }),
   });
 }
@@ -339,5 +347,5 @@ export function getPostAuthRedirect(user: Pick<User, "user_type">): string {
   if (user.user_type === "cleaner") {
     return "/cleaner/application-status";
   }
-  return "/";
+  return "/bookings/new";
 }

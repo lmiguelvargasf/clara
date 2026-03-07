@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import HeaderAuthActions from "@/features/auth/HeaderAuthActions.client";
+
 const navLinks = [
   { href: "/#experience", label: "Start here" },
   { href: "/#how-it-works", label: "How it works" },
@@ -43,20 +45,7 @@ export default function Header() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-3 lg:ml-0">
-          <Link
-            href="/cleaners/apply"
-            className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800 transition hover:border-teal-300 hover:bg-teal-100"
-          >
-            Apply as Cleaner
-          </Link>
-          <Link
-            href="/login"
-            className="rounded-full border border-transparent px-2 py-2 text-sm font-medium text-slate-600 transition hover:text-slate-950"
-          >
-            Login
-          </Link>
-        </div>
+        <HeaderAuthActions />
       </div>
     </header>
   );

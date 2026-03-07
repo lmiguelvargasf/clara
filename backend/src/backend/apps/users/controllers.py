@@ -24,6 +24,7 @@ from backend.apps.users.services import (
     UserAlreadyExistsError,
     UserFieldEmptyError,
     UserService,
+    UserTypeConfigurationError,
 )
 
 
@@ -190,8 +191,12 @@ class UserController(Controller):
                 first_name=data.first_name,
                 last_name=data.last_name,
                 password=data.password,
+                phone_number=data.phone_number,
+                bio=data.bio,
             )
         except UserFieldEmptyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except UserTypeConfigurationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         except UserAlreadyExistsError:
             raise HTTPException(
