@@ -2,14 +2,14 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Nova",
-    short_name: "Nova",
+    name: "Clara",
+    short_name: "Clara",
     description:
-      "REST-ready application template with a Litestar backend and Next.js.",
+      "Home cleaning onboarding that begins with understanding the home instead of forcing a rigid intake form.",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#0f172a",
+    background_color: "#f5efe6",
+    theme_color: "#14645d",
     icons: [
       {
         src: "/icon-192x192.png",

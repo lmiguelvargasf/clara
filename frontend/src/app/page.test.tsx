@@ -1,12 +1,12 @@
-import { redirect } from "next/navigation";
+import { render, screen } from "@testing-library/react";
 
 import RootPage from "@/app/page";
 
-vi.mock("next/navigation", () => ({
-  redirect: vi.fn(),
+vi.mock("@/features/onboarding/OnboardingHome.client", () => ({
+  default: () => <div>Mocked onboarding home</div>,
 }));
 
-test("redirects root route to /home", () => {
-  RootPage();
-  expect(redirect).toHaveBeenCalledWith("/home");
+test("renders onboarding home at the root route", () => {
+  render(<RootPage />);
+  expect(screen.getByText("Mocked onboarding home")).toBeInTheDocument();
 });

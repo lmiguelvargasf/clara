@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import OnboardingHome from "@/features/onboarding/OnboardingHome.client";
 
 export default function RootPage() {
-  redirect("/home");
+  return <OnboardingHome />;
 }

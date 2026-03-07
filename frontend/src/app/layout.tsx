@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Fraunces, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistration from "@/components/pwa/ServiceWorkerRegistration.client";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+});
+
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
   subsets: ["latin"],
 });
 
@@ -14,9 +19,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nova",
+  title: "Clara | Every home has context",
   description:
-    "REST-ready application template with a Litestar backend and Next.js.",
+    "Clara turns a natural conversation about a home into a booking-ready cleaning profile, replacing rigid intake with a clearer beginning.",
   icons: {
     icon: "/favicon.svg",
     apple: "/icon-512x512.png",
@@ -31,7 +36,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${spaceGrotesk.variable} ${fraunces.variable} ${geistMono.variable} antialiased`}
         suppressHydrationWarning={true}
       >
         <ServiceWorkerRegistration />

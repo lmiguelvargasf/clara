@@ -57,9 +57,9 @@ test("renders onboarding layout and supports mobile tab switching", () => {
   const chatTab = screen.getByRole("button", { name: "Chat" });
   const profileTab = screen.getByRole("button", { name: "Profile" });
 
-  expect(chatTab.className).toContain("border-b-2");
+  expect(chatTab.className).toContain("bg-teal-700");
   fireEvent.click(profileTab);
-  expect(profileTab.className).toContain("border-b-2");
+  expect(profileTab.className).toContain("bg-teal-700");
   expect(
     screen.getByRole("heading", { name: /Create account/i }),
   ).toBeInTheDocument();
