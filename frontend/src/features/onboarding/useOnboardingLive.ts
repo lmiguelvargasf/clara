@@ -54,7 +54,6 @@ const requiredProfileFields: Array<keyof OnboardingProfile> = [
   "email",
   "phone",
 ];
-const assistantAudioSampleRate = 24_000;
 const reconnectDelayMs = 1_000;
 const keepaliveIntervalMs = 20_000;
 
@@ -145,6 +144,13 @@ function readSampleRate(mimeType: string | undefined): number {
     return 24000;
   }
   return Number(match[1]) || 24000;
+}
+
+function closeAudioContext(audioContext: AudioContext | null): void {
+  if (!audioContext) {
+    return;
+  }
+  audioContext.close().catch(() => {});
 }
 
 export function useOnboardingLive(
@@ -268,9 +274,7 @@ export function useOnboardingLive(
 
     const audioContext = audioContextRef.current;
     audioContextRef.current = null;
-    if (audioContext) {
-      void audioContext.close();
-    }
+    closeAudioContext(audioContext);
   }, []);
 
   const playAssistantAudioChunk = useCallback(
@@ -292,17 +296,13 @@ export function useOnboardingLive(
           !isActiveRef.current ||
           playbackGeneration !== playbackGenerationRef.current
         ) {
-          void audioContext.close();
+          closeAudioContext(audioContext);
           return;
         }
         audioContextRef.current = audioContext;
         const bytes = base64ToBytes(payload.data);
         const samples = pcm16ToFloat32(bytes);
-        const buffer = audioContext.createBuffer(
-          1,
-          samples.length,
-          assistantAudioSampleRate,
-        );
+        const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
         buffer.getChannelData(0).set(samples);
         const source = audioContext.createBufferSource();
         scheduledPlaybackSourcesRef.current.add(source);

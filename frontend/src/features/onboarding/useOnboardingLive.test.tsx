@@ -553,8 +553,8 @@ test("schedules assistant audio chunks against a rolling next start time", async
   });
 
   expect(MockAudioContext.instances[0]?.sampleRate).toBe(48_000);
-  expect(MockAudioBuffer.instances[0]?.sampleRate).toBe(24_000);
-  expect(MockAudioBuffer.instances[1]?.sampleRate).toBe(24_000);
+  expect(MockAudioBuffer.instances[0]?.sampleRate).toBe(48_000);
+  expect(MockAudioBuffer.instances[1]?.sampleRate).toBe(48_000);
   expect(MockAudioBufferSource.instances[0]?.start).toHaveBeenCalledWith(0.05);
   expect(MockAudioBufferSource.instances[1]?.start).toHaveBeenCalledWith(
     0.05 + (MockAudioBuffer.instances[0]?.duration ?? 0),
