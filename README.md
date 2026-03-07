@@ -145,14 +145,9 @@ task flower:dev
     cp frontend/.env.local.example frontend/.env.local
     ```
 
-    Set `GEMINI_API_KEY` in `backend/.env` to enable the `/api/onboarding/live`
-    websocket endpoint used by `/home`.
-    Cleaner onboarding uploads default to local filesystem storage through
-    `CLEANER_ONBOARDING_STORAGE_BACKEND=local`, writing into
-    `backend/.local/cleaner-onboarding`.
-    Set `CLEANER_ONBOARDING_STORAGE_BACKEND=gcs` plus
-    `CLEANER_ONBOARDING_UPLOAD_BUCKET` to test `/api/cleaner-onboarding/apply`
-    against Google Cloud Storage.
+    Set `GEMINI_API_KEY` in `backend/.env` to enable the Gemini-backed
+    `/api/onboarding/live` websocket used by `/home` and the
+    `/api/estimate-cleaning` endpoint used by `/estimate-cleaning`.
 
 #### Start services
 

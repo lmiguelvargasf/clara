@@ -32,6 +32,34 @@ type RestCursorPage<T> = {
   };
 };
 
+export type CleaningEstimateAnalysis = {
+  room_type: string;
+  room_size: "small" | "medium" | "large";
+  dirt_severity: 1 | 2 | 3;
+  clutter_multiplier: 1 | 1.2 | 1.5;
+  identified_obstacles: string[];
+};
+
+export type CleaningEstimateEstimation = {
+  estimated_time_minutes: number;
+  special_equipment_needed: string[];
+};
+
+export type CleaningEstimateResponse = {
+  analysis: CleaningEstimateAnalysis;
+  estimation: CleaningEstimateEstimation;
+};
+
+export type CleaningEstimateDebugInfo = {
+  backendStatusCode: number;
+  geminiStatusCode: number | null;
+};
+
+export type CleaningEstimateResult = {
+  estimate: CleaningEstimateResponse;
+  debug: CleaningEstimateDebugInfo;
+};
+
 export const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
 
 const restEndpoint =
@@ -181,6 +209,26 @@ export function clearStoredAuth(): void {
   localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
   localStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
   window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
+}
+
+function parseOptionalIntegerHeader(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+export class CleaningEstimateRequestError extends Error {
+  backendStatusCode: number;
+  geminiStatusCode: number | null;
+
+  constructor(message: string, debug: CleaningEstimateDebugInfo) {
+    super(message);
+    this.name = "CleaningEstimateRequestError";
+    this.backendStatusCode = debug.backendStatusCode;
+    this.geminiStatusCode = debug.geminiStatusCode;
+  }
 }
 
 async function restRequest<T>(
@@ -333,6 +381,49 @@ export async function restGetUsersPage(params: {
   }
   const suffix = searchParams.toString();
   return restRequest(`/users${suffix ? `?${suffix}` : ""}`);
+}
+
+export async function restEstimateCleaning(input: {
+  image: File;
+}): Promise<CleaningEstimateResult> {
+  const formData = new FormData();
+  formData.append("image", input.image);
+
+  const response = await fetch(`${normalizedRestEndpoint}/estimate-cleaning`, {
+    method: "POST",
+    body: formData,
+  });
+
+  const contentType = response.headers.get("content-type") ?? "";
+  const hasJson = contentType.includes("application/json");
+  const payload = hasJson ? await response.json() : null;
+  const debug = {
+    backendStatusCode: response.status,
+    geminiStatusCode: parseOptionalIntegerHeader(
+      response.headers.get("x-gemini-status-code"),
+    ),
+  } satisfies CleaningEstimateDebugInfo;
+
+  if (!response.ok) {
+    const detail =
+      payload && typeof payload === "object" && "detail" in payload
+        ? (payload as { detail?: unknown }).detail
+        : null;
+    const message = typeof detail === "string" ? detail : "Request failed.";
+    throw new CleaningEstimateRequestError(message, debug);
+  }
+
+  if (!payload || typeof payload !== "object") {
+    throw new CleaningEstimateRequestError(
+      "Cleaning estimate response was not valid JSON.",
+      debug,
+    );
+  }
+
+  return {
+    estimate: payload as CleaningEstimateResponse,
+    debug,
+  };
 }
 
 export function getPostAuthRedirect(user: Pick<User, "user_type">): string {

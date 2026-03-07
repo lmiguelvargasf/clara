@@ -1,8 +1,10 @@
 import {
+  type CleaningEstimateRequestError,
   clearStoredAuth,
   getStoredAuthToken,
   getStoredUserId,
   getStoredUserType,
+  restEstimateCleaning,
   storeAuthSession,
 } from "@/lib/restClient";
 
@@ -48,4 +50,27 @@ test("storeAuthSession persists only validated user types", () => {
   });
 
   expect(getStoredUserType()).toBeNull();
+});
+
+test("restEstimateCleaning rejects successful non-json responses", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+    })),
+  );
+
+  await expect(
+    restEstimateCleaning({
+      image: new File(["room-image"], "room.jpg", { type: "image/jpeg" }),
+    }),
+  ).rejects.toEqual(
+    expect.objectContaining<Partial<CleaningEstimateRequestError>>({
+      message: "Cleaning estimate response was not valid JSON.",
+      backendStatusCode: 200,
+      geminiStatusCode: null,
+    }),
+  );
 });
