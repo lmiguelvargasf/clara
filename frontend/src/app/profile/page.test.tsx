@@ -37,7 +37,7 @@ beforeEach(() => {
   mockedRestUpdateMe.mockReset();
 });
 
-test("renders the customer profile with booking quick access", async () => {
+test("renders the customer profile with a focused summary rail", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -58,14 +58,60 @@ test("renders the customer profile with booking quick access", async () => {
 
   await waitFor(() => {
     expect(
-      screen.getByRole("heading", { name: "Jane Doe" }),
+      screen.getByRole("heading", { level: 1, name: "Your Clara profile" }),
     ).toBeInTheDocument();
   });
-  expect(screen.getByText("Customer context")).toBeInTheDocument();
+  expect(screen.getByText("Jane Doe")).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Customer account" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("+15555550123")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "Book a cleaning" }),
   ).toBeInTheDocument();
 }, 10000);
+
+test("omits a blank phone number when the profile has none on file", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+  mockedRestUpdateMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByDisplayValue("jane@example.com");
+
+  fireEvent.click(screen.getByRole("button", { name: "Save account changes" }));
+
+  await waitFor(() => {
+    expect(mockedRestUpdateMe).toHaveBeenCalledWith({
+      email: "jane@example.com",
+      firstName: "Jane",
+      lastName: "Doe",
+    });
+  });
+});
 
 test("submits cleaner phone number and bio updates", async () => {
   storeAuthSession({

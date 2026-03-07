@@ -33,7 +33,7 @@ beforeEach(() => {
   mockedRestGetMe.mockReset();
 });
 
-test("renders the booking placeholder with profile and logout access", async () => {
+test("renders the booking placeholder with the signed-in profile hub", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -55,13 +55,15 @@ test("renders the booking placeholder with profile and logout access", async () 
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        name: /Your Clara booking space is ready for the next task/i,
+        name: /Welcome back, Jane/i,
       }),
     ).toBeInTheDocument();
   });
   expect(
     screen.getByRole("button", { name: "Book a cleaning" }),
   ).toBeDisabled();
-  expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
+  expect(screen.getByText("Your profile")).toBeInTheDocument();
+  expect(screen.getByText("+15555550123")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
 }, 10000);

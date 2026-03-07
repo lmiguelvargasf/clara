@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
@@ -7,27 +8,71 @@ import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { restGetMe, type User } from "@/lib/restClient";
 
-type ReadinessItem = {
+type ProfileField = {
+  isMissing?: boolean;
+  label: string;
+  value: string;
+};
+
+type ProfileCheckpoint = {
   isComplete: boolean;
   label: string;
 };
 
-function getReadinessItems(user: User | null): ReadinessItem[] {
+function getDisplayName(user: User | null): string {
+  return `${user?.first_name ?? ""} ${user?.last_name ?? ""}`.trim();
+}
+
+function getMonogram(user: User | null): string {
+  const displayName = getDisplayName(user);
+  if (displayName) {
+    return displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("");
+  }
+
+  return user?.email?.[0]?.toUpperCase() ?? "C";
+}
+
+function getProfileFields(user: User): ProfileField[] {
+  const displayName = getDisplayName(user);
+
   return [
     {
-      label: "First name",
-      isComplete: Boolean(user?.first_name?.trim()),
-    },
-    {
-      label: "Last name",
-      isComplete: Boolean(user?.last_name?.trim()),
+      isMissing: !displayName,
+      label: "Full name",
+      value: displayName || "Add your name in profile",
     },
     {
       label: "Email",
+      value: user.email,
+    },
+    {
+      isMissing: !user.phone_number?.trim(),
+      label: "Phone number",
+      value: user.phone_number?.trim() || "Add your phone number",
+    },
+    {
+      label: "Account",
+      value: "Customer",
+    },
+  ];
+}
+
+function getProfileCheckpoints(user: User | null): ProfileCheckpoint[] {
+  return [
+    {
+      label: "Name on file",
+      isComplete: Boolean(getDisplayName(user)),
+    },
+    {
+      label: "Email confirmed",
       isComplete: Boolean(user?.email?.trim()),
     },
     {
-      label: "Phone number",
+      label: "Phone number added",
       isComplete: Boolean(user?.phone_number?.trim()),
     },
   ];
@@ -81,8 +126,12 @@ export default function NewBookingPage() {
     };
   }, [isReady, userId]);
 
-  const readinessItems = getReadinessItems(user);
-  const missingItems = readinessItems.filter((item) => !item.isComplete);
+  const profileCheckpoints = getProfileCheckpoints(user);
+  const missingProfileLabels = profileCheckpoints
+    .filter((item) => !item.isComplete)
+    .map((item) => item.label.toLowerCase());
+  const displayName = getDisplayName(user);
+  const headingName = user?.first_name?.trim() || displayName || "there";
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -97,16 +146,18 @@ export default function NewBookingPage() {
             Booking
           </p>
           <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-            Your Clara booking space is ready for the next task.
+            {user
+              ? `Welcome back, ${headingName}.`
+              : "Your Clara booking space is waiting."}
           </h1>
           <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
-            This placeholder keeps the customer path feeling intentional after
-            login. The real booking workflow will be implemented in the
-            follow-up task, but the account no longer lands in a dead end.
+            Booking lands here next. Until that workflow is wired up, Clara
+            keeps the signed-in customer path focused on one clear next step and
+            one clear place for profile details.
           </p>
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             {!isReady || loading ? (
               <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
@@ -127,7 +178,7 @@ export default function NewBookingPage() {
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
                   Sign in to reach booking
                 </h2>
-                <p className="mt-3 text-sm leading-6 text-slate-600">
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
                   Booking is tied to the customer account so Clara can keep the
                   profile, context, and next-step actions together.
                 </p>
@@ -139,7 +190,7 @@ export default function NewBookingPage() {
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
                   Booking is reserved for customer accounts
                 </h2>
-                <p className="mt-3 text-sm leading-6 text-slate-600">
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
                   Cleaner accounts use the application-status and profile
                   surfaces instead of the customer booking area.
                 </p>
@@ -147,91 +198,114 @@ export default function NewBookingPage() {
             ) : null}
 
             {isReady && user && user.user_type === "customer" ? (
-              <>
-                <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-                    Current state
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                  Next step
+                </p>
+                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                  Book a cleaning
+                </h2>
+                <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-600">
+                  The real booking flow lands next. For now, this page keeps the
+                  customer journey intentional after login and gives Clara one
+                  focused handoff instead of a dead end.
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={true}
+                    className="inline-flex cursor-not-allowed items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white opacity-70"
+                  >
                     Book a cleaning
-                  </h2>
-                  <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-600">
-                    The real booking flow lands next. For now, this keeps the
-                    customer journey coherent and gives Clara a clear place to
-                    lead customers after authentication.
-                  </p>
-                  <div className="mt-6 flex flex-wrap items-center gap-4">
-                    <button
-                      type="button"
-                      disabled={true}
-                      className="inline-flex cursor-not-allowed items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white opacity-70"
-                    >
-                      Book a cleaning
-                    </button>
-                    <p className="text-sm text-slate-500">
-                      Booking UI arrives in the next implementation task.
-                    </p>
-                  </div>
-                </section>
+                  </button>
+                  <Link
+                    href="/profile"
+                    className="inline-flex items-center rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+                  >
+                    Open profile
+                  </Link>
+                </div>
 
-                <section className="rounded-[32px] border border-stone-200 bg-[linear-gradient(180deg,_#f8f5f0_0%,_#f4efe7_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    Account readiness
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    {missingItems.length === 0
-                      ? "Your account is ready for booking."
-                      : "Complete the account before booking opens."}
-                  </h2>
-                  <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-600">
-                    Clara now keeps the signed-in experience intentional. The
-                    final booking flow will build on the account details below.
-                  </p>
-
-                  <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                    {readinessItems.map((item) => (
-                      <div
-                        key={item.label}
-                        className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-4 py-3"
-                      >
-                        <p className="text-sm font-medium text-slate-700">
-                          {item.label}
-                        </p>
-                        <span
-                          className={`inline-flex h-3 w-3 rounded-full ${
-                            item.isComplete ? "bg-teal-600" : "bg-stone-300"
-                          }`}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </>
+                <p className="mt-6 text-sm leading-6 text-slate-500">
+                  This button stays inactive until the real booking flow is
+                  added in the next task.
+                </p>
+              </section>
             ) : null}
           </div>
 
           <aside className="space-y-6">
             {user ? (
-              <section className="rounded-[30px] border border-stone-200 bg-white p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                  Signed in as
+              <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-lg font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
+                    {getMonogram(user)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+                      Your profile
+                    </p>
+                    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+                      {displayName || user.email}
+                    </h2>
+                    <p className="mt-2 truncate text-sm text-slate-600">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 space-y-3">
+                  {getProfileFields(user).map((field) => (
+                    <div
+                      key={field.label}
+                      className="rounded-[22px] border border-stone-200 bg-white px-4 py-4"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        {field.label}
+                      </p>
+                      <p
+                        className={`mt-2 text-sm leading-6 ${
+                          field.isMissing ? "text-amber-700" : "text-slate-700"
+                        }`}
+                      >
+                        {field.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {user && missingProfileLabels.length > 0 ? (
+              <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
+                  Recommended before booking
                 </p>
-                <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                  {`${user.first_name} ${user.last_name}`.trim() || user.email}
-                </h2>
-                <p className="mt-3 text-sm text-slate-600">{user.email}</p>
-                <p className="mt-2 text-sm text-slate-500">
-                  {missingItems.length === 0
-                    ? "Profile details look ready for booking."
-                    : `Still missing: ${missingItems.map((item) => item.label.toLowerCase()).join(", ")}.`}
+                <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
+                  Add {missingProfileLabels.join(", ")}.
                 </p>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  These details help Clara keep the booking handoff clean once
+                  the scheduling flow is live.
+                </p>
+                <Link
+                  href="/profile"
+                  className="mt-5 inline-flex items-center rounded-full border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-amber-50"
+                >
+                  Update profile
+                </Link>
               </section>
             ) : null}
 
             <AccountActionCluster
-              description="Use this space to move between home, profile, and the booking placeholder while the full workflow is still in progress."
+              description={null}
+              isReadyOverride={Boolean(user) || isReady}
               logoutRedirectHref="/"
               showPrimaryLink={false}
+              showProfileLink={!user}
+              title="Clara shortcuts"
+              userTypeOverride={user?.user_type ?? null}
             />
           </aside>
         </div>

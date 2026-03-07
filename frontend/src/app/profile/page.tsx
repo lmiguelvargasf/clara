@@ -24,9 +24,14 @@ type FormState = {
   phoneNumber: string;
 };
 
-type CompletionItem = {
+type ProfileCheckpoint = {
   isComplete: boolean;
   label: string;
+};
+
+type SummaryField = {
+  label: string;
+  value: string;
 };
 
 const inputClasses = [
@@ -55,18 +60,43 @@ function buildFormState(user: User): FormState {
   };
 }
 
-function getCompletionItems(
+function getDisplayName(
+  input: Pick<User, "first_name" | "last_name" | "email"> | FormState | null,
+): string {
+  if (!input) {
+    return "";
+  }
+
+  if ("first_name" in input) {
+    return `${input.first_name ?? ""} ${input.last_name ?? ""}`.trim();
+  }
+
+  return `${input.firstName} ${input.lastName}`.trim();
+}
+
+function getMonogram(
+  input: Pick<User, "first_name" | "last_name" | "email"> | FormState | null,
+): string {
+  const displayName = getDisplayName(input);
+  if (displayName) {
+    return displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("");
+  }
+
+  return input?.email?.[0]?.toUpperCase() ?? "C";
+}
+
+function getProfileCheckpoints(
   userType: RestUserType | null,
   formState: FormState,
-): CompletionItem[] {
-  const items: CompletionItem[] = [
+): ProfileCheckpoint[] {
+  const items: ProfileCheckpoint[] = [
     {
-      label: "First name",
-      isComplete: formState.firstName.trim().length > 0,
-    },
-    {
-      label: "Last name",
-      isComplete: formState.lastName.trim().length > 0,
+      label: "Full name",
+      isComplete: getDisplayName(formState).length > 0,
     },
     {
       label: "Email",
@@ -111,6 +141,42 @@ function getCleanerStatusCopy(user: User | null): string | null {
     return "Application needs follow-up";
   }
   return "Application under review";
+}
+
+function getSummaryFields(
+  user: User | null,
+  formState: FormState,
+): SummaryField[] {
+  if (!user) {
+    return [];
+  }
+
+  const baseFields: SummaryField[] = [
+    {
+      label: "Email",
+      value: formState.email || user.email,
+    },
+    {
+      label: "Account",
+      value: getRoleTitle(user.user_type),
+    },
+  ];
+
+  if (formState.phoneNumber.trim()) {
+    baseFields.splice(1, 0, {
+      label: "Phone number",
+      value: formState.phoneNumber,
+    });
+  }
+
+  if (user.user_type === "cleaner") {
+    baseFields.push({
+      label: "Background check",
+      value: getCleanerStatusCopy(user) ?? "Application under review",
+    });
+  }
+
+  return baseFields;
 }
 
 function useToastState() {
@@ -211,13 +277,14 @@ export default function ProfilePage() {
 
     setSaving(true);
     setUpdateError(null);
+    const trimmedPhoneNumber = formState.phoneNumber.trim();
 
     try {
       const updatedUser = await restUpdateMe({
         email: formState.email,
         firstName: formState.firstName,
         lastName: formState.lastName,
-        phoneNumber: formState.phoneNumber,
+        ...(trimmedPhoneNumber ? { phoneNumber: trimmedPhoneNumber } : {}),
         ...(formState.password ? { password: formState.password } : {}),
         ...(user.user_type === "cleaner" ? { bio: formState.bio } : {}),
       });
@@ -256,16 +323,16 @@ export default function ProfilePage() {
     }
   };
 
-  const completionItems = getCompletionItems(
+  const profileCheckpoints = getProfileCheckpoints(
     user?.user_type ?? null,
     formState,
   );
-  const completedCount = completionItems.filter(
-    (item) => item.isComplete,
-  ).length;
-  const missingCount = completionItems.length - completedCount;
+  const missingProfileLabels = profileCheckpoints
+    .filter((item) => !item.isComplete)
+    .map((item) => item.label.toLowerCase());
   const cleanerStatusCopy = getCleanerStatusCopy(user);
-  const displayName = `${formState.firstName} ${formState.lastName}`.trim();
+  const displayName = getDisplayName(formState) || getDisplayName(user);
+  const summaryFields = getSummaryFields(user, formState);
 
   const confirmDialog = (
     <ConfirmDialog
@@ -295,46 +362,24 @@ export default function ProfilePage() {
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
             Account
           </p>
-          <div className="mt-4 flex flex-wrap items-start justify-between gap-6">
-            <div className="max-w-3xl space-y-3">
-              <h1 className="font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                {displayName || "Complete your Clara account"}
-              </h1>
-              <p className="text-base leading-7 text-slate-600">
-                {user
-                  ? `Signed in as ${user.email}. Keep your details current so Clara always has the right context.`
-                  : "Profile, booking, and cleaner status all live behind this account surface."}
-              </p>
-            </div>
-
-            <div className="rounded-[28px] border border-stone-200 bg-white px-5 py-4 text-right shadow-[0_14px_35px_rgba(15,34,39,0.06)]">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-                Completion
-              </p>
-              <p className="mt-2 text-2xl font-semibold text-slate-950">
-                {completedCount}/{completionItems.length}
-              </p>
-              <p className="mt-2 text-xs text-slate-500">
-                {missingCount === 0
-                  ? "Account details look complete."
-                  : `${missingCount} detail${missingCount === 1 ? "" : "s"} still missing.`}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-3">
-            <span className="rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">
-              {getRoleTitle(user?.user_type ?? null)}
-            </span>
-            {cleanerStatusCopy ? (
+          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+            Your Clara profile
+          </h1>
+          <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
+            {user
+              ? `Signed in as ${user.email}. Update the essentials here so Clara always has the right account details.`
+              : "Profile, booking, and cleaner status all live behind this account surface."}
+          </p>
+          {cleanerStatusCopy ? (
+            <div className="mt-5">
               <span className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800">
                 {cleanerStatusCopy}
               </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             {!isReady || loading ? (
               <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
@@ -349,9 +394,10 @@ export default function ProfilePage() {
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
                   Sign in to manage your account
                 </h2>
-                <p className="mt-3 text-sm leading-6 text-slate-600">
-                  You need to be logged in to edit profile details, review
-                  completion, or reach the booking and cleaner account areas.
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                  You need to be logged in to edit profile details, review the
+                  current account information, or reach the booking and cleaner
+                  account areas.
                 </p>
               </section>
             ) : null}
@@ -366,10 +412,21 @@ export default function ProfilePage() {
               <>
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-                      Personal info
-                    </p>
-                    <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                    <div className="space-y-3">
+                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                        Profile details
+                      </p>
+                      <h2 className="text-3xl font-semibold tracking-tight text-slate-950">
+                        Keep the essentials current
+                      </h2>
+                      <p className="max-w-2xl text-sm leading-6 text-slate-600">
+                        Update your name, contact details, and security settings
+                        here. Clara uses this information across the signed-in
+                        experience.
+                      </p>
+                    </div>
+
+                    <div className="mt-8 grid gap-5 sm:grid-cols-2">
                       <label className="block">
                         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                           First name
@@ -396,41 +453,46 @@ export default function ProfilePage() {
                         />
                       </label>
                     </div>
-                  </section>
 
-                  <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-                      Contact and security
-                    </p>
-                    <div className="mt-5 grid gap-5">
-                      <label className="block">
-                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                          Email
-                        </span>
-                        <input
-                          type="email"
-                          autoComplete="email"
-                          value={formState.email}
-                          onChange={handleInputChange("email")}
-                          className={inputClasses}
-                        />
-                      </label>
-
-                      <label className="block">
-                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                          Phone number
-                        </span>
-                        <input
-                          type="tel"
-                          autoComplete="tel"
-                          value={formState.phoneNumber}
-                          onChange={handleInputChange("phoneNumber")}
-                          className={inputClasses}
-                        />
-                      </label>
-
-                      {user.user_type === "cleaner" ? (
+                    <div className="mt-8 border-t border-stone-200 pt-8">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                        Contact
+                      </p>
+                      <div className="mt-5 grid gap-5">
                         <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Email
+                          </span>
+                          <input
+                            type="email"
+                            autoComplete="email"
+                            value={formState.email}
+                            onChange={handleInputChange("email")}
+                            className={inputClasses}
+                          />
+                        </label>
+
+                        <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Phone number
+                          </span>
+                          <input
+                            type="tel"
+                            autoComplete="tel"
+                            value={formState.phoneNumber}
+                            onChange={handleInputChange("phoneNumber")}
+                            className={inputClasses}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {user.user_type === "cleaner" ? (
+                      <div className="mt-8 border-t border-stone-200 pt-8">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                          Cleaner profile
+                        </p>
+                        <label className="mt-5 block">
                           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                             Short bio
                           </span>
@@ -441,9 +503,14 @@ export default function ProfilePage() {
                             className={inputClasses}
                           />
                         </label>
-                      ) : null}
+                      </div>
+                    ) : null}
 
-                      <label className="block">
+                    <div className="mt-8 border-t border-stone-200 pt-8">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                        Security
+                      </p>
+                      <label className="mt-5 block">
                         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                           New password
                         </span>
@@ -462,12 +529,12 @@ export default function ProfilePage() {
                     </div>
 
                     {updateError ? (
-                      <div className="mt-5">
+                      <div className="mt-6">
                         <ErrorMessage message={updateError} />
                       </div>
                     ) : null}
 
-                    <div className="mt-6">
+                    <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-stone-200 pt-8">
                       <button
                         type="submit"
                         disabled={saving}
@@ -475,6 +542,10 @@ export default function ProfilePage() {
                       >
                         {saving ? "Saving..." : "Save account changes"}
                       </button>
+                      <p className="text-sm text-slate-500">
+                        Changes here update the profile Clara uses across the
+                        signed-in experience.
+                      </p>
                     </div>
                   </section>
                 </form>
@@ -510,48 +581,66 @@ export default function ProfilePage() {
           </div>
 
           <aside className="space-y-6">
-            <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.94)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                Completion checklist
-              </p>
-              <div className="mt-5 space-y-3">
-                {completionItems.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-4 py-3"
-                  >
-                    <p className="text-sm font-medium text-slate-700">
-                      {item.label}
-                    </p>
-                    <span
-                      className={`inline-flex h-3 w-3 rounded-full ${
-                        item.isComplete ? "bg-teal-600" : "bg-stone-300"
-                      }`}
-                    />
+            {user ? (
+              <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-lg font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
+                    {getMonogram(formState.email ? formState : user)}
                   </div>
-                ))}
-              </div>
-            </section>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+                      Your Clara profile
+                    </p>
+                    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+                      {displayName || user.email}
+                    </h2>
+                    <p className="mt-2 truncate text-sm text-slate-600">
+                      {formState.email || user.email}
+                    </p>
+                  </div>
+                </div>
 
-            <section className="rounded-[30px] border border-stone-200 bg-[linear-gradient(180deg,_#f8f5f0_0%,_#f4efe7_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
-                {user?.user_type === "cleaner"
-                  ? "Cleaner context"
-                  : "Customer context"}
-              </p>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                {user?.user_type === "cleaner"
-                  ? "Keep your cleaner profile review-ready."
-                  : "Keep the account booking-ready."}
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-slate-600">
-                {user?.user_type === "cleaner"
-                  ? "Application review stays separate from identity documents here. Use this page for contact updates, your bio, and cleaner account readiness."
-                  : "This page is where Clara account details stay current before the richer booking workflow arrives."}
-              </p>
-            </section>
+                <div className="mt-6 space-y-3">
+                  {summaryFields.map((field) => (
+                    <div
+                      key={field.label}
+                      className="rounded-[22px] border border-stone-200 bg-white px-4 py-4"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        {field.label}
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-slate-700">
+                        {field.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
-            <AccountActionCluster logoutRedirectHref="/" />
+            {user && missingProfileLabels.length > 0 ? (
+              <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
+                  Recommended
+                </p>
+                <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
+                  Add {missingProfileLabels.join(", ")}.
+                </p>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  These details help Clara keep booking, follow-up, and support
+                  conversations smoother.
+                </p>
+              </section>
+            ) : null}
+
+            <AccountActionCluster
+              description={null}
+              isReadyOverride={Boolean(user) || isReady}
+              logoutRedirectHref="/"
+              showProfileLink={false}
+              title="Account actions"
+              userTypeOverride={user?.user_type ?? null}
+            />
           </aside>
         </div>
       </main>

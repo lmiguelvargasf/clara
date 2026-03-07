@@ -4,28 +4,36 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition } from "react";
 
-import { clearStoredAuth } from "@/lib/restClient";
+import { clearStoredAuth, type RestUserType } from "@/lib/restClient";
 
 import { getPrimarySessionLink, getRoleLabel } from "./sessionLinks";
 import { useAuthSession } from "./useAuthSession";
 
 type AccountActionClusterProps = {
-  description?: string;
+  description?: string | null;
+  isReadyOverride?: boolean;
   logoutRedirectHref?: string;
   showHomeLink?: boolean;
+  showProfileLink?: boolean;
   showPrimaryLink?: boolean;
   title?: string;
+  userTypeOverride?: RestUserType | null;
 };
 
 export default function AccountActionCluster({
   description,
+  isReadyOverride,
   logoutRedirectHref = "/login",
   showHomeLink = true,
+  showProfileLink = true,
   showPrimaryLink = true,
   title = "Quick access",
+  userTypeOverride,
 }: AccountActionClusterProps) {
   const router = useRouter();
   const { isReady, userType } = useAuthSession();
+  const resolvedIsReady = isReadyOverride ?? isReady;
+  const resolvedUserType = userTypeOverride ?? userType;
 
   const handleLogout = () => {
     clearStoredAuth();
@@ -39,7 +47,7 @@ export default function AccountActionCluster({
     "shadow-[0_22px_60px_rgba(15,34,39,0.08)]",
   ].join(" ");
 
-  if (!isReady) {
+  if (!resolvedIsReady) {
     return (
       <aside className={baseCardClasses}>
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
@@ -50,7 +58,7 @@ export default function AccountActionCluster({
     );
   }
 
-  if (!userType) {
+  if (!resolvedUserType) {
     return (
       <aside className={baseCardClasses}>
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
@@ -81,13 +89,14 @@ export default function AccountActionCluster({
     );
   }
 
-  const primaryLink = getPrimarySessionLink(userType);
-  const roleLabel = getRoleLabel(userType);
+  const primaryLink = getPrimarySessionLink(resolvedUserType);
+  const roleLabel = getRoleLabel(resolvedUserType);
   const resolvedDescription =
-    description ??
-    (userType === "cleaner"
-      ? "Keep your application status and cleaner profile easy to reach."
-      : "Keep your account ready while booking opens up.");
+    description === undefined
+      ? resolvedUserType === "cleaner"
+        ? "Keep your application status and cleaner profile easy to reach."
+        : "Keep your account ready while booking opens up."
+      : description;
 
   return (
     <aside className={baseCardClasses}>
@@ -97,11 +106,15 @@ export default function AccountActionCluster({
       <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
         {roleLabel}
       </h2>
-      <p className="mt-3 text-sm leading-6 text-slate-600">
-        {resolvedDescription}
-      </p>
+      {resolvedDescription ? (
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          {resolvedDescription}
+        </p>
+      ) : null}
 
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div
+        className={`${resolvedDescription ? "mt-6" : "mt-4"} flex flex-wrap gap-3`}
+      >
         {showPrimaryLink ? (
           <Link
             href={primaryLink.href}
@@ -110,12 +123,14 @@ export default function AccountActionCluster({
             {primaryLink.label}
           </Link>
         ) : null}
-        <Link
-          href="/profile"
-          className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
-        >
-          Profile
-        </Link>
+        {showProfileLink ? (
+          <Link
+            href="/profile"
+            className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+          >
+            Profile
+          </Link>
+        ) : null}
         {showHomeLink ? (
           <Link
             href="/"
