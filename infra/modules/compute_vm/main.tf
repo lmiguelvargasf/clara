@@ -8,26 +8,26 @@ locals {
   ))
 
   startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {
-    app_port                    = tostring(var.app_port)
-    app_user                    = var.app_user
-    celery_broker_url           = var.celery_broker_url
-    celery_result_backend       = var.celery_result_backend
-    cloud_sql_connection_name   = var.cloud_sql_connection_name
-    cloud_sql_proxy_version     = var.cloud_sql_proxy_version
-    db_name                     = var.db_name
-    db_password_secret_id       = var.db_password_secret_id
-    db_admin_password_secret_id = var.db_admin_password_secret_id
-    db_user                     = var.db_user
-    github_deploy_key_secret_id = var.github_deploy_key_secret_id
-    jwt_secret_id               = var.jwt_secret_id
-    admin_session_secret_id     = var.admin_session_secret_id
-    gemini_api_key_secret_id    = var.gemini_api_key_secret_id
+    app_port                         = tostring(var.app_port)
+    app_user                         = var.app_user
+    celery_broker_url                = var.celery_broker_url
+    celery_result_backend            = var.celery_result_backend
+    cloud_sql_connection_name        = var.cloud_sql_connection_name
+    cloud_sql_proxy_version          = var.cloud_sql_proxy_version
+    db_name                          = var.db_name
+    db_password_secret_id            = var.db_password_secret_id
+    db_admin_password_secret_id      = var.db_admin_password_secret_id
+    db_user                          = var.db_user
+    github_deploy_key_secret_id      = var.github_deploy_key_secret_id
+    jwt_secret_id                    = var.jwt_secret_id
+    admin_session_secret_id          = var.admin_session_secret_id
+    gemini_api_key_secret_id         = var.gemini_api_key_secret_id
     cleaner_onboarding_upload_bucket = var.cleaner_onboarding_upload_bucket
-    project_id                  = var.project_id
-    python_version              = var.python_version
-    repo_branch                 = var.repo_branch
-    repo_ssh_url                = var.repo_ssh_url
-    cors_allow_origins_json_b64 = base64encode(var.cors_allow_origins_json)
+    project_id                       = var.project_id
+    python_version                   = var.python_version
+    repo_branch                      = var.repo_branch
+    repo_ssh_url                     = var.repo_ssh_url
+    cors_allow_origins_json_b64      = base64encode(var.cors_allow_origins_json)
   })
 }
 
