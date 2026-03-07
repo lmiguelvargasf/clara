@@ -35,6 +35,7 @@ vi.mock("@/lib/restClient", async () => {
 const mockedRestGetMe = vi.mocked(restGetMe);
 const mockedRestGetMyProfilePicture = vi.mocked(restGetMyProfilePicture);
 const mockedRestUpdateMe = vi.mocked(restUpdateMe);
+const originalMediaDevices = navigator.mediaDevices;
 
 beforeEach(() => {
   pushMock.mockReset();
@@ -43,6 +44,13 @@ beforeEach(() => {
   mockedRestGetMe.mockReset();
   mockedRestGetMyProfilePicture.mockReset();
   mockedRestUpdateMe.mockReset();
+});
+
+afterEach(() => {
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: originalMediaDevices,
+  });
 });
 
 test("renders the customer profile with a focused summary rail", async () => {
@@ -72,13 +80,55 @@ test("renders the customer profile with a focused summary rail", async () => {
   });
   expect(screen.getByText("Jane Doe")).toBeInTheDocument();
   expect(screen.getByLabelText("Upload photo")).toBeInTheDocument();
-  expect(screen.getByLabelText("Take photo")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Take photo" }),
+  ).toBeInTheDocument();
   expect(screen.getByText("+15555550123")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "Book a cleaning" }),
   ).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
 }, 10000);
+
+test("opens the camera dialog when live camera capture is available", async () => {
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: vi.fn(() => new Promise<MediaStream>(() => {})),
+    },
+  });
+
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: "+15555550123",
+    profile_picture_url: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Your Clara profile",
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+
+  expect(
+    await screen.findByRole("heading", { name: "Take your profile photo" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Opening camera...")).toBeInTheDocument();
+});
 
 test("omits a blank phone number when the profile has none on file", async () => {
   storeAuthSession({

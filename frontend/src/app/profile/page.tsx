@@ -2,9 +2,14 @@
 
 import Image from "next/image";
 import type { ChangeEvent, FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { ConfirmDialog, ErrorMessage, Toast } from "@/components/ui";
+import {
+  CameraCaptureDialog,
+  ConfirmDialog,
+  ErrorMessage,
+  Toast,
+} from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
@@ -186,6 +191,7 @@ function useToastState() {
 
 export default function ProfilePage() {
   const { isReady, userId } = useAuthSession();
+  const takePhotoFallbackInputRef = useRef<HTMLInputElement>(null);
   const [user, setUser] = useState<User | null>(null);
   const [formState, setFormState] = useState<FormState>(initialFormState);
   const [loading, setLoading] = useState(false);
@@ -199,6 +205,7 @@ export default function ProfilePage() {
   );
   const [profilePhotoRefreshKey, setProfilePhotoRefreshKey] = useState(0);
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
+  const [showCameraDialog, setShowCameraDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const { toastMessage, setToastMessage } = useToastState();
 
@@ -315,16 +322,7 @@ export default function ProfilePage() {
     }
   };
 
-  const handleProfilePhotoChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (!file) {
-      return;
-    }
-
+  const uploadProfilePhoto = async (file: File) => {
     setProfilePhotoUploading(true);
     setProfilePhotoError(null);
 
@@ -342,6 +340,37 @@ export default function ProfilePage() {
     } finally {
       setProfilePhotoUploading(false);
     }
+  };
+
+  const handleProfilePhotoChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    await uploadProfilePhoto(file);
+  };
+
+  const handleTakePhotoClick = () => {
+    setProfilePhotoError(null);
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.mediaDevices?.getUserMedia === "function"
+    ) {
+      setShowCameraDialog(true);
+      return;
+    }
+
+    takePhotoFallbackInputRef.current?.click();
+  };
+
+  const handleCameraCapture = async (file: File) => {
+    await uploadProfilePhoto(file);
+    setShowCameraDialog(false);
   };
 
   const cleanerStatusCopy = getCleanerStatusCopy(user);
@@ -370,10 +399,22 @@ export default function ProfilePage() {
     />
   );
 
+  const cameraCaptureDialog = (
+    <CameraCaptureDialog
+      isOpen={showCameraDialog}
+      isBusy={profilePhotoUploading}
+      title="Take your profile photo"
+      description="Use the front camera for a quick profile photo. Clara only uses this image for your profile."
+      onCapture={handleCameraCapture}
+      onCancel={() => setShowCameraDialog(false)}
+    />
+  );
+
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
       {toastMessage ? <Toast message={toastMessage} tone="success" /> : null}
       {confirmDialog}
+      {cameraCaptureDialog}
 
       <div
         aria-hidden="true"
@@ -643,16 +684,24 @@ export default function ProfilePage() {
                           className="sr-only"
                         />
                       </label>
-                      <label className="inline-flex cursor-pointer items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50">
+                      <button
+                        type="button"
+                        onClick={handleTakePhotoClick}
+                        disabled={profilePhotoUploading}
+                        className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
                         Take photo
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="user"
-                          onChange={handleProfilePhotoChange}
-                          className="sr-only"
-                        />
-                      </label>
+                      </button>
+                      <input
+                        ref={takePhotoFallbackInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="user"
+                        onChange={handleProfilePhotoChange}
+                        className="sr-only"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      />
                     </div>
                     {profilePhotoUploading || profilePictureLoading ? (
                       <p className="mt-3 text-xs text-slate-500">
