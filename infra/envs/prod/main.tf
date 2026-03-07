@@ -193,13 +193,13 @@ module "compute_vm" {
 
   cloud_sql_connection_name = module.cloud_sql.instance_connection_name
 
-  db_name                     = module.cloud_sql.database_name
-  db_user                     = module.cloud_sql.db_user_name
-  db_password_secret_id       = module.secrets.secret_ids["db_password"]
-  db_admin_password_secret_id = module.secrets.secret_ids["db_admin_password"]
-  jwt_secret_id               = module.secrets.secret_ids["jwt_secret"]
-  admin_session_secret_id     = module.secrets.secret_ids["admin_session"]
-  gemini_api_key_secret_id    = module.secrets.secret_ids["gemini_api_key"]
+  db_name                          = module.cloud_sql.database_name
+  db_user                          = module.cloud_sql.db_user_name
+  db_password_secret_id            = module.secrets.secret_ids["db_password"]
+  db_admin_password_secret_id      = module.secrets.secret_ids["db_admin_password"]
+  jwt_secret_id                    = module.secrets.secret_ids["jwt_secret"]
+  admin_session_secret_id          = module.secrets.secret_ids["admin_session"]
+  gemini_api_key_secret_id         = module.secrets.secret_ids["gemini_api_key"]
   cleaner_onboarding_upload_bucket = google_storage_bucket.cleaner_onboarding_uploads.name
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
@@ -250,7 +250,11 @@ resource "google_compute_instance_group" "https_lb_backend" {
 
   project = var.project_id
   zone    = var.vm_zone
-  name    = substr("${local.compute_vm_instance_name}-ig", 0, 63)
+  name = substr(
+    "${local.compute_vm_instance_name}-ig-${terraform_data.https_lb_backend_vm_generation[0].input}",
+    0,
+    63,
+  )
 
   instances = [module.compute_vm[0].instance_self_link]
 
@@ -260,7 +264,7 @@ resource "google_compute_instance_group" "https_lb_backend" {
   }
 
   lifecycle {
-    replace_triggered_by = [terraform_data.https_lb_backend_vm_generation[0]]
+    create_before_destroy = true
   }
 
   depends_on = [module.compute_vm]

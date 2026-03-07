@@ -69,9 +69,9 @@ tasks:
           echo "Invalid IPv4 from ifconfig.me: $IP" >&2
           exit 1
         fi
-        OLD="$(sed -n 's/^terraform_runner_cidr\s*=\s*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
+        OLD="$(sed -n 's/^terraform_runner_cidr[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
         perl -0pi -e "s#(?m)^terraform_runner_cidr\\s*=\\s*\"[^\"]+\"#terraform_runner_cidr = \"$IP/32\"#" "$TFVARS"
-        NEW="$(sed -n 's/^terraform_runner_cidr\s*=\s*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
+        NEW="$(sed -n 's/^terraform_runner_cidr[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
         if [ -z "$NEW" ]; then
           echo "terraform_runner_cidr not found in $TFVARS" >&2
           exit 1
