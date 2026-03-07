@@ -43,6 +43,10 @@ export type ServerAssistantAudioChunkMessage = {
   mime_type?: string;
 };
 
+export type ServerAssistantInterruptedMessage = {
+  type: "assistant.interrupted";
+};
+
 export type ServerProfilePatchMessage = {
   type: "profile.patch";
   profile: OnboardingProfile;
@@ -68,6 +72,7 @@ export type ServerMessage =
   | ServerStatusMessage
   | ServerAssistantTextMessage
   | ServerAssistantAudioChunkMessage
+  | ServerAssistantInterruptedMessage
   | ServerProfilePatchMessage
   | ServerAccountCreatedMessage
   | ServerAccountErrorMessage;

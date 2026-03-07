@@ -54,6 +54,7 @@ const requiredProfileFields: Array<keyof OnboardingProfile> = [
   "email",
   "phone",
 ];
+const assistantAudioSampleRate = 24_000;
 const reconnectDelayMs = 1_000;
 const keepaliveIntervalMs = 20_000;
 
@@ -73,6 +74,7 @@ function parseServerMessage(payload: unknown): ServerMessage | null {
   switch (candidate.type) {
     case "assistant.text":
     case "assistant.audio.chunk":
+    case "assistant.interrupted":
     case "profile.patch":
     case "status":
     case "account.created":
@@ -159,6 +161,9 @@ export function useOnboardingLive(
   const socketRef = useRef<WebSocket | null>(null);
   const recorderRef = useRef<AudioRecorderSession | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const scheduledPlaybackSourcesRef = useRef<Set<AudioBufferSourceNode>>(
+    new Set(),
+  );
   const reconnectTimeoutRef = useRef<number | null>(null);
   const keepaliveIntervalRef = useRef<number | null>(null);
   const shouldReconnectRef = useRef(true);
@@ -166,6 +171,8 @@ export function useOnboardingLive(
   const profileRef = useRef<OnboardingProfile>({});
   const isActiveRef = useRef(true);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const playbackGenerationRef = useRef(0);
+  const nextStartTimeRef = useRef(0);
   const onAccountCreated = options?.onAccountCreated;
   const onAccountCreatedRef = useRef(onAccountCreated);
 
@@ -244,10 +251,36 @@ export function useOnboardingLive(
     [scheduleReconnect],
   );
 
+  const resetAssistantAudioPlayback = useCallback(() => {
+    playbackGenerationRef.current += 1;
+    playbackQueueRef.current = Promise.resolve();
+    nextStartTimeRef.current = 0;
+
+    for (const source of scheduledPlaybackSourcesRef.current) {
+      try {
+        source.stop();
+      } catch {}
+      try {
+        source.disconnect();
+      } catch {}
+    }
+    scheduledPlaybackSourcesRef.current.clear();
+
+    const audioContext = audioContextRef.current;
+    audioContextRef.current = null;
+    if (audioContext) {
+      void audioContext.close();
+    }
+  }, []);
+
   const playAssistantAudioChunk = useCallback(
     (payload: { data: string; mimeType?: string }) => {
+      const playbackGeneration = playbackGenerationRef.current;
       playbackQueueRef.current = playbackQueueRef.current.then(async () => {
-        if (!isActiveRef.current) {
+        if (
+          !isActiveRef.current ||
+          playbackGeneration !== playbackGenerationRef.current
+        ) {
           return;
         }
         const sampleRate = readSampleRate(payload.mimeType);
@@ -255,23 +288,36 @@ export function useOnboardingLive(
         if (!audioContext) {
           audioContext = new AudioContext({ sampleRate });
         }
-        if (!isActiveRef.current) {
+        if (
+          !isActiveRef.current ||
+          playbackGeneration !== playbackGenerationRef.current
+        ) {
           void audioContext.close();
           return;
         }
         audioContextRef.current = audioContext;
         const bytes = base64ToBytes(payload.data);
         const samples = pcm16ToFloat32(bytes);
-        const channelSamples = new Float32Array(samples);
-        const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
-        buffer.copyToChannel(channelSamples, 0);
+        const buffer = audioContext.createBuffer(
+          1,
+          samples.length,
+          assistantAudioSampleRate,
+        );
+        buffer.getChannelData(0).set(samples);
         const source = audioContext.createBufferSource();
+        scheduledPlaybackSourcesRef.current.add(source);
         source.buffer = buffer;
         source.connect(audioContext.destination);
-        source.start();
-        await new Promise<void>((resolve) => {
-          source.onended = () => resolve();
-        });
+        const currentTime = audioContext.currentTime;
+        let nextStartTime = nextStartTimeRef.current;
+        if (nextStartTime === 0 || nextStartTime < currentTime) {
+          nextStartTime = currentTime + 0.05;
+        }
+        source.onended = () => {
+          scheduledPlaybackSourcesRef.current.delete(source);
+        };
+        source.start(nextStartTime);
+        nextStartTimeRef.current = nextStartTime + buffer.duration;
       });
     },
     [],
@@ -473,6 +519,9 @@ export function useOnboardingLive(
             mimeType: message.mime_type,
           });
           break;
+        case "assistant.interrupted":
+          resetAssistantAudioPlayback();
+          break;
         case "profile.patch":
           setProfile((prev) => ({ ...prev, ...message.profile }));
           break;
@@ -515,6 +564,7 @@ export function useOnboardingLive(
         return;
       }
       clearKeepaliveInterval();
+      resetAssistantAudioPlayback();
       setIsConnected(false);
       if (!shouldReconnectRef.current) {
         stopVoice();
@@ -540,17 +590,13 @@ export function useOnboardingLive(
       if (isCurrentSocket()) {
         socketRef.current = null;
       }
-      const audioContext = audioContextRef.current;
-      audioContextRef.current = null;
-      playbackQueueRef.current = Promise.resolve();
-      if (audioContext) {
-        void audioContext.close();
-      }
+      resetAssistantAudioPlayback();
     };
   }, [
     clearKeepaliveInterval,
     clearReconnectTimeout,
     playAssistantAudioChunk,
+    resetAssistantAudioPlayback,
     scheduleReconnect,
     socketGeneration,
     stopVoice,

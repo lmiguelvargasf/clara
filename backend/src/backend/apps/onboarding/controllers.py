@@ -188,7 +188,7 @@ class OnboardingController(Controller):
             return True
 
         if message_type == "user.audio.end":
-            await gemini_session.send_realtime_input(activity_end=True)
+            await gemini_session.send_realtime_input(audio_stream_end=True)
             return True
 
         if message_type == "submit.account":
@@ -247,6 +247,10 @@ class OnboardingController(Controller):
                 received_any = False
                 async for server_message in gemini_session.receive():
                     received_any = True
+                    server_content = getattr(server_message, "server_content", None)
+                    if getattr(server_content, "interrupted", False):
+                        await socket.send_json({"type": "assistant.interrupted"})
+
                     text = getattr(server_message, "text", None)
                     if isinstance(text, str) and text.strip():
                         await socket.send_json({"type": "assistant.text", "text": text})
