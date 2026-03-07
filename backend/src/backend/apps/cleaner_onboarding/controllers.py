@@ -12,20 +12,30 @@ from backend.apps.cleaner_onboarding.services import (
     CleanerOnboardingConfigurationError,
     CleanerOnboardingDuplicateEmailError,
     CleanerOnboardingService,
+    CleanerOnboardingStorage,
     CleanerOnboardingUploadError,
     CleanerOnboardingValidationError,
     GCSCleanerOnboardingStorage,
+    LocalCleanerOnboardingStorage,
 )
 from backend.apps.users.schemas import LoginResponse
 from backend.apps.users.services import UserService
+from backend.config.base import settings
 
 
 class CleanerOnboardingController(Controller):
     path = "/api/cleaner-onboarding"
 
     @staticmethod
-    def _build_storage() -> GCSCleanerOnboardingStorage:
-        return GCSCleanerOnboardingStorage()
+    def _build_storage() -> CleanerOnboardingStorage:
+        storage_backend = settings.cleaner_onboarding_storage_backend.strip().lower()
+        if storage_backend == "local":
+            return LocalCleanerOnboardingStorage()
+        if storage_backend == "gcs":
+            return GCSCleanerOnboardingStorage()
+        raise CleanerOnboardingConfigurationError.invalid_storage_backend(
+            storage_backend
+        )
 
     @post(path="/apply", status_code=HTTP_201_CREATED)
     async def apply(

@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Self
+from typing import Protocol, Self
 from uuid import uuid4
 
 from advanced_alchemy.exceptions import RepositoryError
@@ -81,6 +81,10 @@ class CleanerOnboardingConfigurationError(CleanerOnboardingError):
     def uploads_not_configured(cls) -> Self:
         return cls("Cleaner onboarding uploads are not configured.")
 
+    @classmethod
+    def invalid_storage_backend(cls, backend: str) -> Self:
+        return cls(f"Unsupported cleaner onboarding storage backend: {backend}.")
+
 
 class CleanerOnboardingUploadError(CleanerOnboardingError):
     @classmethod
@@ -126,6 +130,109 @@ def _sanitize_filename(filename: str) -> str:
     return f"{cleaned_stem}{suffix}"
 
 
+async def _read_upload_payload(
+    *,
+    asset_kind: CleanerOnboardingAssetKind,
+    upload: UploadFile,
+    max_bytes: int,
+) -> tuple[str, str, bytes]:
+    filename = upload.filename
+    if not filename:
+        raise CleanerOnboardingValidationError.required(asset_kind.value)
+
+    content_type = (upload.content_type or "").strip().lower()
+    if content_type not in _ALLOWED_IMAGE_CONTENT_TYPES:
+        raise CleanerOnboardingValidationError.invalid_upload_type()
+
+    file_bytes = await upload.read()
+    if not file_bytes:
+        raise CleanerOnboardingValidationError.upload_empty()
+    if len(file_bytes) > max_bytes:
+        raise CleanerOnboardingValidationError.upload_too_large(max_bytes=max_bytes)
+
+    return filename, content_type, file_bytes
+
+
+def _build_object_name(
+    *,
+    upload_prefix: str,
+    asset_kind: CleanerOnboardingAssetKind,
+    filename: str,
+) -> str:
+    timestamp = datetime.datetime.now(datetime.UTC).strftime("%Y/%m/%d")
+    safe_filename = _sanitize_filename(filename)
+    return (
+        f"{upload_prefix}/{asset_kind.value}/{timestamp}/{uuid4().hex}-{safe_filename}"
+    )
+
+
+class CleanerOnboardingStorage(Protocol):
+    async def upload_asset(
+        self,
+        *,
+        asset_kind: CleanerOnboardingAssetKind,
+        upload: UploadFile,
+        max_bytes: int,
+    ) -> StoredCleanerOnboardingAsset: ...
+
+    async def delete_asset(self, *, object_name: str) -> None: ...
+
+
+class LocalCleanerOnboardingStorage:
+    def __init__(
+        self,
+        *,
+        upload_root: str | Path | None = None,
+        upload_prefix: str | None = None,
+    ) -> None:
+        self._upload_root = upload_root
+        self._upload_prefix = upload_prefix or settings.cleaner_onboarding_upload_prefix
+
+    def _get_upload_root(self) -> Path:
+        configured_root = (
+            self._upload_root or settings.cleaner_onboarding_local_upload_dir
+        )
+        if isinstance(configured_root, Path):
+            return configured_root.expanduser().resolve()
+        if not configured_root.strip():
+            raise CleanerOnboardingConfigurationError.uploads_not_configured()
+        return Path(configured_root).expanduser().resolve()
+
+    async def upload_asset(
+        self,
+        *,
+        asset_kind: CleanerOnboardingAssetKind,
+        upload: UploadFile,
+        max_bytes: int,
+    ) -> StoredCleanerOnboardingAsset:
+        filename, _, file_bytes = await _read_upload_payload(
+            asset_kind=asset_kind,
+            upload=upload,
+            max_bytes=max_bytes,
+        )
+        object_name = _build_object_name(
+            upload_prefix=self._upload_prefix,
+            asset_kind=asset_kind,
+            filename=filename,
+        )
+        file_path = self._get_upload_root() / object_name
+
+        try:
+            await asyncio.to_thread(file_path.parent.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(file_path.write_bytes, file_bytes)
+        except OSError as exc:
+            raise CleanerOnboardingUploadError.unavailable() from exc
+
+        return StoredCleanerOnboardingAsset(
+            object_name=object_name,
+            storage_uri=file_path.as_uri(),
+        )
+
+    async def delete_asset(self, *, object_name: str) -> None:
+        file_path = self._get_upload_root() / object_name
+        await asyncio.to_thread(file_path.unlink, missing_ok=True)
+
+
 class GCSCleanerOnboardingStorage:
     def __init__(
         self,
@@ -148,7 +255,7 @@ class GCSCleanerOnboardingStorage:
         try:
             if self._client is None:
                 self._client = storage.Client()
-        except google_auth_exceptions.DefaultCredentialsError as exc:
+        except (google_auth_exceptions.DefaultCredentialsError, OSError) as exc:
             raise CleanerOnboardingConfigurationError.uploads_not_configured() from exc
         return self._client
 
@@ -159,25 +266,15 @@ class GCSCleanerOnboardingStorage:
         upload: UploadFile,
         max_bytes: int,
     ) -> StoredCleanerOnboardingAsset:
-        filename = upload.filename
-        if not filename:
-            raise CleanerOnboardingValidationError.required(asset_kind.value)
-
-        content_type = (upload.content_type or "").strip().lower()
-        if content_type not in _ALLOWED_IMAGE_CONTENT_TYPES:
-            raise CleanerOnboardingValidationError.invalid_upload_type()
-
-        file_bytes = await upload.read()
-        if not file_bytes:
-            raise CleanerOnboardingValidationError.upload_empty()
-        if len(file_bytes) > max_bytes:
-            raise CleanerOnboardingValidationError.upload_too_large(max_bytes=max_bytes)
-
-        timestamp = datetime.datetime.now(datetime.UTC).strftime("%Y/%m/%d")
-        safe_filename = _sanitize_filename(filename)
-        object_name = (
-            f"{self._upload_prefix}/{asset_kind.value}/{timestamp}/"
-            f"{uuid4().hex}-{safe_filename}"
+        filename, content_type, file_bytes = await _read_upload_payload(
+            asset_kind=asset_kind,
+            upload=upload,
+            max_bytes=max_bytes,
+        )
+        object_name = _build_object_name(
+            upload_prefix=self._upload_prefix,
+            asset_kind=asset_kind,
+            filename=filename,
         )
         bucket_name = self._get_bucket_name()
         blob = self._get_client().bucket(bucket_name).blob(object_name)
@@ -211,7 +308,7 @@ class CleanerOnboardingService:
         *,
         db_session: AsyncSession,
         users_service: UserService,
-        storage: GCSCleanerOnboardingStorage,
+        storage: CleanerOnboardingStorage,
     ) -> None:
         self._db_session = db_session
         self._users_service = users_service

@@ -16,7 +16,10 @@ See the [project root README](../README.md) for setup instructions.
 ## Cleaner Onboarding API
 
 - REST endpoint: `POST /api/cleaner-onboarding/apply`
-- Requires `CLEANER_ONBOARDING_UPLOAD_BUCKET` in `backend/.env` for uploads.
+- Local development defaults to `CLEANER_ONBOARDING_STORAGE_BACKEND=local`,
+  which stores uploads under `backend/.local/cleaner-onboarding`.
+- Use `CLEANER_ONBOARDING_STORAGE_BACKEND=gcs` plus
+  `CLEANER_ONBOARDING_UPLOAD_BUCKET` to test against Google Cloud Storage.
 
 ## Tooling
 

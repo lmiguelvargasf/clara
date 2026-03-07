@@ -147,8 +147,12 @@ task flower:dev
 
     Set `GEMINI_API_KEY` in `backend/.env` to enable the `/api/onboarding/live`
     websocket endpoint used by `/home`.
-    Set `CLEANER_ONBOARDING_UPLOAD_BUCKET` in `backend/.env` to enable
-    cleaner application uploads through `/api/cleaner-onboarding/apply`.
+    Cleaner onboarding uploads default to local filesystem storage through
+    `CLEANER_ONBOARDING_STORAGE_BACKEND=local`, writing into
+    `backend/.local/cleaner-onboarding`.
+    Set `CLEANER_ONBOARDING_STORAGE_BACKEND=gcs` plus
+    `CLEANER_ONBOARDING_UPLOAD_BUCKET` to test `/api/cleaner-onboarding/apply`
+    against Google Cloud Storage.
 
 #### Start services
 

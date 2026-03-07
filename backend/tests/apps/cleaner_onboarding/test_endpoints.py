@@ -1,4 +1,7 @@
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 from advanced_alchemy.exceptions import RepositoryError
@@ -29,6 +32,7 @@ from backend.apps.users.models import (
 from backend.apps.users.services import UserService
 from backend.auth.jwt import jwt_auth
 from backend.config.alchemy import build_connection_string, session_config
+from backend.config.base import settings
 
 pytestmark = pytest.mark.integration
 
@@ -298,3 +302,54 @@ async def test_cleaner_apply_repository_error_cleans_up_uploaded_assets(
         "identity-document/identity.png",
         "profile-picture/profile.png",
     ]
+
+
+@pytest.mark.asyncio
+async def test_cleaner_apply_local_storage_writes_uploaded_files(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(
+        settings,
+        "cleaner_onboarding_storage_backend",
+        "local",
+    )
+    monkeypatch.setattr(
+        settings,
+        "cleaner_onboarding_local_upload_dir",
+        str(tmp_path),
+    )
+    data, files = _build_apply_multipart(email="local-storage-cleaner@example.com")
+
+    response = await rest_client.post(
+        "/api/cleaner-onboarding/apply",
+        data=data,
+        files=files,
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+
+    async with db_sessionmaker() as session:
+        user = await session.scalar(
+            select(UserModel).where(
+                UserModel.email == "local-storage-cleaner@example.com"
+            )
+        )
+        assert user is not None
+        assert user.cleaner_profile is not None
+
+        identity_uri = user.cleaner_profile.identity_document_picture_url
+        profile_uri = user.cleaner_profile.profile_picture_url
+        assert identity_uri is not None
+        assert profile_uri is not None
+
+        identity_path = Path(urlparse(identity_uri).path)
+        profile_path = Path(urlparse(profile_uri).path)
+        assert await asyncio.to_thread(identity_path.is_file)
+        assert await asyncio.to_thread(profile_path.is_file)
+        assert await asyncio.to_thread(identity_path.read_bytes) == b"identity-image"
+        assert await asyncio.to_thread(profile_path.read_bytes) == b"profile-image"
+        assert identity_path.is_relative_to(tmp_path)
+        assert profile_path.is_relative_to(tmp_path)
