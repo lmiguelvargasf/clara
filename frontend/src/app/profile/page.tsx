@@ -369,8 +369,8 @@ export default function ProfilePage() {
   };
 
   const handleCameraCapture = async (file: File) => {
-    await uploadProfilePhoto(file);
     setShowCameraDialog(false);
+    await uploadProfilePhoto(file);
   };
 
   const cleanerStatusCopy = getCleanerStatusCopy(user);

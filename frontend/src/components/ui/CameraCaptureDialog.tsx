@@ -187,6 +187,7 @@ export function CameraCaptureDialog({
     const file = new File([blob], `profile-photo-${Date.now()}.jpg`, {
       type: blob.type || "image/jpeg",
     });
+    stopCameraStream(videoRef);
     await onCapture(file);
   };
 
