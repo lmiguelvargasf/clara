@@ -311,7 +311,7 @@ class UserController(Controller):
         return Response(
             payload,
             media_type=media_type,
-            headers={"Cache-Control": "private, max-age=60"},
+            headers={"Cache-Control": "private, max-age=0, must-revalidate"},
             status_code=200,
         )
 

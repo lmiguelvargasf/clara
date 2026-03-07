@@ -472,6 +472,7 @@ async def test_rest_get_profile_picture_returns_binary_payload(
 
     assert response.status_code == HTTP_200_OK
     assert response.content == b"customer-image"
+    assert response.headers["cache-control"] == "private, max-age=0, must-revalidate"
     assert response.headers["content-type"].startswith("image/png")
 
 
@@ -486,3 +487,63 @@ async def test_rest_get_profile_picture_returns_not_found_without_asset(
     )
 
     assert response.status_code == HTTP_404_NOT_FOUND
+
+
+async def test_rest_update_me_cleaner_phone_requires_cleaner_profile(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        ph = PasswordHasher()
+        cleaner = UserModel(
+            email="broken-cleaner-phone@example.com",
+            password_hash=ph.hash("SecurePassword123!"),
+            first_name="Broken",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        session.add(cleaner)
+        await session.commit()
+        await session.refresh(cleaner)
+
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"phone_number": "+15555550122"},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "Invalid user type configuration" in response.json()["detail"]
+
+
+async def test_rest_update_me_cleaner_bio_requires_cleaner_profile(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        ph = PasswordHasher()
+        cleaner = UserModel(
+            email="broken-cleaner-bio@example.com",
+            password_hash=ph.hash("SecurePassword123!"),
+            first_name="Broken",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        session.add(cleaner)
+        await session.commit()
+        await session.refresh(cleaner)
+
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.patch(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"bio": "Still trying to save a bio."},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "Invalid user type configuration" in response.json()["detail"]

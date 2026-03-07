@@ -495,9 +495,13 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                 "phone_number",
             )
             if user.user_type is UserType.CLEANER:
-                if user.cleaner_profile is not None:
-                    user.cleaner_profile.phone_number = cleaned_phone_number
-                    has_updates = True
+                if user.cleaner_profile is None:
+                    raise UserTypeConfigurationError(
+                        user_type=user.user_type,
+                        is_admin=user.is_admin,
+                    )
+                user.cleaner_profile.phone_number = cleaned_phone_number
+                has_updates = True
             elif user.user_type is UserType.CUSTOMER:
                 if user.customer_profile is None:
                     user.customer_profile = CustomerProfileModel(
@@ -508,11 +512,12 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                     user.customer_profile.phone_number = cleaned_phone_number
                 has_updates = True
 
-        if (
-            bio is not None
-            and user.user_type is UserType.CLEANER
-            and user.cleaner_profile is not None
-        ):
+        if bio is not None and user.user_type is UserType.CLEANER:
+            if user.cleaner_profile is None:
+                raise UserTypeConfigurationError(
+                    user_type=user.user_type,
+                    is_admin=user.is_admin,
+                )
             user.cleaner_profile.bio = bio.strip() or None
             has_updates = True
 

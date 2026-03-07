@@ -82,6 +82,8 @@ export default function NewBookingPage() {
     if (!isReady || !userId) {
       if (isReady && !userId) {
         setUser(null);
+        setLoading(false);
+        setErrorMessage(null);
       }
       return;
     }

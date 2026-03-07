@@ -69,7 +69,7 @@ test.describe("Home Page", () => {
     await page.goto("/bookings/new");
     await expect(
       page.getByRole("heading", {
-        name: /Your Clara booking space is ready for the next task/i,
+        name: /Your Clara booking space is waiting\./i,
       }),
     ).toBeVisible();
   });
