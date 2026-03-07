@@ -1,0 +1,134 @@
+from litestar import Litestar
+from litestar.status_codes import (
+    HTTP_200_OK,
+    HTTP_400_BAD_REQUEST,
+    HTTP_503_SERVICE_UNAVAILABLE,
+)
+from litestar.testing import AsyncTestClient
+
+from backend.apps.cleaning_estimator.schemas import (
+    CleaningAnalysis,
+    CleaningEstimateResponse,
+    CleaningEstimation,
+)
+from backend.apps.cleaning_estimator.services import (
+    CleaningEstimateResult,
+    CleaningEstimatorConfigurationError,
+    CleaningEstimatorResponseError,
+    CleaningEstimatorService,
+)
+
+
+def build_cleaning_estimate() -> CleaningEstimateResponse:
+    return CleaningEstimateResponse(
+        analysis=CleaningAnalysis(
+            room_type="kitchen",
+            room_size="medium",
+            dirt_severity=2,
+            clutter_multiplier=1.2,
+            identified_obstacles=["dishes_in_sink", "items_on_floor"],
+        ),
+        estimation=CleaningEstimation(
+            estimated_time_minutes=75,
+            special_equipment_needed=["heavy_duty_degreaser"],
+        ),
+    )
+
+
+async def test_estimate_cleaning_requires_image_file(
+    test_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await test_client.post("/api/estimate-cleaning", data={})
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.json() == {"status_code": 400, "detail": "Image file is required."}
+
+
+async def test_estimate_cleaning_returns_model_output(
+    test_client: AsyncTestClient[Litestar],
+    mocker,
+) -> None:
+    estimate = build_cleaning_estimate()
+    estimate_mock = mocker.patch.object(
+        CleaningEstimatorService,
+        "estimate_from_upload",
+        mocker.AsyncMock(
+            return_value=CleaningEstimateResult(
+                estimate=estimate,
+                gemini_status_code=200,
+            )
+        ),
+    )
+
+    response = await test_client.post(
+        "/api/estimate-cleaning",
+        files={"image": ("kitchen.jpg", b"fake-image", "image/jpeg")},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.headers["x-gemini-status-code"] == "200"
+    assert response.json() == {
+        "analysis": {
+            "room_type": "kitchen",
+            "room_size": "medium",
+            "dirt_severity": 2,
+            "clutter_multiplier": 1.2,
+            "identified_obstacles": ["dishes_in_sink", "items_on_floor"],
+        },
+        "estimation": {
+            "estimated_time_minutes": 75,
+            "special_equipment_needed": ["heavy_duty_degreaser"],
+        },
+    }
+    assert estimate_mock.await_count == 1
+
+
+async def test_estimate_cleaning_returns_503_for_configuration_errors(
+    test_client: AsyncTestClient[Litestar],
+    mocker,
+) -> None:
+    mocker.patch.object(
+        CleaningEstimatorService,
+        "estimate_from_upload",
+        mocker.AsyncMock(
+            side_effect=CleaningEstimatorConfigurationError.missing_api_key()
+        ),
+    )
+
+    response = await test_client.post(
+        "/api/estimate-cleaning",
+        files={"image": ("kitchen.jpg", b"fake-image", "image/jpeg")},
+    )
+
+    assert response.status_code == HTTP_503_SERVICE_UNAVAILABLE
+    assert response.json() == {
+        "status_code": 503,
+        "detail": "GEMINI_API_KEY is not configured.",
+    }
+
+
+async def test_estimate_cleaning_includes_gemini_status_on_parse_errors(
+    test_client: AsyncTestClient[Litestar],
+    mocker,
+) -> None:
+    mocker.patch.object(
+        CleaningEstimatorService,
+        "estimate_from_upload",
+        mocker.AsyncMock(
+            side_effect=CleaningEstimatorResponseError.invalid_model_response(
+                gemini_status_code=200
+            )
+        ),
+    )
+
+    response = await test_client.post(
+        "/api/estimate-cleaning",
+        files={"image": ("kitchen.jpg", b"fake-image", "image/jpeg")},
+    )
+
+    assert response.status_code == 502
+    assert response.headers["x-gemini-status-code"] == "200"
+    assert response.json() == {
+        "status_code": 502,
+        "detail": "Gemini returned an invalid cleaning estimate response.",
+    }

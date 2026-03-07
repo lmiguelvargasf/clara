@@ -11,15 +11,13 @@ See the [project root README](../README.md) for setup instructions.
 ## Onboarding Live API
 
 - WebSocket endpoint: `ws://localhost:8000/api/onboarding/live`
-- Requires `GEMINI_API_KEY` in `backend/.env` for Gemini Live integration.
+- Requires `GEMINI_API_KEY` in `backend/.env` for Gemini integration.
 
-## Cleaner Onboarding API
+## Cleaning Estimator API
 
-- REST endpoint: `POST /api/cleaner-onboarding/apply`
-- Local development defaults to `CLEANER_ONBOARDING_STORAGE_BACKEND=local`,
-  which stores uploads under `backend/.local/cleaner-onboarding`.
-- Use `CLEANER_ONBOARDING_STORAGE_BACKEND=gcs` plus
-  `CLEANER_ONBOARDING_UPLOAD_BUCKET` to test against Google Cloud Storage.
+- HTTP endpoint: `POST http://localhost:8000/api/estimate-cleaning`
+- Accepts `multipart/form-data` with an `image` file field
+  (`jpg`, `png`, `heic`, `heif`).
 
 ## Tooling
 

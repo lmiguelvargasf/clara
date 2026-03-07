@@ -1,21 +1,13 @@
-export type RestUserType = "admin" | "customer" | "cleaner";
-
-export type RestCleanerProfileSummary = {
-  background_check_status: "verified" | "pending" | "rejected";
-};
-
-export type User = {
+type RestUser = {
   id: number;
   email: string;
   first_name: string;
   last_name: string;
-  user_type: RestUserType;
-  cleaner_profile: RestCleanerProfileSummary | null;
 };
 
 type RestLoginResponse = {
   token: string;
-  user: User;
+  user: RestUser;
   reactivated: boolean;
 };
 
@@ -32,6 +24,34 @@ type RestCursorPage<T> = {
   };
 };
 
+export type CleaningEstimateAnalysis = {
+  room_type: string;
+  room_size: "small" | "medium" | "large";
+  dirt_severity: 1 | 2 | 3;
+  clutter_multiplier: 1 | 1.2 | 1.5;
+  identified_obstacles: string[];
+};
+
+export type CleaningEstimateEstimation = {
+  estimated_time_minutes: number;
+  special_equipment_needed: string[];
+};
+
+export type CleaningEstimateResponse = {
+  analysis: CleaningEstimateAnalysis;
+  estimation: CleaningEstimateEstimation;
+};
+
+export type CleaningEstimateDebugInfo = {
+  backendStatusCode: number;
+  geminiStatusCode: number | null;
+};
+
+export type CleaningEstimateResult = {
+  estimate: CleaningEstimateResponse;
+  debug: CleaningEstimateDebugInfo;
+};
+
 export const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
 
 const restEndpoint =
@@ -39,32 +59,14 @@ const restEndpoint =
 const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
 const AUTH_TOKEN_STORAGE_KEY = "token";
 const AUTH_USER_ID_STORAGE_KEY = "userId";
-const AUTH_USER_TYPE_STORAGE_KEY = "userType";
-const VALID_USER_TYPES = new Set<RestUserType>([
-  "admin",
-  "customer",
-  "cleaner",
-]);
 
 function canUseWebStorage(): boolean {
   return typeof window !== "undefined";
 }
 
-function isRestUserType(value: string): value is RestUserType {
-  return VALID_USER_TYPES.has(value as RestUserType);
-}
-
-function parseStoredUserType(value: string | null): RestUserType | null {
-  if (!value || !isRestUserType(value)) {
-    return null;
-  }
-  return value;
-}
-
 function readLegacyAuthFromLocalStorage(): {
   token: string;
   userId: string | null;
-  userType: RestUserType | null;
 } | null {
   if (!canUseWebStorage()) {
     return null;
@@ -76,27 +78,19 @@ function readLegacyAuthFromLocalStorage(): {
   }
 
   const userId = localStorage.getItem(AUTH_USER_ID_STORAGE_KEY);
-  const userType = parseStoredUserType(
-    localStorage.getItem(AUTH_USER_TYPE_STORAGE_KEY),
-  );
   sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
   if (userId) {
     sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, userId);
   }
-  if (userType) {
-    sessionStorage.setItem(AUTH_USER_TYPE_STORAGE_KEY, userType);
-  }
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
-  localStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
 
-  return { token, userId, userType };
+  return { token, userId };
 }
 
 export function storeAuthSession(input: {
   token: string;
   userId: string;
-  userType?: RestUserType | null;
 }): void {
   if (!canUseWebStorage()) {
     return;
@@ -105,15 +99,8 @@ export function storeAuthSession(input: {
   // Use sessionStorage to reduce long-lived token persistence on shared devices.
   sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, input.token);
   sessionStorage.setItem(AUTH_USER_ID_STORAGE_KEY, input.userId);
-  const userType = parseStoredUserType(input.userType ?? null);
-  if (userType) {
-    sessionStorage.setItem(AUTH_USER_TYPE_STORAGE_KEY, userType);
-  } else {
-    sessionStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
-  }
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
-  localStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
   window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
 }
 
@@ -129,22 +116,6 @@ export function getStoredUserId(): string | null {
 
   const legacyAuth = readLegacyAuthFromLocalStorage();
   return legacyAuth?.userId ?? null;
-}
-
-export function getStoredUserType(): RestUserType | null {
-  if (!canUseWebStorage()) {
-    return null;
-  }
-
-  const sessionUserType = parseStoredUserType(
-    sessionStorage.getItem(AUTH_USER_TYPE_STORAGE_KEY),
-  );
-  if (sessionUserType) {
-    return sessionUserType;
-  }
-
-  const legacyAuth = readLegacyAuthFromLocalStorage();
-  return legacyAuth?.userType ?? null;
 }
 
 export function getStoredAuthToken(): string | null {
@@ -176,11 +147,29 @@ export function clearStoredAuth(): void {
 
   sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   sessionStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
-  sessionStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
   localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   localStorage.removeItem(AUTH_USER_ID_STORAGE_KEY);
-  localStorage.removeItem(AUTH_USER_TYPE_STORAGE_KEY);
   window.dispatchEvent(new Event(AUTH_STATE_CHANGED_EVENT));
+}
+
+function parseOptionalIntegerHeader(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+export class CleaningEstimateRequestError extends Error {
+  backendStatusCode: number;
+  geminiStatusCode: number | null;
+
+  constructor(message: string, debug: CleaningEstimateDebugInfo) {
+    super(message);
+    this.name = "CleaningEstimateRequestError";
+    this.backendStatusCode = debug.backendStatusCode;
+    this.geminiStatusCode = debug.geminiStatusCode;
+  }
 }
 
 async function restRequest<T>(
@@ -251,45 +240,7 @@ export async function restRegister(input: {
   });
 }
 
-export async function restApplyCleaner(input: {
-  firstName: string;
-  lastName: string;
-  email: string;
-  phoneNumber: string;
-  password: string;
-  passwordConfirmation: string;
-  identityDocumentNumber: string;
-  identityDocumentPicture: File;
-  profilePicture?: File | null;
-  backgroundCheckConsent: boolean;
-  bio?: string;
-}): Promise<RestLoginResponse> {
-  const formData = new FormData();
-  formData.set("first_name", input.firstName);
-  formData.set("last_name", input.lastName);
-  formData.set("email", input.email);
-  formData.set("phone_number", input.phoneNumber);
-  formData.set("password", input.password);
-  formData.set("password_confirmation", input.passwordConfirmation);
-  formData.set("identity_document_number", input.identityDocumentNumber);
-  formData.set(
-    "background_check_consent",
-    input.backgroundCheckConsent ? "true" : "false",
-  );
-  formData.set("identity_document_picture", input.identityDocumentPicture);
-  if (input.profilePicture) {
-    formData.set("profile_picture", input.profilePicture);
-  }
-  if (input.bio?.trim()) {
-    formData.set("bio", input.bio.trim());
-  }
-  return restRequest("/cleaner-onboarding/apply", {
-    method: "POST",
-    body: formData,
-  });
-}
-
-export async function restGetMe(): Promise<User> {
+export async function restGetMe(): Promise<RestUser> {
   return restRequest("/users/me");
 }
 
@@ -298,7 +249,7 @@ export async function restUpdateMe(input: {
   firstName: string;
   lastName: string;
   password?: string;
-}): Promise<User> {
+}): Promise<RestUser> {
   return restRequest("/users/me", {
     method: "PATCH",
     body: JSON.stringify({
@@ -316,14 +267,14 @@ export async function restSoftDeleteMe(): Promise<RestDeleteResponse> {
   });
 }
 
-export async function restGetUserById(userId: string): Promise<User> {
+export async function restGetUserById(userId: string): Promise<RestUser> {
   return restRequest(`/users/${encodeURIComponent(userId)}`);
 }
 
 export async function restGetUsersPage(params: {
   limit?: number;
   cursor?: string | null;
-}): Promise<RestCursorPage<User>> {
+}): Promise<RestCursorPage<RestUser>> {
   const searchParams = new URLSearchParams();
   if (params.limit) {
     searchParams.set("limit", String(params.limit));
@@ -335,9 +286,38 @@ export async function restGetUsersPage(params: {
   return restRequest(`/users${suffix ? `?${suffix}` : ""}`);
 }
 
-export function getPostAuthRedirect(user: Pick<User, "user_type">): string {
-  if (user.user_type === "cleaner") {
-    return "/cleaner/application-status";
+export async function restEstimateCleaning(input: {
+  image: File;
+}): Promise<CleaningEstimateResult> {
+  const formData = new FormData();
+  formData.append("image", input.image);
+
+  const response = await fetch(`${normalizedRestEndpoint}/estimate-cleaning`, {
+    method: "POST",
+    body: formData,
+  });
+
+  const contentType = response.headers.get("content-type") ?? "";
+  const hasJson = contentType.includes("application/json");
+  const payload = hasJson ? await response.json() : null;
+  const debug = {
+    backendStatusCode: response.status,
+    geminiStatusCode: parseOptionalIntegerHeader(
+      response.headers.get("x-gemini-status-code"),
+    ),
+  } satisfies CleaningEstimateDebugInfo;
+
+  if (!response.ok) {
+    const detail =
+      payload && typeof payload === "object" && "detail" in payload
+        ? (payload as { detail?: unknown }).detail
+        : null;
+    const message = typeof detail === "string" ? detail : "Request failed.";
+    throw new CleaningEstimateRequestError(message, debug);
   }
-  return "/";
+
+  return {
+    estimate: payload as CleaningEstimateResponse,
+    debug,
+  };
 }
