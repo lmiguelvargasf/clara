@@ -5,6 +5,7 @@ locals {
     "iam.googleapis.com",
     "secretmanager.googleapis.com",
     "sqladmin.googleapis.com",
+    "storage.googleapis.com",
   ])
 
   service_slug = lower(replace(var.service_name, "_", "-"))
@@ -12,6 +13,11 @@ locals {
 
   compute_vm_instance_name = substr("${local.name_prefix}-vm", 0, 63)
   cloud_sql_instance_name  = substr("${local.name_prefix}-db", 0, 98)
+  cleaner_upload_bucket_name = substr(
+    replace(lower("${var.project_id}-${local.name_prefix}-cleaner-uploads"), "_", "-"),
+    0,
+    63,
+  )
 
   runtime_service_account_id = trimsuffix(
     substr(replace("${local.name_prefix}-run", "_", "-"), 0, 30),
@@ -85,6 +91,33 @@ module "iam" {
   ])
 
   depends_on = [google_project_service.required]
+}
+
+resource "google_storage_bucket" "cleaner_onboarding_uploads" {
+  project                     = var.project_id
+  name                        = local.cleaner_upload_bucket_name
+  location                    = var.region
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+
+  lifecycle_rule {
+    condition {
+      age = 30
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_storage_bucket_iam_member" "cleaner_onboarding_runtime_access" {
+  bucket = google_storage_bucket.cleaner_onboarding_uploads.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${module.iam.service_account_email}"
 }
 
 module "cloud_sql" {
@@ -167,6 +200,7 @@ module "compute_vm" {
   jwt_secret_id               = module.secrets.secret_ids["jwt_secret"]
   admin_session_secret_id     = module.secrets.secret_ids["admin_session"]
   gemini_api_key_secret_id    = module.secrets.secret_ids["gemini_api_key"]
+  cleaner_onboarding_upload_bucket = google_storage_bucket.cleaner_onboarding_uploads.name
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
   celery_broker_url       = var.celery_broker_url
@@ -182,6 +216,8 @@ module "compute_vm" {
     module.iam,
     module.postgis,
     module.secrets,
+    google_storage_bucket.cleaner_onboarding_uploads,
+    google_storage_bucket_iam_member.cleaner_onboarding_runtime_access,
   ]
 }
 

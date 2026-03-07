@@ -1,11 +1,19 @@
 from msgspec import Struct
 
+from .models import CleanerBackgroundCheckStatus, UserType
+
+
+class CleanerProfileSummary(Struct):
+    background_check_status: CleanerBackgroundCheckStatus
+
 
 class UserResponse(Struct):
     id: int
     email: str
     first_name: str
     last_name: str
+    user_type: UserType
+    cleaner_profile: CleanerProfileSummary | None = None
 
 
 class UserCreate(Struct):

@@ -14,6 +14,8 @@ describe("UserCard", () => {
       email: "test@example.com",
       first_name: "Test",
       last_name: "User",
+      user_type: "customer",
+      cleaner_profile: null,
     });
 
     render(<UserCard userId="1" />);

@@ -46,6 +46,7 @@ function buildUseOnboardingLiveState(overrides?: {
 beforeEach(() => {
   pushMock.mockReset();
   mockedUseOnboardingLive.mockReset();
+  sessionStorage.clear();
 });
 
 test("renders onboarding layout and supports mobile tab switching", () => {
