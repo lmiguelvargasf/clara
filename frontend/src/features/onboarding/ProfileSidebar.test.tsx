@@ -40,6 +40,27 @@ test("keeps create account disabled until required profile fields are complete",
   });
 });
 
+test("exposes accessible completion semantics and field-specific input attributes", () => {
+  renderSidebar({});
+
+  expect(
+    screen.getByRole("progressbar", { name: /Profile completion/i }),
+  ).toHaveAttribute("aria-valuenow", "0");
+
+  expect(screen.getByLabelText(/First name/i)).toHaveAttribute(
+    "autocomplete",
+    "given-name",
+  );
+  expect(screen.getByLabelText(/Last name/i)).toHaveAttribute(
+    "autocomplete",
+    "family-name",
+  );
+  expect(screen.getByLabelText(/Email/i)).toHaveAttribute("type", "email");
+  expect(screen.getByLabelText(/Email/i)).toHaveAttribute("inputmode", "email");
+  expect(screen.getByLabelText(/Phone/i)).toHaveAttribute("type", "tel");
+  expect(screen.getByLabelText(/Phone/i)).toHaveAttribute("inputmode", "tel");
+});
+
 test("validates password inputs and submits trimmed password values", async () => {
   const { onSubmitAccount } = renderSidebar();
 

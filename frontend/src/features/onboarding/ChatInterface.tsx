@@ -109,6 +109,7 @@ export default function ChatInterface({
       <div className="shrink-0 border-t border-stone-200/80 bg-white/92 p-4 backdrop-blur sm:p-6">
         <div className="mx-auto max-w-3xl rounded-[28px] border border-stone-200 bg-white p-3 shadow-[0_18px_45px_rgba(15,34,39,0.08)]">
           <textarea
+            aria-label="Account details message"
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
             onKeyDown={(event) => {

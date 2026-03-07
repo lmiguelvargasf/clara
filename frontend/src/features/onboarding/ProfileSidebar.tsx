@@ -22,15 +22,30 @@ const requiredFields: Array<keyof OnboardingProfile> = [
 ];
 
 type FieldConfig = {
+  autoComplete?: string;
+  inputMode?: "email" | "tel" | "text";
   key: keyof OnboardingProfile;
   label: string;
+  type?: "email" | "tel" | "text";
 };
 
 const fieldConfigs: FieldConfig[] = [
-  { key: "first_name", label: "First name" },
-  { key: "last_name", label: "Last name" },
-  { key: "email", label: "Email" },
-  { key: "phone", label: "Phone" },
+  { key: "first_name", label: "First name", autoComplete: "given-name" },
+  { key: "last_name", label: "Last name", autoComplete: "family-name" },
+  {
+    key: "email",
+    label: "Email",
+    type: "email",
+    inputMode: "email",
+    autoComplete: "email",
+  },
+  {
+    key: "phone",
+    label: "Phone",
+    type: "tel",
+    inputMode: "tel",
+    autoComplete: "tel",
+  },
 ];
 
 export default function ProfileSidebar({
@@ -130,7 +145,15 @@ export default function ProfileSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <div className="mb-5 rounded-[24px] border border-stone-200 bg-stone-50 p-4">
-          <div className="h-2 rounded-full bg-white">
+          <div
+            aria-label="Profile completion"
+            aria-valuemax={requiredFields.length}
+            aria-valuemin={0}
+            aria-valuenow={completedFieldCount}
+            aria-valuetext={`${completedFieldCount} of ${requiredFields.length} fields completed`}
+            className="h-2 rounded-full bg-white"
+            role="progressbar"
+          >
             <div
               className="h-full rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] transition-all"
               style={{
@@ -160,6 +183,9 @@ export default function ProfileSidebar({
                   {isRequired ? " *" : ""}
                 </span>
                 <input
+                  autoComplete={fieldConfig.autoComplete}
+                  inputMode={fieldConfig.inputMode}
+                  type={fieldConfig.type ?? "text"}
                   value={value}
                   onChange={(event) => {
                     const nextValue = event.target.value;

@@ -26,7 +26,9 @@ test("rejects empty messages and sends trimmed text", () => {
 
   expect(screen.getByText("Start with your voice.")).toBeInTheDocument();
 
-  const input = screen.getByPlaceholderText(
+  const input = screen.getByLabelText("Account details message");
+  expect(input).toHaveAttribute(
+    "placeholder",
     "If you prefer typing, share the account details Clara needs...",
   );
   const sendButton = screen.getByRole("button", { name: "Send" });
@@ -46,9 +48,7 @@ test("rejects empty messages and sends trimmed text", () => {
 test("handles Enter and Shift+Enter keyboard behavior", () => {
   const { onSendText } = renderChat();
 
-  const input = screen.getByPlaceholderText(
-    "If you prefer typing, share the account details Clara needs...",
-  );
+  const input = screen.getByLabelText("Account details message");
 
   fireEvent.change(input, { target: { value: "First message" } });
   fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
