@@ -24,11 +24,13 @@ function renderChat(overrides?: Partial<ChatInterfaceProps>) {
 test("rejects empty messages and sends trimmed text", () => {
   const { onSendText } = renderChat();
 
-  expect(
-    screen.getByText("Clara is ready. Introduce yourself to begin onboarding."),
-  ).toBeInTheDocument();
+  expect(screen.getByText("Start with your voice.")).toBeInTheDocument();
 
-  const input = screen.getByPlaceholderText("Type your response...");
+  const input = screen.getByLabelText("Account details message");
+  expect(input).toHaveAttribute(
+    "placeholder",
+    "If you prefer typing, share the account details Clara needs...",
+  );
   const sendButton = screen.getByRole("button", { name: "Send" });
 
   fireEvent.change(input, { target: { value: "   " } });
@@ -46,7 +48,7 @@ test("rejects empty messages and sends trimmed text", () => {
 test("handles Enter and Shift+Enter keyboard behavior", () => {
   const { onSendText } = renderChat();
 
-  const input = screen.getByPlaceholderText("Type your response...");
+  const input = screen.getByLabelText("Account details message");
 
   fireEvent.change(input, { target: { value: "First message" } });
   fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
@@ -61,7 +63,7 @@ test("handles Enter and Shift+Enter keyboard behavior", () => {
 test("toggles voice controls based on active state", () => {
   const { onToggleVoice, rerender } = renderChat();
 
-  fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start with voice" }));
   expect(onToggleVoice).toHaveBeenCalledTimes(1);
 
   rerender(

@@ -15,7 +15,7 @@ export default function NewBookingPage() {
           be added in a follow-up task.
         </p>
         <Link
-          href="/home"
+          href="/"
           className="mt-6 inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Back to onboarding

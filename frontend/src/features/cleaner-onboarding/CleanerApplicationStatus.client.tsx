@@ -127,7 +127,7 @@ export default function CleanerApplicationStatus() {
                 This area is reserved for cleaner applications.
               </p>
               <Link
-                href="/home"
+                href="/"
                 className="inline-flex rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
               >
                 Back to home
