@@ -80,6 +80,78 @@ class MockWebSocket {
 
 type MockWebSocketEvent = Record<string, never> | { data: string };
 
+class MockAudioBuffer {
+  static instances: MockAudioBuffer[] = [];
+
+  readonly length: number;
+  readonly sampleRate: number;
+  channels: Array<Float32Array>;
+
+  constructor({
+    length,
+    sampleRate,
+    numberOfChannels,
+  }: {
+    length: number;
+    sampleRate: number;
+    numberOfChannels: number;
+  }) {
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.channels = Array.from({ length: numberOfChannels }, () => {
+      return new Float32Array(length);
+    });
+    MockAudioBuffer.instances.push(this);
+  }
+
+  get duration() {
+    return this.length / this.sampleRate;
+  }
+
+  getChannelData(channelNumber: number) {
+    return this.channels[channelNumber] ?? new Float32Array();
+  }
+}
+
+class MockAudioBufferSource {
+  static instances: MockAudioBufferSource[] = [];
+
+  buffer: MockAudioBuffer | null = null;
+  onended: (() => void) | null = null;
+  readonly start = vi.fn();
+  readonly stop = vi.fn(() => {
+    this.onended?.();
+  });
+  readonly connect = vi.fn();
+  readonly disconnect = vi.fn();
+
+  constructor() {
+    MockAudioBufferSource.instances.push(this);
+  }
+}
+
+class MockAudioContext {
+  static instances: MockAudioContext[] = [];
+
+  readonly destination = {};
+  readonly sampleRate: number;
+  currentTime = 0;
+  readonly close = vi.fn(async () => {});
+
+  constructor(options?: { sampleRate?: number }) {
+    this.sampleRate = options?.sampleRate ?? 24_000;
+    MockAudioContext.instances.push(this);
+  }
+
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number) {
+    return new MockAudioBuffer({ length, sampleRate, numberOfChannels });
+  }
+
+  createBufferSource() {
+    return new MockAudioBufferSource();
+  }
+}
+
 function HookHarness({
   onAccountCreated,
 }: {
@@ -125,6 +197,9 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   MockWebSocket.instances = [];
+  MockAudioBuffer.instances = [];
+  MockAudioBufferSource.instances = [];
+  MockAudioContext.instances = [];
   vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(false);
   vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
 });
@@ -396,4 +471,95 @@ test("keeps voice active while reconnecting after socket loss", async () => {
   expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
   expect(startPcm16Recorder).toHaveBeenCalledTimes(1);
   expect(stopRecorder).not.toHaveBeenCalled();
+});
+
+test("clears queued assistant audio when Gemini interrupts playback", async () => {
+  vi.stubGlobal(
+    "AudioContext",
+    MockAudioContext as unknown as typeof AudioContext,
+  );
+
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  const audioChunk = {
+    type: "assistant.audio.chunk",
+    data: "AAAAAA==",
+    mime_type: "audio/pcm;rate=24000",
+  };
+
+  await act(async () => {
+    ws.message(audioChunk);
+    await Promise.resolve();
+  });
+
+  await act(async () => {
+    ws.message(audioChunk);
+    await Promise.resolve();
+  });
+
+  expect(MockAudioBufferSource.instances).toHaveLength(2);
+
+  act(() => {
+    ws.message({ type: "assistant.interrupted" });
+  });
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(MockAudioBufferSource.instances[0]?.stop).toHaveBeenCalledTimes(1);
+  expect(MockAudioBufferSource.instances[1]?.stop).toHaveBeenCalledTimes(1);
+  expect(MockAudioContext.instances[0]?.close).toHaveBeenCalledTimes(1);
+  expect(MockAudioBufferSource.instances).toHaveLength(2);
+});
+
+test("schedules assistant audio chunks against a rolling next start time", async () => {
+  vi.stubGlobal(
+    "AudioContext",
+    MockAudioContext as unknown as typeof AudioContext,
+  );
+
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  const pcmBytes = Uint8Array.from([255, 127, 0, 128, 0, 64, 0, 192]);
+
+  await act(async () => {
+    ws.message({
+      type: "assistant.audio.chunk",
+      data: Buffer.from(pcmBytes).toString("base64"),
+      mime_type: "audio/pcm;rate=48000",
+    });
+    await Promise.resolve();
+  });
+
+  await act(async () => {
+    ws.message({
+      type: "assistant.audio.chunk",
+      data: Buffer.from(pcmBytes).toString("base64"),
+      mime_type: "audio/pcm;rate=48000",
+    });
+    await Promise.resolve();
+  });
+
+  expect(MockAudioContext.instances[0]?.sampleRate).toBe(48_000);
+  expect(MockAudioBuffer.instances[0]?.sampleRate).toBe(48_000);
+  expect(MockAudioBuffer.instances[1]?.sampleRate).toBe(48_000);
+  expect(MockAudioBufferSource.instances[0]?.start).toHaveBeenCalledWith(0.05);
+  expect(MockAudioBufferSource.instances[1]?.start).toHaveBeenCalledWith(
+    0.05 + (MockAudioBuffer.instances[0]?.duration ?? 0),
+  );
+  expect(
+    Array.from(MockAudioBuffer.instances[0]?.getChannelData(0) ?? []),
+  ).toEqual([32767 / 32768, -1, 0.5, -0.5]);
 });
