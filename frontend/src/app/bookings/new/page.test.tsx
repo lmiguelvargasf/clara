@@ -46,6 +46,7 @@ test("renders the booking placeholder with the signed-in profile hub", async () 
     last_name: "Doe",
     user_type: "customer",
     phone_number: "+15555550123",
+    profile_picture_url: null,
     bio: null,
     cleaner_profile: null,
   });
@@ -65,5 +66,6 @@ test("renders the booking placeholder with the signed-in profile hub", async () 
   expect(screen.getByText("Your profile")).toBeInTheDocument();
   expect(screen.getByText("+15555550123")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
 }, 10000);

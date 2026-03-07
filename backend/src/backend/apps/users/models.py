@@ -105,6 +105,22 @@ class UserModel(SoftDeleteMixin, IdentityAuditBase):
     def bio(self) -> str | None:
         return self.cleaner_profile.bio if self.cleaner_profile else None
 
+    @property
+    def profile_picture_url(self) -> str | None:
+        if self.user_type is UserType.CLEANER:
+            return (
+                self.cleaner_profile.profile_picture_url
+                if self.cleaner_profile
+                else None
+            )
+        if self.user_type is UserType.CUSTOMER:
+            return (
+                self.customer_profile.profile_picture_url
+                if self.customer_profile
+                else None
+            )
+        return None
+
 
 class CustomerProfileModel(IdentityAuditBase):
     __tablename__ = "customer_profile"

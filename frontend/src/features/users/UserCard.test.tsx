@@ -16,6 +16,7 @@ describe("UserCard", () => {
       last_name: "User",
       user_type: "customer",
       phone_number: null,
+      profile_picture_url: null,
       bio: null,
       cleaner_profile: null,
     });

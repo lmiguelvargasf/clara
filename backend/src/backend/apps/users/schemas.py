@@ -14,6 +14,7 @@ class UserResponse(Struct):
     last_name: str
     user_type: UserType
     phone_number: str | None = None
+    profile_picture_url: str | None = None
     bio: str | None = None
     cleaner_profile: CleanerProfileSummary | None = None
 

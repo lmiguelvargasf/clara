@@ -521,6 +521,37 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
 
         return user
 
+    async def set_profile_picture_url(
+        self,
+        *,
+        db_session: AsyncSession,
+        user: UserModel,
+        profile_picture_url: str | None,
+    ) -> UserModel:
+        if user.user_type is UserType.CLEANER:
+            if user.cleaner_profile is None:
+                raise UserTypeConfigurationError(
+                    user_type=user.user_type,
+                    is_admin=user.is_admin,
+                )
+            user.cleaner_profile.profile_picture_url = profile_picture_url
+        elif user.user_type is UserType.CUSTOMER:
+            if user.customer_profile is None:
+                user.customer_profile = CustomerProfileModel(
+                    profile_picture_url=profile_picture_url,
+                    status=CustomerStatus.ACTIVE,
+                )
+            else:
+                user.customer_profile.profile_picture_url = profile_picture_url
+        else:
+            raise UserTypeConfigurationError(
+                user_type=user.user_type,
+                is_admin=user.is_admin,
+            )
+
+        await db_session.commit()
+        return user
+
     async def soft_delete_user(
         self,
         *,

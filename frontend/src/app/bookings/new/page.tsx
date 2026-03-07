@@ -1,22 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import { restGetMe, type User } from "@/lib/restClient";
 
 type ProfileField = {
   isMissing?: boolean;
   label: string;
   value: string;
-};
-
-type ProfileCheckpoint = {
-  isComplete: boolean;
-  label: string;
 };
 
 function getDisplayName(user: User | null): string {
@@ -37,14 +34,7 @@ function getMonogram(user: User | null): string {
 }
 
 function getProfileFields(user: User): ProfileField[] {
-  const displayName = getDisplayName(user);
-
   return [
-    {
-      isMissing: !displayName,
-      label: "Full name",
-      value: displayName || "Add your name in profile",
-    },
     {
       label: "Email",
       value: user.email,
@@ -54,28 +44,32 @@ function getProfileFields(user: User): ProfileField[] {
       label: "Phone number",
       value: user.phone_number?.trim() || "Add your phone number",
     },
-    {
-      label: "Account",
-      value: "Customer",
-    },
   ];
 }
 
-function getProfileCheckpoints(user: User | null): ProfileCheckpoint[] {
-  return [
-    {
-      label: "Name on file",
-      isComplete: Boolean(getDisplayName(user)),
-    },
-    {
-      label: "Email confirmed",
-      isComplete: Boolean(user?.email?.trim()),
-    },
-    {
-      label: "Phone number added",
-      isComplete: Boolean(user?.phone_number?.trim()),
-    },
-  ];
+function getRecommendedItems(user: User | null): string[] {
+  if (!user) {
+    return [];
+  }
+
+  const items: string[] = [];
+  if (!user.phone_number?.trim()) {
+    items.push("a phone number");
+  }
+  if (!user.profile_picture_url) {
+    items.push("a profile photo");
+  }
+  return items;
+}
+
+function formatList(items: string[]): string {
+  if (items.length <= 1) {
+    return items[0] ?? "";
+  }
+  if (items.length === 2) {
+    return `${items[0]} and ${items[1]}`;
+  }
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
 export default function NewBookingPage() {
@@ -126,12 +120,13 @@ export default function NewBookingPage() {
     };
   }, [isReady, userId]);
 
-  const profileCheckpoints = getProfileCheckpoints(user);
-  const missingProfileLabels = profileCheckpoints
-    .filter((item) => !item.isComplete)
-    .map((item) => item.label.toLowerCase());
   const displayName = getDisplayName(user);
   const headingName = user?.first_name?.trim() || displayName || "there";
+  const recommendedItems = getRecommendedItems(user);
+  const { imageUrl: profilePictureSrc } = useProfilePicture({
+    enabled: Boolean(user?.profile_picture_url && userId),
+    refreshKey: 0,
+  });
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -188,11 +183,11 @@ export default function NewBookingPage() {
             {isReady && userType === "cleaner" ? (
               <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
-                  Booking is reserved for customer accounts
+                  Booking is not available here yet
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                  Cleaner accounts use the application-status and profile
-                  surfaces instead of the customer booking area.
+                  Clara keeps this area focused on the booking flow, so the
+                  cleaner path stays anchored in profile and application status.
                 </p>
               </section>
             ) : null}
@@ -239,9 +234,20 @@ export default function NewBookingPage() {
             {user ? (
               <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-lg font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
-                    {getMonogram(user)}
-                  </div>
+                  {profilePictureSrc ? (
+                    <Image
+                      src={profilePictureSrc}
+                      alt={`${displayName || user.email} profile`}
+                      width={64}
+                      height={64}
+                      unoptimized={true}
+                      className="h-16 w-16 rounded-[24px] object-cover shadow-[0_18px_40px_rgba(15,118,110,0.18)]"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-lg font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
+                      {getMonogram(user)}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
                       Your profile
@@ -277,13 +283,13 @@ export default function NewBookingPage() {
               </section>
             ) : null}
 
-            {user && missingProfileLabels.length > 0 ? (
+            {user && recommendedItems.length > 0 ? (
               <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
-                  Recommended before booking
+                  Nice to add
                 </p>
                 <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
-                  Add {missingProfileLabels.join(", ")}.
+                  Add {formatList(recommendedItems)}.
                 </p>
                 <p className="mt-3 text-sm leading-6 text-slate-600">
                   These details help Clara keep the booking handoff clean once
@@ -304,7 +310,7 @@ export default function NewBookingPage() {
               logoutRedirectHref="/"
               showPrimaryLink={false}
               showProfileLink={!user}
-              title="Clara shortcuts"
+              title="Shortcuts"
               userTypeOverride={user?.user_type ?? null}
             />
           </aside>

@@ -46,6 +46,7 @@ test("renders the pending cleaner application state with profile and logout acce
     last_name: "Cleaner",
     user_type: "cleaner",
     phone_number: "+15555550188",
+    profile_picture_url: null,
     bio: "Reliable and detail-oriented.",
     cleaner_profile: {
       background_check_status: "pending",
@@ -65,6 +66,7 @@ test("renders the pending cleaner application state with profile and logout acce
   expect(
     await screen.findByRole("link", { name: "Profile" }),
   ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Log out" }),
   ).toBeInTheDocument();

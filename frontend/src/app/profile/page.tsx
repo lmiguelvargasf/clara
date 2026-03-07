@@ -1,17 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useState } from "react";
 
 import { ConfirmDialog, ErrorMessage, Toast } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import {
   clearStoredAuth,
-  type RestUserType,
   restGetMe,
   restSoftDeleteMe,
   restUpdateMe,
+  restUploadMyProfilePicture,
   type User,
 } from "@/lib/restClient";
 
@@ -22,11 +24,6 @@ type FormState = {
   lastName: string;
   password: string;
   phoneNumber: string;
-};
-
-type ProfileCheckpoint = {
-  isComplete: boolean;
-  label: string;
 };
 
 type SummaryField = {
@@ -89,45 +86,6 @@ function getMonogram(
   return input?.email?.[0]?.toUpperCase() ?? "C";
 }
 
-function getProfileCheckpoints(
-  userType: RestUserType | null,
-  formState: FormState,
-): ProfileCheckpoint[] {
-  const items: ProfileCheckpoint[] = [
-    {
-      label: "Full name",
-      isComplete: getDisplayName(formState).length > 0,
-    },
-    {
-      label: "Email",
-      isComplete: formState.email.trim().length > 0,
-    },
-    {
-      label: "Phone number",
-      isComplete: formState.phoneNumber.trim().length > 0,
-    },
-  ];
-
-  if (userType === "cleaner") {
-    items.push({
-      label: "Short bio",
-      isComplete: formState.bio.trim().length > 0,
-    });
-  }
-
-  return items;
-}
-
-function getRoleTitle(userType: RestUserType | null): string {
-  if (userType === "cleaner") {
-    return "Cleaner account";
-  }
-  if (userType === "admin") {
-    return "Admin account";
-  }
-  return "Customer account";
-}
-
 function getCleanerStatusCopy(user: User | null): string | null {
   if (user?.user_type !== "cleaner") {
     return null;
@@ -151,19 +109,10 @@ function getSummaryFields(
     return [];
   }
 
-  const baseFields: SummaryField[] = [
-    {
-      label: "Email",
-      value: formState.email || user.email,
-    },
-    {
-      label: "Account",
-      value: getRoleTitle(user.user_type),
-    },
-  ];
+  const baseFields: SummaryField[] = [];
 
   if (formState.phoneNumber.trim()) {
-    baseFields.splice(1, 0, {
+    baseFields.push({
       label: "Phone number",
       value: formState.phoneNumber,
     });
@@ -174,9 +123,47 @@ function getSummaryFields(
       label: "Background check",
       value: getCleanerStatusCopy(user) ?? "Application under review",
     });
+    if (formState.bio.trim()) {
+      baseFields.push({
+        label: "Short bio",
+        value: formState.bio,
+      });
+    }
   }
 
   return baseFields;
+}
+
+function getRecommendedItems(
+  user: User | null,
+  formState: FormState,
+): string[] {
+  if (!user) {
+    return [];
+  }
+
+  const items: string[] = [];
+  if (!formState.phoneNumber.trim()) {
+    items.push("a phone number");
+  }
+  if (!user.profile_picture_url) {
+    items.push("a profile photo");
+  }
+  if (user.user_type === "cleaner" && !formState.bio.trim()) {
+    items.push("a short bio");
+  }
+
+  return items;
+}
+
+function formatList(items: string[]): string {
+  if (items.length <= 1) {
+    return items[0] ?? "";
+  }
+  if (items.length === 2) {
+    return `${items[0]} and ${items[1]}`;
+  }
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
 function useToastState() {
@@ -207,6 +194,11 @@ export default function ProfilePage() {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [profilePhotoError, setProfilePhotoError] = useState<string | null>(
+    null,
+  );
+  const [profilePhotoRefreshKey, setProfilePhotoRefreshKey] = useState(0);
+  const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const { toastMessage, setToastMessage } = useToastState();
 
@@ -323,16 +315,47 @@ export default function ProfilePage() {
     }
   };
 
-  const profileCheckpoints = getProfileCheckpoints(
-    user?.user_type ?? null,
-    formState,
-  );
-  const missingProfileLabels = profileCheckpoints
-    .filter((item) => !item.isComplete)
-    .map((item) => item.label.toLowerCase());
+  const handleProfilePhotoChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    setProfilePhotoUploading(true);
+    setProfilePhotoError(null);
+
+    try {
+      const updatedUser = await restUploadMyProfilePicture({ file });
+      setUser(updatedUser);
+      setProfilePhotoRefreshKey((current) => current + 1);
+      setToastMessage("Profile photo updated.");
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to upload profile photo.";
+      setProfilePhotoError(message);
+    } finally {
+      setProfilePhotoUploading(false);
+    }
+  };
+
   const cleanerStatusCopy = getCleanerStatusCopy(user);
   const displayName = getDisplayName(formState) || getDisplayName(user);
   const summaryFields = getSummaryFields(user, formState);
+  const recommendedItems = getRecommendedItems(user, formState);
+  const {
+    errorMessage: profilePictureLoadError,
+    imageUrl: profilePictureSrc,
+    loading: profilePictureLoading,
+  } = useProfilePicture({
+    enabled: Boolean(user?.profile_picture_url && userId),
+    refreshKey: profilePhotoRefreshKey,
+  });
 
   const confirmDialog = (
     <ConfirmDialog
@@ -584,9 +607,20 @@ export default function ProfilePage() {
             {user ? (
               <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-lg font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
-                    {getMonogram(formState.email ? formState : user)}
-                  </div>
+                  {profilePictureSrc ? (
+                    <Image
+                      src={profilePictureSrc}
+                      alt={`${displayName || user.email} profile`}
+                      width={80}
+                      height={80}
+                      unoptimized={true}
+                      className="h-20 w-20 rounded-[28px] object-cover shadow-[0_18px_40px_rgba(15,118,110,0.18)]"
+                    />
+                  ) : (
+                    <div className="flex h-20 w-20 items-center justify-center rounded-[28px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-2xl font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)]">
+                      {getMonogram(formState.email ? formState : user)}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
                       Your Clara profile
@@ -597,34 +631,74 @@ export default function ProfilePage() {
                     <p className="mt-2 truncate text-sm text-slate-600">
                       {formState.email || user.email}
                     </p>
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <label className="inline-flex cursor-pointer items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition hover:-translate-y-0.5">
+                        {profilePhotoUploading
+                          ? "Uploading..."
+                          : "Upload photo"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleProfilePhotoChange}
+                          className="sr-only"
+                        />
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50">
+                        Take photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="user"
+                          onChange={handleProfilePhotoChange}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                    {profilePhotoUploading || profilePictureLoading ? (
+                      <p className="mt-3 text-xs text-slate-500">
+                        Updating your profile photo...
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="mt-6 space-y-3">
-                  {summaryFields.map((field) => (
-                    <div
-                      key={field.label}
-                      className="rounded-[22px] border border-stone-200 bg-white px-4 py-4"
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                        {field.label}
-                      </p>
-                      <p className="mt-2 text-sm leading-6 text-slate-700">
-                        {field.value}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+                {profilePhotoError || profilePictureLoadError ? (
+                  <div className="mt-5">
+                    <ErrorMessage
+                      message={
+                        profilePhotoError ?? profilePictureLoadError ?? ""
+                      }
+                    />
+                  </div>
+                ) : null}
+
+                {summaryFields.length > 0 ? (
+                  <div className="mt-6 space-y-3">
+                    {summaryFields.map((field) => (
+                      <div
+                        key={field.label}
+                        className="rounded-[22px] border border-stone-200 bg-white px-4 py-4"
+                      >
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                          {field.label}
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                          {field.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </section>
             ) : null}
 
-            {user && missingProfileLabels.length > 0 ? (
+            {user && recommendedItems.length > 0 ? (
               <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
-                  Recommended
+                  Nice to add
                 </p>
                 <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
-                  Add {missingProfileLabels.join(", ")}.
+                  Add {formatList(recommendedItems)}.
                 </p>
                 <p className="mt-3 text-sm leading-6 text-slate-600">
                   These details help Clara keep booking, follow-up, and support
@@ -638,7 +712,7 @@ export default function ProfilePage() {
               isReadyOverride={Boolean(user) || isReady}
               logoutRedirectHref="/"
               showProfileLink={false}
-              title="Account actions"
+              title="Actions"
               userTypeOverride={user?.user_type ?? null}
             />
           </aside>

@@ -6,11 +6,13 @@ from litestar.status_codes import (
     HTTP_201_CREATED,
     HTTP_400_BAD_REQUEST,
     HTTP_401_UNAUTHORIZED,
+    HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
 )
 from litestar.testing import AsyncTestClient
 from sqlalchemy import select
 
+from backend.apps.users.controllers import UserController
 from backend.apps.users.models import (
     CustomerProfileModel,
     CustomerStatus,
@@ -20,6 +22,30 @@ from backend.apps.users.models import (
 from backend.auth.jwt import jwt_auth
 
 pytestmark = pytest.mark.integration
+
+
+class _FakeProfilePictureStorage:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.files: dict[str, tuple[bytes, str]] = {}
+        self.uploaded: list[str] = []
+
+    async def upload_profile_picture(self, upload) -> str:
+        payload = await upload.read()
+        storage_uri = f"file:///profile-pictures/{upload.filename}"
+        self.files[storage_uri] = (
+            payload,
+            upload.content_type or "application/octet-stream",
+        )
+        self.uploaded.append(storage_uri)
+        return storage_uri
+
+    async def delete_profile_picture(self, storage_uri: str) -> None:
+        self.deleted.append(storage_uri)
+        self.files.pop(storage_uri, None)
+
+    async def read_profile_picture(self, storage_uri: str) -> tuple[bytes, str]:
+        return self.files[storage_uri]
 
 
 async def test_rest_soft_delete_reactivates_user(
@@ -42,6 +68,7 @@ async def test_rest_soft_delete_reactivates_user(
     assert register_data["reactivated"] is False
     assert register_data["user"]["email"] == payload["email"]
     assert register_data["user"]["phone_number"] is None
+    assert register_data["user"]["profile_picture_url"] is None
     assert register_data["user"]["bio"] is None
 
     headers = {"Authorization": f"Bearer {token}"}
@@ -54,6 +81,7 @@ async def test_rest_soft_delete_reactivates_user(
         "last_name": payload["last_name"],
         "user_type": "customer",
         "phone_number": None,
+        "profile_picture_url": None,
         "bio": None,
         "cleaner_profile": None,
     }
@@ -84,6 +112,7 @@ async def test_rest_soft_delete_reactivates_user(
     assert login_data["reactivated"] is True
     assert login_data["token"]
     assert login_data["user"]["phone_number"] is None
+    assert login_data["user"]["profile_picture_url"] is None
     assert login_data["user"]["bio"] is None
 
     async with db_sessionmaker() as session:
@@ -300,6 +329,7 @@ async def test_rest_update_me_customer_phone_success(
     )
     assert response.status_code == HTTP_200_OK
     assert response.json()["phone_number"] == "+15555550144"
+    assert response.json()["profile_picture_url"] is None
     assert response.json()["bio"] is None
 
     async with db_sessionmaker() as session:
@@ -333,6 +363,7 @@ async def test_rest_update_me_cleaner_phone_and_bio_success(
     assert response.status_code == HTTP_200_OK
     assert response.json()["user_type"] == "cleaner"
     assert response.json()["phone_number"] == "+15555550156"
+    assert response.json()["profile_picture_url"] is None
     assert response.json()["bio"] == "Punctual, careful, and consistent."
     assert response.json()["cleaner_profile"] == {"background_check_status": "pending"}
 
@@ -370,3 +401,88 @@ async def test_rest_login_inactive_user(
         json={"email": user.email, "password": "InactivePassword123!"},
     )
     assert response.status_code == HTTP_401_UNAUTHORIZED
+
+
+async def test_rest_upload_profile_picture_updates_customer_profile(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeProfilePictureStorage()
+    monkeypatch.setattr(
+        UserController,
+        "_build_profile_picture_storage",
+        staticmethod(lambda: storage),
+    )
+
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.post(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"profile_picture": ("profile.png", b"customer-image", "image/png")},
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+    assert response.json()["profile_picture_url"] == (
+        "file:///profile-pictures/profile.png"
+    )
+
+    async with db_sessionmaker() as session:
+        updated_user = await session.get(UserModel, user.id)
+
+    assert updated_user is not None
+    assert updated_user.customer_profile is not None
+    assert updated_user.customer_profile.profile_picture_url == (
+        "file:///profile-pictures/profile.png"
+    )
+
+
+async def test_rest_get_profile_picture_returns_binary_payload(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeProfilePictureStorage()
+    storage.files["file:///profile-pictures/profile.png"] = (
+        b"customer-image",
+        "image/png",
+    )
+    monkeypatch.setattr(
+        UserController,
+        "_build_profile_picture_storage",
+        staticmethod(lambda: storage),
+    )
+
+    async with db_sessionmaker() as session:
+        db_user = await session.get(UserModel, user.id)
+        assert db_user is not None
+        assert db_user.customer_profile is not None
+        db_user.customer_profile.profile_picture_url = (
+            "file:///profile-pictures/profile.png"
+        )
+        await session.commit()
+
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.get(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.content == b"customer-image"
+    assert response.headers["content-type"].startswith("image/png")
+
+
+async def test_rest_get_profile_picture_returns_not_found_without_asset(
+    rest_client: AsyncTestClient[Litestar],
+    user: UserModel,
+) -> None:
+    token = jwt_auth.create_token(identifier=str(user.id))
+    response = await rest_client.get(
+        "/api/users/me/profile-picture",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == HTTP_404_NOT_FOUND

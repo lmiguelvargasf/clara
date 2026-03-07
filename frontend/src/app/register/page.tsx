@@ -7,10 +7,10 @@ export default function RegisterPage() {
     <AuthShell
       eyebrow="Account creation"
       title="Clara no longer splits customer sign-up into two places."
-      description="Customer account creation now starts inside the Clara home onboarding flow. Cleaner sign-up stays in the dedicated application flow."
+      description="Clara now starts sign-up on the home onboarding flow, while cleaner applications stay in their own dedicated route."
       highlights={[
-        "Customer accounts begin with the Clara conversation on the home page.",
-        "Cleaner accounts still use the full application with identity review.",
+        "Start on the home page for the Clara onboarding flow.",
+        "Use the dedicated application when applying as a cleaner.",
         "This route stays available as a compatibility bridge for older links.",
       ]}
     >
@@ -23,8 +23,8 @@ export default function RegisterPage() {
             Pick the right sign-up path.
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
-            We keep Clara&apos;s customer onboarding on the home page and leave
-            the cleaner application flow in its own dedicated route.
+            Clara keeps the home onboarding flow and the cleaner application
+            path clearly separated.
           </p>
         </div>
 
@@ -40,7 +40,7 @@ export default function RegisterPage() {
               Start on the Clara home page
             </h3>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              Clara creates the customer account naturally inside the onboarding
+              Clara creates the profile naturally inside the onboarding
               experience before the booking flow continues.
             </p>
           </Link>
@@ -56,8 +56,8 @@ export default function RegisterPage() {
               Apply as a cleaner
             </h3>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              Cleaner accounts still require the dedicated application, identity
-              review, and manual approval flow.
+              This route still handles identity review and the manual approval
+              flow.
             </p>
           </Link>
         </div>

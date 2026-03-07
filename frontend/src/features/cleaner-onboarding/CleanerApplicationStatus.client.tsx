@@ -192,18 +192,15 @@ export default function CleanerApplicationStatus() {
                 <div className="space-y-4">
                   <div className="rounded-[28px] border border-slate-200 bg-white p-6">
                     <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Signed in as
+                      Signed in
                     </p>
                     <p className="mt-3 text-lg font-semibold text-slate-900">
                       {user.email}
                     </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      Role: cleaner applicant
-                    </p>
                   </div>
 
                   <AccountActionCluster
-                    description="Move between application status, profile updates, and Clara home without losing track of the cleaner account."
+                    description="Move between application status, profile updates, and Clara home without losing your place."
                     logoutRedirectHref="/"
                     showPrimaryLink={false}
                   />

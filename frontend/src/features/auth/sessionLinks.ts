@@ -11,13 +11,3 @@ export function getPrimarySessionLink(userType: RestUserType): SessionLink {
   }
   return { href: "/bookings/new", label: "Book a cleaning" };
 }
-
-export function getRoleLabel(userType: RestUserType): string {
-  if (userType === "cleaner") {
-    return "Cleaner account";
-  }
-  if (userType === "admin") {
-    return "Admin account";
-  }
-  return "Customer account";
-}

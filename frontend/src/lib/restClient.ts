@@ -11,6 +11,7 @@ export type User = {
   last_name: string;
   user_type: RestUserType;
   phone_number: string | null;
+  profile_picture_url: string | null;
   bio: string | null;
   cleaner_profile: RestCleanerProfileSummary | null;
 };
@@ -364,6 +365,52 @@ export async function restUpdateMe(input: {
       ...(input.bio !== undefined ? { bio: input.bio } : {}),
     }),
   });
+}
+
+export async function restUploadMyProfilePicture(input: {
+  file: File;
+}): Promise<User> {
+  const formData = new FormData();
+  formData.set("profile_picture", input.file);
+
+  return restRequest("/users/me/profile-picture", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function restGetMyProfilePicture(): Promise<Blob> {
+  const headers = new Headers();
+  const token = getStoredAuthToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(
+    `${normalizedRestEndpoint}/users/me/profile-picture`,
+    {
+      headers,
+    },
+  );
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearStoredAuth();
+      throw new Error("Session expired. Please log in again.");
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const payload = (await response.json()) as { detail?: unknown };
+      if (typeof payload.detail === "string") {
+        throw new Error(payload.detail);
+      }
+    }
+
+    throw new Error("Unable to load profile picture.");
+  }
+
+  return response.blob();
 }
 
 export async function restSoftDeleteMe(): Promise<RestDeleteResponse> {

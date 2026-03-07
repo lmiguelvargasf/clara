@@ -74,6 +74,7 @@ test("recovers the user type from the profile endpoint for older sessions", asyn
     last_name: "Doe",
     user_type: "customer",
     phone_number: "+15555550123",
+    profile_picture_url: null,
     bio: null,
     cleaner_profile: null,
   });

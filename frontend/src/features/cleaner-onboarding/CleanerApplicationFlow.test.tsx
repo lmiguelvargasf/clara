@@ -50,6 +50,7 @@ test("submits the cleaner application and redirects to the pending screen", asyn
       last_name: "Cleaner",
       user_type: "cleaner",
       phone_number: "+15555550188",
+      profile_picture_url: null,
       bio: "Reliable and detail-oriented.",
       cleaner_profile: { background_check_status: "pending" },
     },

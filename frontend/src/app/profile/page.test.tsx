@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import ProfilePage from "@/app/profile/page";
-import { restGetMe, restUpdateMe, storeAuthSession } from "@/lib/restClient";
+import {
+  restGetMe,
+  restGetMyProfilePicture,
+  restUpdateMe,
+  storeAuthSession,
+} from "@/lib/restClient";
 
 const { pushMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
@@ -21,12 +26,14 @@ vi.mock("@/lib/restClient", async () => {
   return {
     ...actual,
     restGetMe: vi.fn(),
+    restGetMyProfilePicture: vi.fn(),
     restUpdateMe: vi.fn(),
     restSoftDeleteMe: vi.fn(),
   };
 });
 
 const mockedRestGetMe = vi.mocked(restGetMe);
+const mockedRestGetMyProfilePicture = vi.mocked(restGetMyProfilePicture);
 const mockedRestUpdateMe = vi.mocked(restUpdateMe);
 
 beforeEach(() => {
@@ -34,6 +41,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   mockedRestGetMe.mockReset();
+  mockedRestGetMyProfilePicture.mockReset();
   mockedRestUpdateMe.mockReset();
 });
 
@@ -50,6 +58,7 @@ test("renders the customer profile with a focused summary rail", async () => {
     last_name: "Doe",
     user_type: "customer",
     phone_number: "+15555550123",
+    profile_picture_url: null,
     bio: null,
     cleaner_profile: null,
   });
@@ -62,13 +71,13 @@ test("renders the customer profile with a focused summary rail", async () => {
     ).toBeInTheDocument();
   });
   expect(screen.getByText("Jane Doe")).toBeInTheDocument();
-  expect(
-    screen.getByRole("heading", { level: 2, name: "Customer account" }),
-  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Upload photo")).toBeInTheDocument();
+  expect(screen.getByLabelText("Take photo")).toBeInTheDocument();
   expect(screen.getByText("+15555550123")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "Book a cleaning" }),
   ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
 }, 10000);
 
 test("omits a blank phone number when the profile has none on file", async () => {
@@ -84,6 +93,7 @@ test("omits a blank phone number when the profile has none on file", async () =>
     last_name: "Doe",
     user_type: "customer",
     phone_number: null,
+    profile_picture_url: null,
     bio: null,
     cleaner_profile: null,
   });
@@ -94,6 +104,7 @@ test("omits a blank phone number when the profile has none on file", async () =>
     last_name: "Doe",
     user_type: "customer",
     phone_number: null,
+    profile_picture_url: null,
     bio: null,
     cleaner_profile: null,
   });
@@ -126,6 +137,7 @@ test("submits cleaner phone number and bio updates", async () => {
     last_name: "Cleaner",
     user_type: "cleaner",
     phone_number: "+15555550188",
+    profile_picture_url: null,
     bio: "Reliable and detail-oriented.",
     cleaner_profile: {
       background_check_status: "pending",
@@ -138,6 +150,7 @@ test("submits cleaner phone number and bio updates", async () => {
     last_name: "Cleaner",
     user_type: "cleaner",
     phone_number: "+15555550190",
+    profile_picture_url: null,
     bio: "Punctual and thorough.",
     cleaner_profile: {
       background_check_status: "pending",

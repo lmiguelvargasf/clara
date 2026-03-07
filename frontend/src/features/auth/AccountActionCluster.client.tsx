@@ -6,14 +6,13 @@ import { startTransition } from "react";
 
 import { clearStoredAuth, type RestUserType } from "@/lib/restClient";
 
-import { getPrimarySessionLink, getRoleLabel } from "./sessionLinks";
+import { getPrimarySessionLink } from "./sessionLinks";
 import { useAuthSession } from "./useAuthSession";
 
 type AccountActionClusterProps = {
   description?: string | null;
   isReadyOverride?: boolean;
   logoutRedirectHref?: string;
-  showHomeLink?: boolean;
   showProfileLink?: boolean;
   showPrimaryLink?: boolean;
   title?: string;
@@ -24,7 +23,6 @@ export default function AccountActionCluster({
   description,
   isReadyOverride,
   logoutRedirectHref = "/login",
-  showHomeLink = true,
   showProfileLink = true,
   showPrimaryLink = true,
   title = "Quick access",
@@ -90,12 +88,11 @@ export default function AccountActionCluster({
   }
 
   const primaryLink = getPrimarySessionLink(resolvedUserType);
-  const roleLabel = getRoleLabel(resolvedUserType);
   const resolvedDescription =
     description === undefined
       ? resolvedUserType === "cleaner"
-        ? "Keep your application status and cleaner profile easy to reach."
-        : "Keep your account ready while booking opens up."
+        ? "Keep your application status and profile easy to reach."
+        : "Keep booking and profile updates within reach."
       : description;
 
   return (
@@ -103,11 +100,8 @@ export default function AccountActionCluster({
       <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
         {title}
       </p>
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-        {roleLabel}
-      </h2>
       {resolvedDescription ? (
-        <p className="mt-3 text-sm leading-6 text-slate-600">
+        <p className="mt-4 text-sm leading-6 text-slate-600">
           {resolvedDescription}
         </p>
       ) : null}
@@ -129,14 +123,6 @@ export default function AccountActionCluster({
             className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
           >
             Profile
-          </Link>
-        ) : null}
-        {showHomeLink ? (
-          <Link
-            href="/"
-            className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
-          >
-            Home
           </Link>
         ) : null}
         <button
