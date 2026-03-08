@@ -13,6 +13,20 @@ export type RestWeeklyAvailabilityDay = {
   end_hour: number | null;
 };
 
+export type RestWeeklyAvailabilityInput =
+  | {
+      dayOfWeek: number;
+      isActive: true;
+      startHour: number;
+      endHour: number;
+    }
+  | {
+      dayOfWeek: number;
+      isActive: false;
+      startHour?: never;
+      endHour?: never;
+    };
+
 export type RestAvailabilityOverride = {
   id: number;
   date: string;
@@ -21,6 +35,20 @@ export type RestAvailabilityOverride = {
   start_hour: number | null;
   end_hour: number | null;
 };
+
+export type RestAvailabilityOverrideInput =
+  | {
+      date: string;
+      isWorking: true;
+      startHour: number;
+      endHour: number;
+    }
+  | {
+      date: string;
+      isWorking: false;
+      startHour?: never;
+      endHour?: never;
+    };
 
 export type RestAvailabilityDisplaySlot = {
   hour: number;
@@ -389,12 +417,7 @@ export async function restGetMyWeeklyAvailability(): Promise<
 }
 
 export async function restUpsertMyWeeklyAvailability(
-  input: ReadonlyArray<{
-    dayOfWeek: number;
-    isActive: boolean;
-    startHour?: number;
-    endHour?: number;
-  }>,
+  input: ReadonlyArray<RestWeeklyAvailabilityInput>,
 ): Promise<RestWeeklyAvailabilityDay[]> {
   return restRequest("/availability/weekly", {
     method: "POST",
@@ -424,12 +447,9 @@ export async function restGetMyAvailabilityOverrides(params?: {
   return restRequest(`/availability/override${suffix ? `?${suffix}` : ""}`);
 }
 
-export async function restUpsertMyAvailabilityOverride(input: {
-  date: string;
-  isWorking: boolean;
-  startHour?: number;
-  endHour?: number;
-}): Promise<RestAvailabilityOverride> {
+export async function restUpsertMyAvailabilityOverride(
+  input: RestAvailabilityOverrideInput,
+): Promise<RestAvailabilityOverride> {
   return restRequest("/availability/override", {
     method: "POST",
     body: JSON.stringify({

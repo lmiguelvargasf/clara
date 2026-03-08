@@ -1,6 +1,7 @@
 import pytest
 from litestar.status_codes import (
     HTTP_200_OK,
+    HTTP_400_BAD_REQUEST,
     HTTP_403_FORBIDDEN,
 )
 from litestar.testing import AsyncTestClient
@@ -211,3 +212,24 @@ async def test_non_cleaner_cannot_manage_availability(
         "Availability is only available for cleaner accounts."
     )
     assert response.json()["status_code"] == HTTP_403_FORBIDDEN
+
+
+async def test_override_list_rejects_invalid_date_range(
+    rest_client: AsyncTestClient,
+    create_user,
+) -> None:
+    cleaner = await create_user(
+        email="cleaner-invalid-range@example.com",
+        user_type=UserType.CLEANER,
+    )
+    token = jwt_auth.create_token(identifier=str(cleaner.id))
+    response = await rest_client.get(
+        "/api/availability/override?start_date=2026-03-10&end_date=2026-03-09",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.json()["detail"] == (
+        "end_date must be on or after start_date. "
+        "Received start_date=2026-03-10, end_date=2026-03-09."
+    )

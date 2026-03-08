@@ -218,6 +218,11 @@ class AvailabilityService:
         start_date: datetime.date | None = None,
         end_date: datetime.date | None = None,
     ) -> list[AvailabilityOverrideItem]:
+        if start_date is not None and end_date is not None and end_date < start_date:
+            raise AvailabilityValidationError.invalid_date_range(
+                start_date=start_date,
+                end_date=end_date,
+            )
         query = select(AvailabilityOverrideModel).where(
             AvailabilityOverrideModel.cleaner_profile_id == cleaner_profile_id
         )

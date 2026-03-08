@@ -201,6 +201,20 @@ test("renders weekly defaults and upcoming overrides", async () => {
   expect(screen.getByText("Off")).toBeInTheDocument();
 });
 
+test("renders an end hour of 24 as midnight", async () => {
+  const weeklyResponse = buildWeeklyResponse().map((day) =>
+    day.day_of_week === 1 ? { ...day, end_hour: 24 } : day,
+  );
+  mockedRestGetMyWeeklyAvailability.mockResolvedValue(weeklyResponse);
+  mockedRestGetMyAvailabilityOverrides.mockResolvedValue([]);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue(buildDisplayResponse());
+
+  render(<CleanerAvailabilitySection cleanerProfileId={12} />);
+
+  await screen.findByText("Set your working hours");
+  expect(screen.getByText("9:00 AM to Midnight")).toBeInTheDocument();
+});
+
 test("saves the weekly schedule with whole-hour payloads", async () => {
   mockedRestGetMyWeeklyAvailability.mockResolvedValue(buildWeeklyResponse());
   mockedRestGetMyAvailabilityOverrides.mockResolvedValue([]);

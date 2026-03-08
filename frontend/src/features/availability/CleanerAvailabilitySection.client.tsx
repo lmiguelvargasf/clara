@@ -6,7 +6,9 @@ import { ErrorMessage } from "@/components/ui";
 import {
   type RestAvailabilityDisplayDay,
   type RestAvailabilityOverride,
+  type RestAvailabilityOverrideInput,
   type RestWeeklyAvailabilityDay,
+  type RestWeeklyAvailabilityInput,
   restDeleteMyAvailabilityOverride,
   restGetAvailabilityDisplay,
   restGetMyAvailabilityOverrides,
@@ -56,6 +58,9 @@ const emptyOverrideForm: OverrideFormState = {
 };
 
 function formatHour(hour: number): string {
+  if (hour === 24) {
+    return "Midnight";
+  }
   const normalizedHour = hour % 24;
   const suffix = normalizedHour < 12 ? "AM" : "PM";
   const displayHour = normalizedHour % 12 || 12;
@@ -113,6 +118,13 @@ function formatDateLabel(value: string): string {
   }).format(parsed);
 }
 
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const dayOfMonth = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${dayOfMonth}`;
+}
+
 function buildCurrentWeekRange(): { endDate: string; startDate: string } {
   const today = new Date();
   const day = today.getDay();
@@ -125,8 +137,8 @@ function buildCurrentWeekRange(): { endDate: string; startDate: string } {
   end.setDate(start.getDate() + 6);
 
   return {
-    endDate: end.toISOString().slice(0, 10),
-    startDate: start.toISOString().slice(0, 10),
+    endDate: formatLocalDate(end),
+    startDate: formatLocalDate(start),
   };
 }
 
@@ -148,12 +160,22 @@ function getSourceDay(days: WeeklyDayDraft[]): WeeklyDayDraft | null {
   );
 }
 
-function buildWeeklyPayload(days: WeeklyDayDraft[]) {
-  return days.map((day) => ({
-    dayOfWeek: day.dayOfWeek,
-    isActive: day.isActive,
-    ...(day.isActive ? { endHour: day.endHour, startHour: day.startHour } : {}),
-  }));
+function buildWeeklyPayload(
+  days: WeeklyDayDraft[],
+): ReadonlyArray<RestWeeklyAvailabilityInput> {
+  return days.map((day) =>
+    day.isActive
+      ? {
+          dayOfWeek: day.dayOfWeek,
+          isActive: true,
+          endHour: day.endHour,
+          startHour: day.startHour,
+        }
+      : {
+          dayOfWeek: day.dayOfWeek,
+          isActive: false,
+        },
+  );
 }
 
 export default function CleanerAvailabilitySection({
@@ -326,16 +348,19 @@ export default function CleanerAvailabilitySection({
     setOverrideError(null);
     try {
       const weekRange = buildCurrentWeekRange();
-      await restUpsertMyAvailabilityOverride({
-        date: overrideForm.date,
-        isWorking: overrideForm.mode === "special",
-        ...(overrideForm.mode === "special"
+      const overrideInput: RestAvailabilityOverrideInput =
+        overrideForm.mode === "special"
           ? {
+              date: overrideForm.date,
+              isWorking: true,
               endHour: Number.parseInt(overrideForm.endHour, 10),
               startHour: Number.parseInt(overrideForm.startHour, 10),
             }
-          : {}),
-      });
+          : {
+              date: overrideForm.date,
+              isWorking: false,
+            };
+      await restUpsertMyAvailabilityOverride(overrideInput);
 
       const [overrideResponse, displayResponse] = await Promise.all([
         restGetMyAvailabilityOverrides(),
