@@ -13,6 +13,7 @@ import {
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
+import CleanerAvailabilitySection from "@/features/availability/CleanerAvailabilitySection.client";
 import {
   clearStoredAuth,
   restGetMe,
@@ -613,6 +614,12 @@ export default function ProfilePage() {
                     </div>
                   </section>
                 </form>
+
+                {user.user_type === "cleaner" && user.cleaner_profile ? (
+                  <CleanerAvailabilitySection
+                    cleanerProfileId={user.cleaner_profile.id}
+                  />
+                ) : null}
 
                 <section className="rounded-[32px] border border-red-200 bg-[linear-gradient(180deg,_#fff8f7_0%,_#fff4f2_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
                   <p className="text-xs font-semibold uppercase tracking-[0.22em] text-red-500">

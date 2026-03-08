@@ -4,6 +4,7 @@ from .models import CleanerBackgroundCheckStatus, UserType
 
 
 class CleanerProfileSummary(Struct):
+    id: int
     background_check_status: CleanerBackgroundCheckStatus
 
 

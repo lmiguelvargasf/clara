@@ -52,7 +52,7 @@ test("submits the cleaner application and redirects to the pending screen", asyn
       phone_number: "+15555550188",
       profile_picture_url: null,
       bio: "Reliable and detail-oriented.",
-      cleaner_profile: { background_check_status: "pending" },
+      cleaner_profile: { id: 42, background_check_status: "pending" },
     },
   });
 

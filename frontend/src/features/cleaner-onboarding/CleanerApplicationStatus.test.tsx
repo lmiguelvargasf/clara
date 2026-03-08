@@ -49,6 +49,7 @@ test("renders the pending cleaner application state with profile and logout acce
     profile_picture_url: null,
     bio: "Reliable and detail-oriented.",
     cleaner_profile: {
+      id: 42,
       background_check_status: "pending",
     },
   });

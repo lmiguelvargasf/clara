@@ -183,7 +183,8 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     assert payload["user"]["user_type"] == "cleaner"
     assert payload["user"]["phone_number"] == "+15555550188"
     assert payload["user"]["bio"] == "Reliable and detail-oriented."
-    assert payload["user"]["cleaner_profile"] == {"background_check_status": "pending"}
+    assert payload["user"]["cleaner_profile"]["background_check_status"] == "pending"
+    assert isinstance(payload["user"]["cleaner_profile"]["id"], int)
     assert storage.uploaded == [
         "identity-document/identity.png",
         "profile-picture/profile.png",
@@ -196,7 +197,8 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     assert me_payload["user_type"] == "cleaner"
     assert me_payload["phone_number"] == "+15555550188"
     assert me_payload["bio"] == "Reliable and detail-oriented."
-    assert me_payload["cleaner_profile"] == {"background_check_status": "pending"}
+    assert me_payload["cleaner_profile"]["background_check_status"] == "pending"
+    assert isinstance(me_payload["cleaner_profile"]["id"], int)
 
     async with db_sessionmaker() as session:
         user = await session.scalar(

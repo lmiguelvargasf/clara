@@ -10,6 +10,7 @@ from litestar.types import ControllerRouterHandler
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.sessions import SessionMiddleware
 
+from .apps.availability.controllers import AvailabilityController
 from .apps.cleaner_onboarding.controllers import CleanerOnboardingController
 from .apps.cleaning_estimator.controllers import CleaningEstimatorController
 from .apps.onboarding.controllers import OnboardingController
@@ -33,6 +34,7 @@ def create_app(
         health_check,
         AuthController,
         UserController,
+        AvailabilityController,
         CleanerOnboardingController,
         CleaningEstimatorController,
         OnboardingController,

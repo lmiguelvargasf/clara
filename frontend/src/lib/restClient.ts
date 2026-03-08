@@ -1,7 +1,45 @@
 export type RestUserType = "admin" | "customer" | "cleaner";
 
 export type RestCleanerProfileSummary = {
+  id: number;
   background_check_status: "verified" | "pending" | "rejected";
+};
+
+export type RestWeeklyAvailabilityDay = {
+  day_of_week: number;
+  day_name: string;
+  is_active: boolean;
+  start_hour: number | null;
+  end_hour: number | null;
+};
+
+export type RestAvailabilityOverride = {
+  id: number;
+  date: string;
+  day_name: string;
+  is_working: boolean;
+  start_hour: number | null;
+  end_hour: number | null;
+};
+
+export type RestAvailabilityDisplaySlot = {
+  hour: number;
+  label: string;
+};
+
+export type RestAvailabilityDisplayDay = {
+  date: string;
+  day_name: string;
+  is_working: boolean;
+  source: "weekly" | "override";
+  start_hour: number | null;
+  end_hour: number | null;
+  slots: RestAvailabilityDisplaySlot[];
+};
+
+export type RestAvailabilityDisplay = {
+  cleaner_id: number;
+  schedule: RestAvailabilityDisplayDay[];
 };
 
 export type User = {
@@ -342,6 +380,93 @@ export async function restApplyCleaner(input: {
 
 export async function restGetMe(): Promise<User> {
   return restRequest("/users/me");
+}
+
+export async function restGetMyWeeklyAvailability(): Promise<
+  RestWeeklyAvailabilityDay[]
+> {
+  return restRequest("/availability/weekly");
+}
+
+export async function restUpsertMyWeeklyAvailability(
+  input: ReadonlyArray<{
+    dayOfWeek: number;
+    isActive: boolean;
+    startHour?: number;
+    endHour?: number;
+  }>,
+): Promise<RestWeeklyAvailabilityDay[]> {
+  return restRequest("/availability/weekly", {
+    method: "POST",
+    body: JSON.stringify(
+      input.map((day) => ({
+        day_of_week: day.dayOfWeek,
+        is_active: day.isActive,
+        ...(day.startHour !== undefined ? { start_hour: day.startHour } : {}),
+        ...(day.endHour !== undefined ? { end_hour: day.endHour } : {}),
+      })),
+    ),
+  });
+}
+
+export async function restGetMyAvailabilityOverrides(params?: {
+  startDate?: string;
+  endDate?: string;
+}): Promise<RestAvailabilityOverride[]> {
+  const searchParams = new URLSearchParams();
+  if (params?.startDate) {
+    searchParams.set("start_date", params.startDate);
+  }
+  if (params?.endDate) {
+    searchParams.set("end_date", params.endDate);
+  }
+  const suffix = searchParams.toString();
+  return restRequest(`/availability/override${suffix ? `?${suffix}` : ""}`);
+}
+
+export async function restUpsertMyAvailabilityOverride(input: {
+  date: string;
+  isWorking: boolean;
+  startHour?: number;
+  endHour?: number;
+}): Promise<RestAvailabilityOverride> {
+  return restRequest("/availability/override", {
+    method: "POST",
+    body: JSON.stringify({
+      date: input.date,
+      is_working: input.isWorking,
+      ...(input.startHour !== undefined ? { start_hour: input.startHour } : {}),
+      ...(input.endHour !== undefined ? { end_hour: input.endHour } : {}),
+    }),
+  });
+}
+
+export async function restDeleteMyAvailabilityOverride(
+  overrideId: number,
+): Promise<{ deleted: boolean }> {
+  return restRequest(`/availability/override/${overrideId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function restGetAvailabilityDisplay(
+  cleanerId: number,
+  params?: {
+    startDate?: string;
+    endDate?: string;
+  },
+): Promise<RestAvailabilityDisplay> {
+  const searchParams = new URLSearchParams();
+  if (params?.startDate) {
+    searchParams.set("start_date", params.startDate);
+  }
+  if (params?.endDate) {
+    searchParams.set("end_date", params.endDate);
+  }
+  const suffix = searchParams.toString();
+  return restRequest(
+    `/availability/display/${encodeURIComponent(String(cleanerId))}${suffix ? `?${suffix}` : ""}`,
+  );
 }
 
 export async function restUpdateMe(input: {
