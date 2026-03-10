@@ -368,6 +368,9 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         last_name: str,
         phone_number: str,
         background_check_status: CleanerBackgroundCheckStatus,
+        automated_identity_verification_at: datetime.datetime | None = None,
+        automated_identity_verification_confidence: float | None = None,
+        automated_identity_verification_summary: str | None = None,
         identity_document_number: str,
         identity_document_picture_url: str,
         background_check_consent: bool,
@@ -390,6 +393,13 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                 phone_number=self._require_non_empty(phone_number, "phone_number"),
                 profile_picture_url=profile_picture_url,
                 background_check_status=background_check_status,
+                automated_identity_verification_at=(automated_identity_verification_at),
+                automated_identity_verification_confidence=(
+                    automated_identity_verification_confidence
+                ),
+                automated_identity_verification_summary=(
+                    automated_identity_verification_summary
+                ),
                 identity_document_number=self._require_non_empty(
                     identity_document_number, "identity_document_number"
                 ),
