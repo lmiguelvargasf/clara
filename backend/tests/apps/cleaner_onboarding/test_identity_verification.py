@@ -1,0 +1,227 @@
+from types import SimpleNamespace
+
+import pytest
+from litestar.datastructures.upload_file import UploadFile
+
+from backend.apps.cleaner_onboarding.schemas import CleanerOnboardingSubmission
+from backend.apps.cleaner_onboarding.services import (
+    CleanerIdentityVerificationConfigurationError,
+    CleanerIdentityVerificationService,
+)
+from backend.apps.users.models import CleanerBackgroundCheckStatus
+
+
+def _build_submission(
+    *,
+    first_name: str = "Casey",
+    last_name: str = "Cleaner",
+    identity_document_number: str = "ID-777",
+) -> CleanerOnboardingSubmission:
+    return CleanerOnboardingSubmission(
+        first_name=first_name,
+        last_name=last_name,
+        email="casey.cleaner@example.com",
+        phone_number="+15555550188",
+        password="SecurePassword123!",
+        password_confirmation="SecurePassword123!",
+        identity_document_number=identity_document_number,
+        background_check_consent=True,
+        identity_document_picture=UploadFile(
+            content_type="image/png",
+            filename="identity.png",
+            file_data=b"identity-image",
+        ),
+        profile_picture=None,
+        bio="Reliable and detail-oriented.",
+    )
+
+
+@pytest.mark.asyncio
+async def test_verify_submission_auto_verifies_high_confidence_match(mocker) -> None:
+    generate_content_mock = mocker.AsyncMock(
+        return_value=SimpleNamespace(
+            parsed={
+                "is_government_identity_document": True,
+                "document_is_legible": True,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-777",
+                "applicant_name_matches": True,
+                "confidence": 0.98,
+                "summary": "Document number and name matched the uploaded ID.",
+                "reasons": ["number matched", "name matched"],
+            }
+        )
+    )
+    mocker.patch(
+        "google.genai.Client",
+        return_value=SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content=generate_content_mock)
+            ),
+        ),
+    )
+    service = CleanerIdentityVerificationService(api_key="test-api-key")
+
+    result = await service.verify_submission(_build_submission())
+
+    assert result.background_check_status is CleanerBackgroundCheckStatus.VERIFIED
+    assert result.automated_identity_verification_confidence == 0.98
+    assert result.automated_identity_verification_summary == (
+        "Document number and name matched the uploaded ID."
+    )
+    assert result.automated_identity_verification_at is not None
+
+
+@pytest.mark.asyncio
+async def test_verify_submission_keeps_pending_for_low_confidence_response(
+    mocker,
+) -> None:
+    generate_content_mock = mocker.AsyncMock(
+        return_value=SimpleNamespace(
+            text=(
+                "```json\n"
+                "{\n"
+                '  "isGovernmentIdentityDocument": true,\n'
+                '  "documentIsLegible": true,\n'
+                '  "submittedIdentityNumberMatches": true,\n'
+                '  "detectedIdentityDocumentNumber": "ID-777",\n'
+                '  "applicantNameMatches": null,\n'
+                '  "confidence": 0.41,\n'
+                '  "summary": "Number appears to match, but the image is too '
+                'blurry to auto-approve."\n'
+                "}\n"
+                "```"
+            )
+        )
+    )
+    mocker.patch(
+        "google.genai.Client",
+        return_value=SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content=generate_content_mock)
+            ),
+        ),
+    )
+    service = CleanerIdentityVerificationService(api_key="test-api-key")
+
+    result = await service.verify_submission(_build_submission())
+
+    assert result.background_check_status is CleanerBackgroundCheckStatus.PENDING
+    assert result.automated_identity_verification_confidence == 0.41
+    assert result.automated_identity_verification_summary == (
+        "Number appears to match, but the image is too blurry to auto-approve."
+    )
+    assert result.automated_identity_verification_at is not None
+
+
+@pytest.mark.asyncio
+async def test_verify_submission_keeps_pending_when_detected_number_mismatches(
+    mocker,
+) -> None:
+    generate_content_mock = mocker.AsyncMock(
+        return_value=SimpleNamespace(
+            parsed={
+                "is_government_identity_document": True,
+                "document_is_legible": True,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-999",
+                "applicant_name_matches": True,
+                "confidence": 0.99,
+                "summary": "Detected number does not match the submitted ID.",
+            }
+        )
+    )
+    mocker.patch(
+        "google.genai.Client",
+        return_value=SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content=generate_content_mock)
+            ),
+        ),
+    )
+    service = CleanerIdentityVerificationService(api_key="test-api-key")
+
+    result = await service.verify_submission(_build_submission())
+
+    assert result.background_check_status is CleanerBackgroundCheckStatus.PENDING
+    assert result.automated_identity_verification_confidence == 0.99
+    assert result.automated_identity_verification_summary == (
+        "Detected number does not match the submitted ID."
+    )
+    assert result.automated_identity_verification_at is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parsed_response", "expected_summary"),
+    [
+        (
+            {
+                "is_government_identity_document": True,
+                "document_is_legible": True,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-777",
+                "applicant_name_matches": False,
+                "confidence": 0.99,
+                "summary": "Applicant name conflicts with the uploaded ID.",
+            },
+            "Applicant name conflicts with the uploaded ID.",
+        ),
+        (
+            {
+                "is_government_identity_document": True,
+                "document_is_legible": False,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-777",
+                "applicant_name_matches": True,
+                "confidence": 0.99,
+                "summary": "Document is too blurry to verify safely.",
+            },
+            "Document is too blurry to verify safely.",
+        ),
+        (
+            {
+                "is_government_identity_document": False,
+                "document_is_legible": True,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-777",
+                "applicant_name_matches": True,
+                "confidence": 0.99,
+                "summary": "Uploaded image does not appear to be a government ID.",
+            },
+            "Uploaded image does not appear to be a government ID.",
+        ),
+    ],
+)
+async def test_verify_submission_keeps_pending_for_other_failed_safety_checks(
+    mocker,
+    parsed_response: dict[str, object],
+    expected_summary: str,
+) -> None:
+    generate_content_mock = mocker.AsyncMock(
+        return_value=SimpleNamespace(parsed=parsed_response)
+    )
+    mocker.patch(
+        "google.genai.Client",
+        return_value=SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content=generate_content_mock)
+            ),
+        ),
+    )
+    service = CleanerIdentityVerificationService(api_key="test-api-key")
+
+    result = await service.verify_submission(_build_submission())
+
+    assert result.background_check_status is CleanerBackgroundCheckStatus.PENDING
+    assert result.automated_identity_verification_confidence == 0.99
+    assert result.automated_identity_verification_summary == expected_summary
+    assert result.automated_identity_verification_at is not None
+
+
+@pytest.mark.asyncio
+async def test_verify_submission_requires_gemini_api_key() -> None:
+    service = CleanerIdentityVerificationService(api_key="")
+
+    with pytest.raises(CleanerIdentityVerificationConfigurationError):
+        await service.verify_submission(_build_submission())

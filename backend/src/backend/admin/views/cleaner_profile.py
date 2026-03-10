@@ -18,8 +18,20 @@ class CleanerProfileAdminView(ModelView):
     name = "Cleaner Profile"
     identity = "cleaner-profile"
 
-    exclude_fields_from_create = ("created_at", "updated_at")
-    exclude_fields_from_edit = ("created_at", "updated_at")
+    exclude_fields_from_create = (
+        "automated_identity_verification_at",
+        "automated_identity_verification_confidence",
+        "automated_identity_verification_summary",
+        "created_at",
+        "updated_at",
+    )
+    exclude_fields_from_edit = (
+        "automated_identity_verification_at",
+        "automated_identity_verification_confidence",
+        "automated_identity_verification_summary",
+        "created_at",
+        "updated_at",
+    )
 
     searchable_fields = ("phone_number", "identity_document_number", "bio")
     sortable_fields = (
@@ -52,6 +64,9 @@ class CleanerProfileAdminView(ModelView):
         "average_rating",
         "background_check_consent",
         "background_check_status",
+        "automated_identity_verification_at",
+        "automated_identity_verification_confidence",
+        "automated_identity_verification_summary",
         "identity_document_number",
         "identity_document_picture_url",
         "bio",
@@ -100,6 +115,12 @@ class CleanerProfileAdminView(ModelView):
                 field.label = "Last Login"
             if field.name == "background_check_status":
                 field.label = "Application Status"
+            if field.name == "automated_identity_verification_at":
+                field.label = "Automated Review At"
+            if field.name == "automated_identity_verification_confidence":
+                field.label = "Automated Review Confidence"
+            if field.name == "automated_identity_verification_summary":
+                field.label = "Automated Review Summary"
             if field.name == "identity_document_picture_url":
                 field.label = "Identity Document Object"
             if field.name == "profile_picture_url":

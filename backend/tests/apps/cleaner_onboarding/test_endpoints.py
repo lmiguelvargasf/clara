@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,6 +24,10 @@ from backend.apps.cleaner_onboarding.controllers import CleanerOnboardingControl
 from backend.apps.cleaner_onboarding.schemas import (
     CleanerOnboardingAssetKind,
     StoredCleanerOnboardingAsset,
+)
+from backend.apps.cleaner_onboarding.services import (
+    CleanerIdentityVerificationError,
+    CleanerIdentityVerificationResult,
 )
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
@@ -61,6 +66,35 @@ class _FakeCleanerAssetStorage:
 
     async def delete_asset(self, *, object_name: str) -> None:
         self.deleted.append(object_name)
+
+
+class _FakePendingIdentityVerifier:
+    async def verify_submission(self, submission) -> CleanerIdentityVerificationResult:
+        _ = submission
+        return CleanerIdentityVerificationResult(
+            background_check_status=CleanerBackgroundCheckStatus.PENDING
+        )
+
+
+class _FakeVerifiedIdentityVerifier:
+    async def verify_submission(self, submission) -> CleanerIdentityVerificationResult:
+        _ = submission
+        return CleanerIdentityVerificationResult(
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            automated_identity_verification_at=datetime.datetime(
+                2026, 3, 10, 12, 0, tzinfo=datetime.UTC
+            ),
+            automated_identity_verification_confidence=0.97,
+            automated_identity_verification_summary=(
+                "Document number matched the uploaded government ID."
+            ),
+        )
+
+
+class _FailingIdentityVerifier:
+    async def verify_submission(self, submission) -> CleanerIdentityVerificationResult:
+        _ = submission
+        raise CleanerIdentityVerificationError("Unavailable")
 
 
 def _build_apply_multipart(
@@ -167,6 +201,11 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
         "_build_storage",
         staticmethod(lambda: storage),
     )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakePendingIdentityVerifier()),
+    )
     data, files = _build_apply_multipart()
 
     response = await rest_client.post(
@@ -218,6 +257,101 @@ async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
 
 
 @pytest.mark.asyncio
+async def test_cleaner_apply_auto_verifies_high_confidence_identity_match(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeCleanerAssetStorage()
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_storage",
+        staticmethod(lambda: storage),
+    )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakeVerifiedIdentityVerifier()),
+    )
+    data, files = _build_apply_multipart(email="auto-verified-cleaner@example.com")
+
+    response = await rest_client.post(
+        "/api/cleaner-onboarding/apply",
+        data=data,
+        files=files,
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+    payload = response.json()
+    assert payload["user"]["cleaner_profile"]["background_check_status"] == "verified"
+
+    async with db_sessionmaker() as session:
+        user = await session.scalar(
+            select(UserModel).where(
+                UserModel.email == "auto-verified-cleaner@example.com"
+            )
+        )
+        assert user is not None
+        assert user.cleaner_profile is not None
+        assert user.cleaner_profile.background_check_status is (
+            CleanerBackgroundCheckStatus.VERIFIED
+        )
+        assert user.cleaner_profile.automated_identity_verification_confidence == 0.97
+        assert user.cleaner_profile.automated_identity_verification_summary == (
+            "Document number matched the uploaded government ID."
+        )
+        assert user.cleaner_profile.automated_identity_verification_at == (
+            datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+        )
+
+
+@pytest.mark.asyncio
+async def test_cleaner_apply_leaves_application_pending_when_verifier_fails(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _FakeCleanerAssetStorage()
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_storage",
+        staticmethod(lambda: storage),
+    )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FailingIdentityVerifier()),
+    )
+    data, files = _build_apply_multipart(email="fallback-pending-cleaner@example.com")
+
+    response = await rest_client.post(
+        "/api/cleaner-onboarding/apply",
+        data=data,
+        files=files,
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+    assert response.json()["user"]["cleaner_profile"]["background_check_status"] == (
+        "pending"
+    )
+
+    async with db_sessionmaker() as session:
+        user = await session.scalar(
+            select(UserModel).where(
+                UserModel.email == "fallback-pending-cleaner@example.com"
+            )
+        )
+        assert user is not None
+        assert user.cleaner_profile is not None
+        assert user.cleaner_profile.background_check_status is (
+            CleanerBackgroundCheckStatus.PENDING
+        )
+        assert user.cleaner_profile.automated_identity_verification_confidence is None
+        assert user.cleaner_profile.automated_identity_verification_summary is None
+        assert user.cleaner_profile.automated_identity_verification_at is None
+
+
+@pytest.mark.asyncio
 async def test_cleaner_apply_requires_identity_document_and_consent(
     rest_client: AsyncTestClient[Litestar],
     monkeypatch: pytest.MonkeyPatch,
@@ -227,6 +361,11 @@ async def test_cleaner_apply_requires_identity_document_and_consent(
         CleanerOnboardingController,
         "_build_storage",
         staticmethod(lambda: storage),
+    )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakePendingIdentityVerifier()),
     )
     data, files = _build_apply_multipart(
         include_identity_document_picture=False,
@@ -257,6 +396,11 @@ async def test_cleaner_apply_duplicate_email_cleans_up_uploaded_assets(
         "_build_storage",
         staticmethod(lambda: storage),
     )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakePendingIdentityVerifier()),
+    )
     data, files = _build_apply_multipart(email="duplicate-cleaner@example.com")
 
     response = await rest_client.post(
@@ -283,6 +427,11 @@ async def test_cleaner_apply_repository_error_cleans_up_uploaded_assets(
         CleanerOnboardingController,
         "_build_storage",
         staticmethod(lambda: storage),
+    )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakePendingIdentityVerifier()),
     )
 
     async def _raise_repository_error(self, **kwargs):
@@ -326,6 +475,11 @@ async def test_cleaner_apply_local_storage_writes_uploaded_files(
         settings,
         "cleaner_onboarding_local_upload_dir",
         str(tmp_path),
+    )
+    monkeypatch.setattr(
+        CleanerOnboardingController,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakePendingIdentityVerifier()),
     )
     data, files = _build_apply_multipart(email="local-storage-cleaner@example.com")
 

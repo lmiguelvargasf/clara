@@ -8,6 +8,7 @@ from advanced_alchemy.types import DateTimeUTC
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     Numeric,
     String,
@@ -183,6 +184,15 @@ class CleanerProfileModel(IdentityAuditBase):
             values_callable=_enum_values,
         ),
         index=True,
+    )
+    automated_identity_verification_at: Mapped[datetime.datetime | None] = (
+        mapped_column(DateTimeUTC(timezone=True), default=None)
+    )
+    automated_identity_verification_confidence: Mapped[float | None] = mapped_column(
+        Float, default=None
+    )
+    automated_identity_verification_summary: Mapped[str | None] = mapped_column(
+        Text, default=None
     )
     identity_document_number: Mapped[str] = mapped_column(String(128))
     identity_document_picture_url: Mapped[str] = mapped_column(String(2048))

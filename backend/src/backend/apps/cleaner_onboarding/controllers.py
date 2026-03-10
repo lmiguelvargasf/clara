@@ -9,6 +9,7 @@ from litestar.status_codes import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.cleaner_onboarding.services import (
+    CleanerIdentityVerificationService,
     CleanerOnboardingConfigurationError,
     CleanerOnboardingDuplicateEmailError,
     CleanerOnboardingService,
@@ -37,6 +38,10 @@ class CleanerOnboardingController(Controller):
             storage_backend
         )
 
+    @staticmethod
+    def _build_identity_verifier() -> CleanerIdentityVerificationService:
+        return CleanerIdentityVerificationService()
+
     @post(path="/apply", status_code=HTTP_201_CREATED)
     async def apply(
         self,
@@ -50,6 +55,7 @@ class CleanerOnboardingController(Controller):
                 db_session=db_session,
                 users_service=UserService(db_session),
                 storage=self._build_storage(),
+                identity_verifier=self._build_identity_verifier(),
             )
             return await service.apply(submission)
         except CleanerOnboardingValidationError as exc:
