@@ -365,7 +365,8 @@ async def test_rest_update_me_cleaner_phone_and_bio_success(
     assert response.json()["phone_number"] == "+15555550156"
     assert response.json()["profile_picture_url"] is None
     assert response.json()["bio"] == "Punctual, careful, and consistent."
-    assert response.json()["cleaner_profile"] == {"background_check_status": "pending"}
+    assert response.json()["cleaner_profile"]["background_check_status"] == "pending"
+    assert isinstance(response.json()["cleaner_profile"]["id"], int)
 
     async with db_sessionmaker() as session:
         updated_user = await session.get(UserModel, cleaner.id)

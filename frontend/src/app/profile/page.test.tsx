@@ -18,6 +18,14 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("@/features/availability/CleanerAvailabilitySection.client", () => ({
+  default: ({ cleanerProfileId }: { cleanerProfileId: number }) => (
+    <div data-testid="availability-section">
+      Availability section {cleanerProfileId}
+    </div>
+  ),
+}));
+
 vi.mock("@/lib/restClient", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/restClient")>(
@@ -190,6 +198,7 @@ test("submits cleaner phone number and bio updates", async () => {
     profile_picture_url: null,
     bio: "Reliable and detail-oriented.",
     cleaner_profile: {
+      id: 7,
       background_check_status: "pending",
     },
   });
@@ -203,6 +212,7 @@ test("submits cleaner phone number and bio updates", async () => {
     profile_picture_url: null,
     bio: "Punctual and thorough.",
     cleaner_profile: {
+      id: 7,
       background_check_status: "pending",
     },
   });

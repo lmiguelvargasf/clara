@@ -22,6 +22,10 @@ from backend.apps.mixins import SoftDeleteMixin
 
 if TYPE_CHECKING:
     from backend.apps.addresses.models import AddressAssignmentModel, AddressOwnerModel
+    from backend.apps.availability.models import (
+        AvailabilityOverrideModel,
+        WeeklyScheduleModel,
+    )
 
 
 class UserType(StrEnum):
@@ -193,6 +197,22 @@ class CleanerProfileModel(IdentityAuditBase):
         "AddressOwnerModel",
         back_populates="cleaner_profile",
         uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+        passive_deletes=True,
+    )
+    weekly_schedules: Mapped[list[WeeklyScheduleModel]] = relationship(
+        "WeeklyScheduleModel",
+        back_populates="cleaner_profile",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        single_parent=True,
+        passive_deletes=True,
+    )
+    availability_overrides: Mapped[list[AvailabilityOverrideModel]] = relationship(
+        "AvailabilityOverrideModel",
+        back_populates="cleaner_profile",
         lazy="selectin",
         cascade="all, delete-orphan",
         single_parent=True,
