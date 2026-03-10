@@ -52,18 +52,15 @@ export default function LoginPage() {
             <Link
               key={loginOption.href}
               href={loginOption.href}
-              className="group rounded-[26px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] transition hover:-translate-y-1 hover:border-teal-300 hover:shadow-[0_28px_70px_rgba(15,34,39,0.12)] sm:p-6"
+              className="group rounded-[26px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] transition hover:-translate-y-1 hover:border-teal-300 hover:shadow-[0_28px_70px_rgba(15,34,39,0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 sm:p-6"
             >
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-800">
                 {loginOption.eyebrow}
               </p>
-              <div className="mt-3 flex items-center justify-between gap-4">
-                <h3 className="text-2xl font-semibold tracking-tight text-slate-950">
+              <div className="mt-3">
+                <h3 className="text-2xl font-semibold tracking-tight text-slate-950 transition group-hover:text-teal-900">
                   {loginOption.label}
                 </h3>
-                <span className="rounded-full border border-stone-200 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500 transition group-hover:border-teal-300 group-hover:text-teal-800">
-                  Continue
-                </span>
               </div>
               <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
                 {loginOption.description}
