@@ -115,6 +115,43 @@ async def test_verify_submission_keeps_pending_for_low_confidence_response(
 
 
 @pytest.mark.asyncio
+async def test_verify_submission_keeps_pending_when_detected_number_mismatches(
+    mocker,
+) -> None:
+    generate_content_mock = mocker.AsyncMock(
+        return_value=SimpleNamespace(
+            parsed={
+                "is_government_identity_document": True,
+                "document_is_legible": True,
+                "submitted_identity_number_matches": True,
+                "detected_identity_document_number": "ID-999",
+                "applicant_name_matches": True,
+                "confidence": 0.99,
+                "summary": "Detected number does not match the submitted ID.",
+            }
+        )
+    )
+    mocker.patch(
+        "google.genai.Client",
+        return_value=SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content=generate_content_mock)
+            ),
+        ),
+    )
+    service = CleanerIdentityVerificationService(api_key="test-api-key")
+
+    result = await service.verify_submission(_build_submission())
+
+    assert result.background_check_status is CleanerBackgroundCheckStatus.PENDING
+    assert result.automated_identity_verification_confidence == 0.99
+    assert result.automated_identity_verification_summary == (
+        "Detected number does not match the submitted ID."
+    )
+    assert result.automated_identity_verification_at is not None
+
+
+@pytest.mark.asyncio
 async def test_verify_submission_requires_gemini_api_key() -> None:
     service = CleanerIdentityVerificationService(api_key="")
 

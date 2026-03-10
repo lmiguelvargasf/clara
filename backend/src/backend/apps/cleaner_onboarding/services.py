@@ -556,9 +556,12 @@ class CleanerIdentityVerificationService:
         detected_number = self._normalize_document_number(
             response.detected_identity_document_number
         )
-        document_number_matches = response.submitted_identity_number_matches or bool(
-            detected_number and detected_number == submitted_number
-        )
+        if detected_number:
+            # A detected document number is the strongest signal we have. If it
+            # contradicts the submitted number, keep the application pending.
+            document_number_matches = detected_number == submitted_number
+        else:
+            document_number_matches = bool(response.submitted_identity_number_matches)
         applicant_name_conflict = response.applicant_name_matches is False
 
         return (
