@@ -83,6 +83,18 @@ async def test_cleaner_profile_model_create_and_get(db_sessionmaker) -> None:
         user.cleaner_profile = CleanerProfileModel(
             phone_number="+15555550124",
             background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            automated_identity_verification_confidence=0.99,
+            automated_identity_verification_summary=(
+                "Document number matched the uploaded government ID."
+            ),
+            automated_identity_verification_is_government_identity_document=True,
+            automated_identity_verification_document_is_legible=True,
+            automated_identity_verification_submitted_identity_number_matches=True,
+            automated_identity_verification_detected_identity_document_number=(
+                "ABC123"
+            ),
+            automated_identity_verification_applicant_name_matches=True,
+            automated_identity_verification_reasons="number matched\nname matched",
             identity_document_number="ABC123",
             identity_document_picture_url="https://example.com/id.png",
             average_rating=Decimal("4.50"),
@@ -102,6 +114,13 @@ async def test_cleaner_profile_model_create_and_get(db_sessionmaker) -> None:
             CleanerBackgroundCheckStatus.VERIFIED
         )
         assert fetched.cleaner_profile.average_rating == Decimal("4.50")
+        assert (
+            fetched.cleaner_profile.automated_identity_verification_detected_identity_document_number
+            == "ABC123"
+        )
+        assert fetched.cleaner_profile.automated_identity_verification_reasons == (
+            "number matched\nname matched"
+        )
 
 
 async def test_user_admin_flag_matches_user_type_constraint(db_sessionmaker) -> None:

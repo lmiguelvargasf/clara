@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from backend.application import create_app
-from backend.apps.users.models import UserModel, UserType
+from backend.apps.users.models import (
+    CleanerBackgroundCheckStatus,
+    CleanerProfileModel,
+    UserModel,
+    UserType,
+)
 
 
 @pytest.fixture
@@ -191,3 +196,95 @@ async def test_admin_api_endpoints_for_admin_users_and_customer_profile(
     )
     assert customer_profile_api_response.status_code == 200
     assert "items" in customer_profile_api_response.json()
+
+
+async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_cleaner(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    tmp_path,
+) -> None:
+    ph = PasswordHasher()
+    identity_document_path = tmp_path / "identity.png"
+    identity_document_path.write_bytes(b"identity-image")
+
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        cleaner_user = UserModel(
+            email="cleaner@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Casey",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        cleaner_user.cleaner_profile = CleanerProfileModel(
+            phone_number="+15555550188",
+            background_check_status=CleanerBackgroundCheckStatus.PENDING,
+            automated_identity_verification_confidence=0.67,
+            automated_identity_verification_summary=(
+                "Detected number did not match the submitted ID."
+            ),
+            automated_identity_verification_is_government_identity_document=True,
+            automated_identity_verification_document_is_legible=True,
+            automated_identity_verification_submitted_identity_number_matches=False,
+            automated_identity_verification_detected_identity_document_number=(
+                "DETECTED-888"
+            ),
+            automated_identity_verification_applicant_name_matches=True,
+            automated_identity_verification_reasons=(
+                "submitted number mismatch\nrequires manual review"
+            ),
+            identity_document_number="SUBMITTED-777",
+            identity_document_picture_url=identity_document_path.as_uri(),
+            background_check_consent=True,
+        )
+        session.add_all([admin_user, cleaner_user])
+        await session.commit()
+        cleaner_profile = cleaner_user.cleaner_profile
+        assert cleaner_profile is not None
+        cleaner_profile_id = cleaner_profile.id
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    detail_response = await admin_test_client.get(
+        f"/admin/cleaner-profile/detail/{cleaner_profile_id}"
+    )
+    assert detail_response.status_code == 200
+    assert "SUBMITTED-777" in detail_response.text
+    assert "DETECTED-888" in detail_response.text
+    assert "Show document" in detail_response.text
+    assert "Confirm Identity" in detail_response.text
+
+    confirm_response = await admin_test_client.get(
+        "/admin/api/cleaner-profile/row-action",
+        params={"name": "confirm_identity", "pk": cleaner_profile_id},
+    )
+    assert confirm_response.status_code == 200
+    assert confirm_response.json()["msg"] == "Cleaner identity confirmed."
+
+    async with db_sessionmaker() as session:
+        cleaner_profile = await session.get(CleanerProfileModel, cleaner_profile_id)
+        assert cleaner_profile is not None
+        assert cleaner_profile.background_check_status is (
+            CleanerBackgroundCheckStatus.VERIFIED
+        )
+
+    refreshed_detail_response = await admin_test_client.get(
+        f"/admin/cleaner-profile/detail/{cleaner_profile_id}"
+    )
+    assert refreshed_detail_response.status_code == 200
+    assert "Confirm Identity" not in refreshed_detail_response.text

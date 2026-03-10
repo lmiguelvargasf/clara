@@ -137,6 +137,14 @@ class CleanerIdentityVerificationResult:
     automated_identity_verification_at: datetime.datetime | None = None
     automated_identity_verification_confidence: float | None = None
     automated_identity_verification_summary: str | None = None
+    automated_identity_verification_is_government_identity_document: bool | None = None
+    automated_identity_verification_document_is_legible: bool | None = None
+    automated_identity_verification_submitted_identity_number_matches: bool | None = (
+        None
+    )
+    automated_identity_verification_detected_identity_document_number: str | None = None
+    automated_identity_verification_applicant_name_matches: bool | None = None
+    automated_identity_verification_reasons: str | None = None
 
 
 class CleanerIdentityVerificationError(RuntimeError):
@@ -576,14 +584,31 @@ class CleanerIdentityVerificationService:
     def _build_result(
         *,
         background_check_status: CleanerBackgroundCheckStatus,
-        confidence: float,
-        summary: str,
+        response: GeminiCleanerIdentityVerificationModel,
     ) -> CleanerIdentityVerificationResult:
         return CleanerIdentityVerificationResult(
             background_check_status=background_check_status,
             automated_identity_verification_at=datetime.datetime.now(datetime.UTC),
-            automated_identity_verification_confidence=confidence,
-            automated_identity_verification_summary=summary,
+            automated_identity_verification_confidence=response.confidence,
+            automated_identity_verification_summary=response.summary,
+            automated_identity_verification_is_government_identity_document=(
+                response.is_government_identity_document
+            ),
+            automated_identity_verification_document_is_legible=(
+                response.document_is_legible
+            ),
+            automated_identity_verification_submitted_identity_number_matches=(
+                response.submitted_identity_number_matches
+            ),
+            automated_identity_verification_detected_identity_document_number=(
+                response.detected_identity_document_number
+            ),
+            automated_identity_verification_applicant_name_matches=(
+                response.applicant_name_matches
+            ),
+            automated_identity_verification_reasons=(
+                "\n".join(response.reasons) if response.reasons else None
+            ),
         )
 
     async def verify_submission(
@@ -648,14 +673,12 @@ class CleanerIdentityVerificationService:
         if self._should_auto_verify(response=parsed_response, submission=submission):
             return self._build_result(
                 background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
-                confidence=parsed_response.confidence,
-                summary=parsed_response.summary,
+                response=parsed_response,
             )
 
         return self._build_result(
             background_check_status=CleanerBackgroundCheckStatus.PENDING,
-            confidence=parsed_response.confidence,
-            summary=parsed_response.summary,
+            response=parsed_response,
         )
 
 
@@ -890,6 +913,24 @@ class CleanerOnboardingService:
                 ),
                 automated_identity_verification_summary=(
                     verification_result.automated_identity_verification_summary
+                ),
+                automated_identity_verification_is_government_identity_document=(
+                    verification_result.automated_identity_verification_is_government_identity_document
+                ),
+                automated_identity_verification_document_is_legible=(
+                    verification_result.automated_identity_verification_document_is_legible
+                ),
+                automated_identity_verification_submitted_identity_number_matches=(
+                    verification_result.automated_identity_verification_submitted_identity_number_matches
+                ),
+                automated_identity_verification_detected_identity_document_number=(
+                    verification_result.automated_identity_verification_detected_identity_document_number
+                ),
+                automated_identity_verification_applicant_name_matches=(
+                    verification_result.automated_identity_verification_applicant_name_matches
+                ),
+                automated_identity_verification_reasons=(
+                    verification_result.automated_identity_verification_reasons
                 ),
                 identity_document_number=submission.identity_document_number,
                 identity_document_picture_url=identity_document_asset.storage_uri,

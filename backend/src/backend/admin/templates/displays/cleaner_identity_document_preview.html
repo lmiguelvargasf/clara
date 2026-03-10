@@ -1,0 +1,17 @@
+{% if data.preview_url %}
+    <details>
+        <summary>
+            <span class="btn btn-outline-secondary btn-sm">Show document</span>
+        </summary>
+        <div class="mt-3">
+            <img
+                    style="max-width: min(100%, 32rem); height: auto"
+                    src="{{ data.preview_url }}"
+                    class="img-fluid rounded border"
+                    alt="{{ data.filename }}"
+            />
+        </div>
+    </details>
+{% else %}
+    <div class="text-muted">{{ data.error }}</div>
+{% endif %}

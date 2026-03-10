@@ -194,6 +194,24 @@ class CleanerProfileModel(IdentityAuditBase):
     automated_identity_verification_summary: Mapped[str | None] = mapped_column(
         Text, default=None
     )
+    automated_identity_verification_is_government_identity_document: Mapped[
+        bool | None
+    ] = mapped_column(Boolean, default=None)
+    automated_identity_verification_document_is_legible: Mapped[bool | None] = (
+        mapped_column(Boolean, default=None)
+    )
+    automated_identity_verification_submitted_identity_number_matches: Mapped[
+        bool | None
+    ] = mapped_column(Boolean, default=None)
+    automated_identity_verification_detected_identity_document_number: Mapped[
+        str | None
+    ] = mapped_column(String(128), default=None)
+    automated_identity_verification_applicant_name_matches: Mapped[bool | None] = (
+        mapped_column(Boolean, default=None)
+    )
+    automated_identity_verification_reasons: Mapped[str | None] = mapped_column(
+        Text, default=None
+    )
     identity_document_number: Mapped[str] = mapped_column(String(128))
     identity_document_picture_url: Mapped[str] = mapped_column(String(2048))
     average_rating: Mapped[Decimal | None] = mapped_column(Numeric(3, 2), default=None)

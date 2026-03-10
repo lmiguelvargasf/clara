@@ -36,6 +36,39 @@ def _build_submission(
     )
 
 
+def _assert_verification_metadata(
+    result,
+    *,
+    is_government_identity_document: bool,
+    document_is_legible: bool,
+    submitted_identity_number_matches: bool,
+    detected_identity_document_number: str | None,
+    applicant_name_matches: bool | None,
+    reasons: str | None,
+) -> None:
+    assert (
+        result.automated_identity_verification_is_government_identity_document
+        is is_government_identity_document
+    )
+    assert (
+        result.automated_identity_verification_document_is_legible
+        is document_is_legible
+    )
+    assert (
+        result.automated_identity_verification_submitted_identity_number_matches
+        is submitted_identity_number_matches
+    )
+    assert (
+        result.automated_identity_verification_detected_identity_document_number
+        == detected_identity_document_number
+    )
+    assert (
+        result.automated_identity_verification_applicant_name_matches
+        is applicant_name_matches
+    )
+    assert result.automated_identity_verification_reasons == reasons
+
+
 @pytest.mark.asyncio
 async def test_verify_submission_auto_verifies_high_confidence_match(mocker) -> None:
     generate_content_mock = mocker.AsyncMock(
@@ -70,6 +103,15 @@ async def test_verify_submission_auto_verifies_high_confidence_match(mocker) -> 
         "Document number and name matched the uploaded ID."
     )
     assert result.automated_identity_verification_at is not None
+    _assert_verification_metadata(
+        result,
+        is_government_identity_document=True,
+        document_is_legible=True,
+        submitted_identity_number_matches=True,
+        detected_identity_document_number="ID-777",
+        applicant_name_matches=True,
+        reasons="number matched\nname matched",
+    )
 
 
 @pytest.mark.asyncio
@@ -112,6 +154,15 @@ async def test_verify_submission_keeps_pending_for_low_confidence_response(
         "Number appears to match, but the image is too blurry to auto-approve."
     )
     assert result.automated_identity_verification_at is not None
+    _assert_verification_metadata(
+        result,
+        is_government_identity_document=True,
+        document_is_legible=True,
+        submitted_identity_number_matches=True,
+        detected_identity_document_number="ID-777",
+        applicant_name_matches=None,
+        reasons=None,
+    )
 
 
 @pytest.mark.asyncio
@@ -149,6 +200,15 @@ async def test_verify_submission_keeps_pending_when_detected_number_mismatches(
         "Detected number does not match the submitted ID."
     )
     assert result.automated_identity_verification_at is not None
+    _assert_verification_metadata(
+        result,
+        is_government_identity_document=True,
+        document_is_legible=True,
+        submitted_identity_number_matches=True,
+        detected_identity_document_number="ID-999",
+        applicant_name_matches=True,
+        reasons=None,
+    )
 
 
 @pytest.mark.asyncio
@@ -217,6 +277,32 @@ async def test_verify_submission_keeps_pending_for_other_failed_safety_checks(
     assert result.automated_identity_verification_confidence == 0.99
     assert result.automated_identity_verification_summary == expected_summary
     assert result.automated_identity_verification_at is not None
+    is_government_identity_document = parsed_response["is_government_identity_document"]
+    document_is_legible = parsed_response["document_is_legible"]
+    submitted_identity_number_matches = parsed_response[
+        "submitted_identity_number_matches"
+    ]
+    detected_identity_document_number = parsed_response[
+        "detected_identity_document_number"
+    ]
+    applicant_name_matches = parsed_response["applicant_name_matches"]
+
+    assert isinstance(is_government_identity_document, bool)
+    assert isinstance(document_is_legible, bool)
+    assert isinstance(submitted_identity_number_matches, bool)
+    assert detected_identity_document_number is None or isinstance(
+        detected_identity_document_number, str
+    )
+    assert applicant_name_matches is None or isinstance(applicant_name_matches, bool)
+    _assert_verification_metadata(
+        result,
+        is_government_identity_document=is_government_identity_document,
+        document_is_legible=document_is_legible,
+        submitted_identity_number_matches=submitted_identity_number_matches,
+        detected_identity_document_number=detected_identity_document_number,
+        applicant_name_matches=applicant_name_matches,
+        reasons=None,
+    )
 
 
 @pytest.mark.asyncio

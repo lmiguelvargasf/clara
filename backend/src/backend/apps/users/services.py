@@ -371,6 +371,18 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         automated_identity_verification_at: datetime.datetime | None = None,
         automated_identity_verification_confidence: float | None = None,
         automated_identity_verification_summary: str | None = None,
+        automated_identity_verification_is_government_identity_document: (
+            bool | None
+        ) = None,
+        automated_identity_verification_document_is_legible: bool | None = None,
+        automated_identity_verification_submitted_identity_number_matches: (
+            bool | None
+        ) = None,
+        automated_identity_verification_detected_identity_document_number: (
+            str | None
+        ) = None,
+        automated_identity_verification_applicant_name_matches: bool | None = None,
+        automated_identity_verification_reasons: str | None = None,
         identity_document_number: str,
         identity_document_picture_url: str,
         background_check_consent: bool,
@@ -399,6 +411,24 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                 ),
                 automated_identity_verification_summary=(
                     automated_identity_verification_summary
+                ),
+                automated_identity_verification_is_government_identity_document=(
+                    automated_identity_verification_is_government_identity_document
+                ),
+                automated_identity_verification_document_is_legible=(
+                    automated_identity_verification_document_is_legible
+                ),
+                automated_identity_verification_submitted_identity_number_matches=(
+                    automated_identity_verification_submitted_identity_number_matches
+                ),
+                automated_identity_verification_detected_identity_document_number=(
+                    automated_identity_verification_detected_identity_document_number
+                ),
+                automated_identity_verification_applicant_name_matches=(
+                    automated_identity_verification_applicant_name_matches
+                ),
+                automated_identity_verification_reasons=(
+                    automated_identity_verification_reasons
                 ),
                 identity_document_number=self._require_non_empty(
                     identity_document_number, "identity_document_number"

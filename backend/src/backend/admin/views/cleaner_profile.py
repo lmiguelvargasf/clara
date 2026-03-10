@@ -1,16 +1,29 @@
 from collections.abc import Sequence
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from starlette_admin._types import RequestAction
+from starlette_admin.actions import row_action
 from starlette_admin.contrib.sqla import ModelView
 from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
-from starlette_admin.exceptions import FormValidationError
+from starlette_admin.exceptions import ActionFailed, FormValidationError
 from starlette_admin.fields import BaseField
 
-from backend.apps.users.models import CleanerProfileModel, UserType
+from backend.apps.users.models import (
+    CleanerBackgroundCheckStatus,
+    CleanerProfileModel,
+    UserType,
+)
 
+from ._cleaner_identity_fields import insert_cleaner_identity_display_fields
 from ._field_ordering import order_fields
 from ._user_display_fields import insert_user_display_fields
+
+_CLEANER_PROFILE_NOT_FOUND = "Cleaner profile not found."
+_ONLY_PENDING_CLEANERS_CAN_BE_CONFIRMED = (
+    "Only pending cleaner profiles can be confirmed."
+)
+_ADMIN_SESSION_UNAVAILABLE = "Admin session is unavailable."
 
 
 class CleanerProfileAdminView(ModelView):
@@ -22,6 +35,12 @@ class CleanerProfileAdminView(ModelView):
         "automated_identity_verification_at",
         "automated_identity_verification_confidence",
         "automated_identity_verification_summary",
+        "automated_identity_verification_is_government_identity_document",
+        "automated_identity_verification_document_is_legible",
+        "automated_identity_verification_submitted_identity_number_matches",
+        "automated_identity_verification_detected_identity_document_number",
+        "automated_identity_verification_applicant_name_matches",
+        "automated_identity_verification_reasons",
         "created_at",
         "updated_at",
     )
@@ -29,6 +48,12 @@ class CleanerProfileAdminView(ModelView):
         "automated_identity_verification_at",
         "automated_identity_verification_confidence",
         "automated_identity_verification_summary",
+        "automated_identity_verification_is_government_identity_document",
+        "automated_identity_verification_document_is_legible",
+        "automated_identity_verification_submitted_identity_number_matches",
+        "automated_identity_verification_detected_identity_document_number",
+        "automated_identity_verification_applicant_name_matches",
+        "automated_identity_verification_reasons",
         "created_at",
         "updated_at",
     )
@@ -56,6 +81,9 @@ class CleanerProfileAdminView(ModelView):
     )
     detail_fields_order = (
         "id",
+        "identity_document_number",
+        "automated_identity_verification_detected_identity_document_number",
+        "identity_document_preview",
         "user_first_name",
         "user_last_name",
         "user_email",
@@ -64,11 +92,14 @@ class CleanerProfileAdminView(ModelView):
         "average_rating",
         "background_check_consent",
         "background_check_status",
+        "automated_identity_verification_is_government_identity_document",
+        "automated_identity_verification_document_is_legible",
+        "automated_identity_verification_submitted_identity_number_matches",
+        "automated_identity_verification_applicant_name_matches",
         "automated_identity_verification_at",
         "automated_identity_verification_confidence",
         "automated_identity_verification_summary",
-        "identity_document_number",
-        "identity_document_picture_url",
+        "automated_identity_verification_reasons",
         "bio",
         "user_last_login_at",
         "created_at",
@@ -86,6 +117,7 @@ class CleanerProfileAdminView(ModelView):
     ) -> None:
         super().__init__(model, icon, name, label, identity, converter)
         self.fields = insert_user_display_fields(list(self.fields))
+        self.fields = insert_cleaner_identity_display_fields(list(self.fields))
         self._configure_list_fields()
         self._configure_detail_fields()
 
@@ -111,18 +143,45 @@ class CleanerProfileAdminView(ModelView):
         desired = set(self.detail_fields_order)
         for field in self.fields:
             field.exclude_from_detail = field.name not in desired
+            if field.name == "id":
+                field.label = "Cleaner ID"
             if field.name == "user_last_login_at":
                 field.label = "Last Login"
             if field.name == "background_check_status":
                 field.label = "Application Status"
+            if field.name == "identity_document_number":
+                field.label = "Submitted ID Number"
+            if (
+                field.name
+                == "automated_identity_verification_detected_identity_document_number"
+            ):
+                field.label = "Detected ID Number"
             if field.name == "automated_identity_verification_at":
                 field.label = "Automated Review At"
             if field.name == "automated_identity_verification_confidence":
                 field.label = "Automated Review Confidence"
             if field.name == "automated_identity_verification_summary":
                 field.label = "Automated Review Summary"
+            if (
+                field.name
+                == "automated_identity_verification_is_government_identity_document"
+            ):
+                field.label = "Government ID Detected"
+            if field.name == "automated_identity_verification_document_is_legible":
+                field.label = "Document Legible"
+            if (
+                field.name
+                == "automated_identity_verification_submitted_identity_number_matches"
+            ):
+                field.label = "Submitted Number Matches"
+            if field.name == "automated_identity_verification_applicant_name_matches":
+                field.label = "Applicant Name Matches"
+            if field.name == "automated_identity_verification_reasons":
+                field.label = "Automated Review Reasons"
             if field.name == "identity_document_picture_url":
                 field.label = "Identity Document Object"
+            if field.name == "identity_document_preview":
+                field.label = "Identity Document"
             if field.name == "profile_picture_url":
                 field.label = "Profile Picture Object"
 
@@ -136,6 +195,18 @@ class CleanerProfileAdminView(ModelView):
             return order_fields(fields, self.detail_fields_order)
         return fields
 
+    async def is_row_action_allowed(self, request: Request, name: str) -> bool:
+        if not await super().is_row_action_allowed(request, name):
+            return False
+        if name != "confirm_identity":
+            return True
+        cleaner_profile = await self._get_cleaner_profile_for_request(request)
+        return (
+            cleaner_profile is not None
+            and cleaner_profile.background_check_status
+            is CleanerBackgroundCheckStatus.PENDING
+        )
+
     async def before_create(
         self, request: Request, data: dict[str, object], obj: CleanerProfileModel
     ) -> None:
@@ -147,6 +218,48 @@ class CleanerProfileAdminView(ModelView):
     ) -> None:
         self._validate_user(obj)
         await super().before_edit(request, data, obj)
+
+    async def _get_cleaner_profile_for_request(
+        self, request: Request
+    ) -> CleanerProfileModel | None:
+        pk = request.path_params.get("pk") or request.query_params.get("pk")
+        if pk is None:
+            return None
+        cleaner_profile = await self.find_by_pk(request, pk)
+        if cleaner_profile is None or not isinstance(
+            cleaner_profile, CleanerProfileModel
+        ):
+            return None
+        return cleaner_profile
+
+    @row_action(
+        name="confirm_identity",
+        text="Confirm Identity",
+        confirmation="Mark this cleaner identity check as verified?",
+        action_btn_class="btn-success",
+        submit_btn_class="btn-success",
+        submit_btn_text="Confirm",
+        icon_class="fa fa-check",
+        exclude_from_list=True,
+    )
+    async def confirm_identity(self, request: Request, pk: object) -> str:
+        cleaner_profile = await self.find_by_pk(request, pk)
+        if cleaner_profile is None:
+            raise ActionFailed(_CLEANER_PROFILE_NOT_FOUND)
+        if (
+            cleaner_profile.background_check_status
+            is not CleanerBackgroundCheckStatus.PENDING
+        ):
+            raise ActionFailed(_ONLY_PENDING_CLEANERS_CAN_BE_CONFIRMED)
+
+        session = request.state.session
+        if not isinstance(session, AsyncSession):
+            raise ActionFailed(_ADMIN_SESSION_UNAVAILABLE)
+
+        cleaner_profile.background_check_status = CleanerBackgroundCheckStatus.VERIFIED
+        session.add(cleaner_profile)
+        await session.commit()
+        return "Cleaner identity confirmed."
 
     @staticmethod
     def _validate_user(obj: CleanerProfileModel) -> None:
