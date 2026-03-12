@@ -88,6 +88,14 @@ class _FakeVerifiedIdentityVerifier:
             automated_identity_verification_summary=(
                 "Document number matched the uploaded government ID."
             ),
+            automated_identity_verification_is_government_identity_document=True,
+            automated_identity_verification_document_is_legible=True,
+            automated_identity_verification_submitted_identity_number_matches=True,
+            automated_identity_verification_detected_identity_document_number=(
+                "ID-777"
+            ),
+            automated_identity_verification_applicant_name_matches=True,
+            automated_identity_verification_reasons="number matched\nname matched",
         )
 
 
@@ -303,6 +311,30 @@ async def test_cleaner_apply_auto_verifies_high_confidence_identity_match(
         assert user.cleaner_profile.automated_identity_verification_at == (
             datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
         )
+        assert (
+            user.cleaner_profile.automated_identity_verification_is_government_identity_document
+            is True
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_document_is_legible
+            is True
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_submitted_identity_number_matches
+            is True
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_detected_identity_document_number
+            == "ID-777"
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_applicant_name_matches
+            is True
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_reasons
+            == "number matched\nname matched"
+        )
 
 
 @pytest.mark.asyncio
@@ -349,6 +381,27 @@ async def test_cleaner_apply_leaves_application_pending_when_verifier_fails(
         assert user.cleaner_profile.automated_identity_verification_confidence is None
         assert user.cleaner_profile.automated_identity_verification_summary is None
         assert user.cleaner_profile.automated_identity_verification_at is None
+        assert (
+            user.cleaner_profile.automated_identity_verification_is_government_identity_document
+            is None
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_document_is_legible
+            is None
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_submitted_identity_number_matches
+            is None
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_detected_identity_document_number
+            is None
+        )
+        assert (
+            user.cleaner_profile.automated_identity_verification_applicant_name_matches
+            is None
+        )
+        assert user.cleaner_profile.automated_identity_verification_reasons is None
 
 
 @pytest.mark.asyncio

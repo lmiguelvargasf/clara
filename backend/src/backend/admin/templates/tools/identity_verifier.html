@@ -1,0 +1,186 @@
+{% extends "layout.html" %}
+
+{% block header %}
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1>{{ title }}</h1>
+            <div class="text-muted">
+                Upload an identity document and inspect the automated verification output without creating a cleaner account.
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block content %}
+    <div class="col-12 col-xl-5">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Verification Input</h3>
+            </div>
+            <div class="card-body">
+                {% if success_message %}
+                    <div class="alert alert-success" role="alert">{{ success_message }}</div>
+                {% endif %}
+                {% if error_message %}
+                    <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+                {% endif %}
+                <form method="post" enctype="multipart/form-data" class="space-y-3">
+                    <div class="mb-3">
+                        <label class="form-label" for="first_name">First name</label>
+                        <input
+                                id="first_name"
+                                name="first_name"
+                                type="text"
+                                class="form-control"
+                                value="{{ form_values.first_name }}"
+                                required
+                        />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="last_name">Last name</label>
+                        <input
+                                id="last_name"
+                                name="last_name"
+                                type="text"
+                                class="form-control"
+                                value="{{ form_values.last_name }}"
+                                required
+                        />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="identity_document_number">Identity document number</label>
+                        <input
+                                id="identity_document_number"
+                                name="identity_document_number"
+                                type="text"
+                                class="form-control"
+                                value="{{ form_values.identity_document_number }}"
+                                required
+                        />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="identity_document_picture">Identity document image</label>
+                        <input
+                                id="identity_document_picture"
+                                name="identity_document_picture"
+                                type="file"
+                                class="form-control"
+                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                required
+                        />
+                        <div class="form-hint mt-2">
+                            Accepted formats: JPG, PNG, and WebP up to 8 MB.
+                        </div>
+                        <div id="selected-file-name" class="text-muted small mt-2">
+                            {% if selected_filename %}
+                                Selected: {{ selected_filename }}
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="mt-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Run verification</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-7">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="card-title">Verification Result</h3>
+                {% if result_rows %}
+                    <span class="badge bg-{{ result_status_tone }}-lt text-{{ result_status_tone }}">
+                        {{ result_rows[0].value }}
+                    </span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if result_rows %}
+                    <div class="mb-4">
+                        <h4 class="mb-2">Summary</h4>
+                        <div class="text-muted">{{ result_summary }}</div>
+                    </div>
+
+                    <div class="table-responsive mb-4">
+                        <table class="table table-vcenter">
+                            <tbody>
+                            {% for row in result_rows %}
+                                <tr>
+                                    <td class="w-50"><strong>{{ row.label }}</strong></td>
+                                    <td>{{ row.value }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mb-4">
+                        <h4 class="mb-2">Reasons</h4>
+                        {% if result_reasons %}
+                            <ul class="mb-0">
+                                {% for reason in result_reasons %}
+                                    <li>{{ reason }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <div class="text-muted">No explicit reasons returned.</div>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <h4 class="mb-2">Raw result</h4>
+                        <pre class="bg-dark text-light rounded p-3 mb-0" style="white-space: pre-wrap">{{ result_json }}</pre>
+                    </div>
+                {% elif error_details %}
+                    <div class="mb-4">
+                        <h4 class="mb-2">Diagnostic Details</h4>
+                        <div class="text-muted">
+                            Gemini returned something the verifier could not normalize. These details should make it easier to see whether the model returned empty content, wrapped JSON, or plain text instead of the expected object.
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-vcenter">
+                            <tbody>
+                            {% for row in error_details %}
+                                <tr>
+                                    <td class="w-25"><strong>{{ row.label }}</strong></td>
+                                    <td>
+                                        {% if row.multiline %}
+                                            <pre class="bg-light rounded p-2 mb-0" style="white-space: pre-wrap">{{ row.value }}</pre>
+                                        {% else %}
+                                            {{ row.value }}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-muted">
+                        Submit a document to view the automated verification output.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block script %}
+    {{ super() }}
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const input = document.getElementById("identity_document_picture");
+            const label = document.getElementById("selected-file-name");
+            if (!input || !label) {
+                return;
+            }
+            input.addEventListener("change", function () {
+                const selected = input.files && input.files[0] ? input.files[0].name : "";
+                label.textContent = selected ? `Selected: ${selected}` : "";
+            });
+        });
+    </script>
+{% endblock %}

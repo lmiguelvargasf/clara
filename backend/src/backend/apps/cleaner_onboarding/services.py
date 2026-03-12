@@ -6,20 +6,21 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, Self, cast
+from typing import Protocol, Self, TypeGuard, cast
 from uuid import uuid4
 
 from advanced_alchemy.exceptions import RepositoryError
 from google.api_core import exceptions as google_exceptions
 from google.auth import exceptions as google_auth_exceptions
 from google.cloud import storage
-from litestar.datastructures import FormMultiDict, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.cleaner_onboarding.schemas import (
+    CleanerIdentityVerificationSubmission,
     CleanerOnboardingAssetKind,
     CleanerOnboardingSubmission,
+    CleanerOnboardingUpload,
     StoredCleanerOnboardingAsset,
 )
 from backend.apps.users.auth import create_access_token
@@ -37,8 +38,10 @@ _ALLOWED_IMAGE_CONTENT_TYPES = {
     "image/webp",
 }
 _AUTOMATED_IDENTITY_VERIFICATION_CONFIDENCE_THRESHOLD = 0.9
-_AUTOMATED_IDENTITY_VERIFICATION_MAX_OUTPUT_TOKENS = 768
-_AUTOMATED_IDENTITY_VERIFICATION_MODEL = "gemini-2.5-flash"
+_AUTOMATED_IDENTITY_VERIFICATION_MAX_OUTPUT_TOKENS = 1024
+_AUTOMATED_IDENTITY_VERIFICATION_RETRY_MAX_OUTPUT_TOKENS = 2048
+_AUTOMATED_IDENTITY_VERIFICATION_MODEL = "gemini-3.1-flash-lite-preview"
+_AUTOMATED_IDENTITY_VERIFICATION_THINKING_LEVEL = "minimal"
 _AUTOMATED_IDENTITY_VERIFICATION_SYSTEM_INSTRUCTION = (
     "You review uploaded identity documents for a cleaner onboarding team. "
     "Be conservative. Only recommend automatic approval when the image clearly "
@@ -55,11 +58,14 @@ _AUTOMATED_IDENTITY_VERIFICATION_PROMPT = (
     "Determine whether the image contains a government-issued identity document, "
     "whether it is legible enough for verification, whether the visible document "
     "number matches the submitted number, and whether the applicant name matches "
-    "when the name is readable. Return only JSON."
+    "when the name is readable. Return one compact JSON object only. "
+    "Do not include markdown, code fences, or explanatory text outside the JSON. "
+    "Keep reasons short."
 )
 _FILENAME_SANITIZE_PATTERN = re.compile(r"[^a-zA-Z0-9._-]+")
 _IDENTITY_DOCUMENT_TOKEN_PATTERN = re.compile(r"[^a-z0-9]+")
 _JSON_CODE_FENCE_PATTERN = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+_MAX_GEMINI_DIAGNOSTIC_CHARS = 4000
 
 
 class CleanerOnboardingError(ValueError):
@@ -137,6 +143,14 @@ class CleanerIdentityVerificationResult:
     automated_identity_verification_at: datetime.datetime | None = None
     automated_identity_verification_confidence: float | None = None
     automated_identity_verification_summary: str | None = None
+    automated_identity_verification_is_government_identity_document: bool | None = None
+    automated_identity_verification_document_is_legible: bool | None = None
+    automated_identity_verification_submitted_identity_number_matches: bool | None = (
+        None
+    )
+    automated_identity_verification_detected_identity_document_number: str | None = None
+    automated_identity_verification_applicant_name_matches: bool | None = None
+    automated_identity_verification_reasons: str | None = None
 
 
 class CleanerIdentityVerificationError(RuntimeError):
@@ -145,9 +159,13 @@ class CleanerIdentityVerificationError(RuntimeError):
         message: str,
         *,
         gemini_status_code: int | None = None,
+        detail: str | None = None,
+        debug_context: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.gemini_status_code = gemini_status_code
+        self.detail = detail
+        self.debug_context = dict(debug_context or {})
 
 
 class CleanerIdentityVerificationConfigurationError(CleanerIdentityVerificationError):
@@ -168,10 +186,14 @@ class CleanerIdentityVerificationResponseError(CleanerIdentityVerificationError)
         cls,
         *,
         gemini_status_code: int | None = None,
+        detail: str | None = None,
+        debug_context: Mapping[str, str] | None = None,
     ) -> Self:
         return cls(
             "Gemini returned an invalid identity verification response.",
             gemini_status_code=gemini_status_code,
+            detail=detail,
+            debug_context=debug_context,
         )
 
     @classmethod
@@ -206,9 +228,20 @@ def _parse_consent(value: object) -> bool:
     return False
 
 
-def _extract_upload(form: FormMultiDict, field_name: str) -> UploadFile:
+def _is_upload(value: object) -> TypeGuard[CleanerOnboardingUpload]:
+    return (
+        hasattr(value, "filename")
+        and hasattr(value, "content_type")
+        and callable(getattr(value, "read", None))
+        and callable(getattr(value, "seek", None))
+    )
+
+
+def _extract_upload(
+    form: Mapping[str, object], field_name: str
+) -> CleanerOnboardingUpload:
     upload = form.get(field_name)
-    if not isinstance(upload, UploadFile):
+    if not _is_upload(upload):
         raise CleanerOnboardingValidationError.required(field_name)
     if not upload.filename:
         raise CleanerOnboardingValidationError.required(field_name)
@@ -225,7 +258,7 @@ def _sanitize_filename(filename: str) -> str:
 async def _read_upload_payload(
     *,
     asset_kind: CleanerOnboardingAssetKind,
-    upload: UploadFile,
+    upload: CleanerOnboardingUpload,
     max_bytes: int,
 ) -> tuple[str, str, bytes]:
     filename = upload.filename
@@ -272,10 +305,68 @@ def _build_object_name(
     )
 
 
+class CleanerIdentityVerificationPayload(Protocol):
+    first_name: str
+    last_name: str
+    identity_document_number: str
+    identity_document_picture: CleanerOnboardingUpload
+
+
+class _GeminiThinkingConfigFactory(Protocol):
+    def __call__(self, *, thinking_level: str) -> object: ...
+
+
+class _GeminiGenerateContentConfigFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        system_instruction: str,
+        response_mime_type: str,
+        response_schema: type[GeminiCleanerIdentityVerificationModel],
+        temperature: int,
+        max_output_tokens: int,
+        thinking_config: object,
+    ) -> object: ...
+
+
+class _GeminiUserContentFactory(Protocol):
+    def __call__(self, parts: list[object]) -> object: ...
+
+
+class _GeminiPartFactory(Protocol):
+    @staticmethod
+    def from_bytes(*, data: bytes, mime_type: str) -> object: ...
+
+
+class _GeminiTypesModule(Protocol):
+    ThinkingConfig: _GeminiThinkingConfigFactory
+    GenerateContentConfig: _GeminiGenerateContentConfigFactory
+    UserContent: _GeminiUserContentFactory
+    Part: _GeminiPartFactory
+
+
+class _GeminiModelsAPI(Protocol):
+    async def generate_content(
+        self,
+        *,
+        model: str,
+        contents: object,
+        config: object,
+    ) -> object: ...
+
+
+class _GeminiAsyncAPI(Protocol):
+    models: _GeminiModelsAPI
+
+
+class _GeminiClient(Protocol):
+    aio: _GeminiAsyncAPI
+
+
 class CleanerIdentityVerifier(Protocol):
     async def verify_submission(
         self,
-        submission: CleanerOnboardingSubmission,
+        submission: CleanerIdentityVerificationPayload,
     ) -> CleanerIdentityVerificationResult: ...
 
 
@@ -434,22 +525,163 @@ class CleanerIdentityVerificationService:
         return "".join(text_chunks) if text_chunks else None
 
     @classmethod
+    def _unwrap_payload_mapping(
+        cls, payload_mapping: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        for key in (
+            "identity_verification",
+            "identityVerification",
+            "verification",
+            "result",
+            "response",
+        ):
+            nested_payload = cls._materialize_mapping(payload_mapping.get(key))
+            if nested_payload is not None:
+                return nested_payload
+
+        if len(payload_mapping) == 1:
+            only_value = next(iter(payload_mapping.values()))
+            nested_payload = cls._materialize_mapping(only_value)
+            if nested_payload is not None:
+                return nested_payload
+
+        return payload_mapping
+
+    @staticmethod
+    def _extract_finish_reason(response: object) -> str | None:
+        candidates = getattr(response, "candidates", None)
+        if not isinstance(candidates, list | tuple) or not candidates:
+            return None
+
+        finish_reason = getattr(candidates[0], "finish_reason", None)
+        if finish_reason is None:
+            return None
+
+        name = getattr(finish_reason, "name", None)
+        if isinstance(name, str) and name:
+            return name
+
+        value = getattr(finish_reason, "value", None)
+        if isinstance(value, str) and value:
+            return value
+
+        text = str(finish_reason).strip()
+        return text or None
+
+    @staticmethod
+    def _extract_token_count(response: object) -> int | None:
+        candidates = getattr(response, "candidates", None)
+        if not isinstance(candidates, list | tuple) or not candidates:
+            return None
+
+        token_count = getattr(candidates[0], "token_count", None)
+        return token_count if isinstance(token_count, int) else None
+
+    @staticmethod
+    def _truncate_diagnostic_text(text: str) -> str:
+        stripped = text.strip()
+        if len(stripped) <= _MAX_GEMINI_DIAGNOSTIC_CHARS:
+            return stripped
+        return f"{stripped[:_MAX_GEMINI_DIAGNOSTIC_CHARS].rstrip()}..."
+
+    @classmethod
+    def _serialize_debug_value(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            text = value
+        else:
+            payload_mapping = cls._materialize_mapping(value)
+            if payload_mapping is not None:
+                text = json.dumps(payload_mapping, indent=2, default=str)
+            elif isinstance(value, list | tuple | set):
+                text = json.dumps(list(value), indent=2, default=str)
+            else:
+                text = str(value)
+
+        stripped = text.strip()
+        if not stripped:
+            return None
+        return cls._truncate_diagnostic_text(stripped)
+
+    @classmethod
+    def _build_invalid_response_debug_context(
+        cls,
+        *,
+        response: object,
+        gemini_status_code: int | None,
+        detail: str,
+        parsed_payload: object | None = None,
+        text_payload: str | None = None,
+    ) -> dict[str, str]:
+        debug_context = {"Parser detail": detail}
+
+        if gemini_status_code is not None:
+            debug_context["Gemini status code"] = str(gemini_status_code)
+        if response_id := cls._coerce_string(getattr(response, "response_id", None)):
+            debug_context["Response ID"] = response_id
+        if model_version := cls._coerce_string(
+            getattr(response, "model_version", None)
+        ):
+            debug_context["Model version"] = model_version
+        if finish_reason := cls._extract_finish_reason(response):
+            debug_context["Finish reason"] = finish_reason
+        if token_count := cls._extract_token_count(response):
+            debug_context["Candidate token count"] = str(token_count)
+        if prompt_feedback := cls._serialize_debug_value(
+            getattr(response, "prompt_feedback", None)
+        ):
+            debug_context["Prompt feedback"] = prompt_feedback
+        if parsed_payload is not None:
+            debug_context["Parsed payload type"] = type(parsed_payload).__name__
+            if serialized_payload := cls._serialize_debug_value(parsed_payload):
+                debug_context["Parsed payload"] = serialized_payload
+        if text_payload:
+            debug_context["Raw response text"] = cls._truncate_diagnostic_text(
+                text_payload
+            )
+
+        return debug_context
+
+    @classmethod
     def _normalize_model_payload(
         cls,
         payload: object,
         *,
+        response: object,
         gemini_status_code: int | None,
     ) -> GeminiCleanerIdentityVerificationModel:
         payload_mapping = cls._materialize_mapping(payload)
+        if (
+            payload_mapping is None
+            and isinstance(payload, list | tuple)
+            and len(payload) == 1
+        ):
+            payload_mapping = cls._materialize_mapping(payload[0])
         if payload_mapping is None and isinstance(payload, str):
             payload_mapping = cls._materialize_mapping(
                 cls._extract_json_payload(payload)
             )
 
         if payload_mapping is None:
-            raise CleanerIdentityVerificationResponseError.invalid_model_response(
-                gemini_status_code=gemini_status_code
+            detail = "Unable to coerce Gemini output into the expected JSON object."
+            debug_context = cls._build_invalid_response_debug_context(
+                response=response,
+                gemini_status_code=gemini_status_code,
+                detail=detail,
+                parsed_payload=None if isinstance(payload, str) else payload,
+                text_payload=payload if isinstance(payload, str) else None,
             )
+            logger.warning(
+                "Unable to parse Gemini identity verification payload. diagnostics=%s",
+                debug_context,
+            )
+            raise CleanerIdentityVerificationResponseError.invalid_model_response(
+                gemini_status_code=gemini_status_code,
+                detail=detail,
+                debug_context=debug_context,
+            )
+        payload_mapping = cls._unwrap_payload_mapping(payload_mapping)
 
         reasons = cls._normalize_string_list(
             cls._first_value(payload_mapping, "reasons", "review_reasons", "notes")
@@ -530,6 +762,7 @@ class CleanerIdentityVerificationService:
         if parsed_payload is not None:
             return cls._normalize_model_payload(
                 parsed_payload,
+                response=response,
                 gemini_status_code=gemini_status_code,
             )
 
@@ -537,18 +770,34 @@ class CleanerIdentityVerificationService:
         if isinstance(text_payload, str) and text_payload.strip():
             return cls._normalize_model_payload(
                 text_payload,
+                response=response,
                 gemini_status_code=gemini_status_code,
             )
 
+        detail = "Gemini returned no parsed payload and no text content."
+        debug_context = cls._build_invalid_response_debug_context(
+            response=response,
+            gemini_status_code=gemini_status_code,
+            detail=detail,
+            parsed_payload=parsed_payload,
+            text_payload=text_payload,
+        )
+        logger.warning(
+            "Gemini identity verification response did not include usable text. "
+            "diagnostics=%s",
+            debug_context,
+        )
         raise CleanerIdentityVerificationResponseError.invalid_model_response(
-            gemini_status_code=gemini_status_code
+            gemini_status_code=gemini_status_code,
+            detail=detail,
+            debug_context=debug_context,
         )
 
     def _should_auto_verify(
         self,
         *,
         response: GeminiCleanerIdentityVerificationModel,
-        submission: CleanerOnboardingSubmission,
+        submission: CleanerIdentityVerificationPayload,
     ) -> bool:
         submitted_number = self._normalize_document_number(
             submission.identity_document_number
@@ -576,19 +825,91 @@ class CleanerIdentityVerificationService:
     def _build_result(
         *,
         background_check_status: CleanerBackgroundCheckStatus,
-        confidence: float,
-        summary: str,
+        response: GeminiCleanerIdentityVerificationModel,
     ) -> CleanerIdentityVerificationResult:
         return CleanerIdentityVerificationResult(
             background_check_status=background_check_status,
             automated_identity_verification_at=datetime.datetime.now(datetime.UTC),
-            automated_identity_verification_confidence=confidence,
-            automated_identity_verification_summary=summary,
+            automated_identity_verification_confidence=response.confidence,
+            automated_identity_verification_summary=response.summary,
+            automated_identity_verification_is_government_identity_document=(
+                response.is_government_identity_document
+            ),
+            automated_identity_verification_document_is_legible=(
+                response.document_is_legible
+            ),
+            automated_identity_verification_submitted_identity_number_matches=(
+                response.submitted_identity_number_matches
+            ),
+            automated_identity_verification_detected_identity_document_number=(
+                response.detected_identity_document_number
+            ),
+            automated_identity_verification_applicant_name_matches=(
+                response.applicant_name_matches
+            ),
+            automated_identity_verification_reasons=(
+                "\n".join(response.reasons) if response.reasons else None
+            ),
+        )
+
+    @staticmethod
+    def _should_retry_response_error(
+        error: CleanerIdentityVerificationResponseError,
+    ) -> bool:
+        return error.debug_context.get("Finish reason") == "MAX_TOKENS"
+
+    def _build_generate_content_config(
+        self,
+        types_module: _GeminiTypesModule,
+        *,
+        max_output_tokens: int,
+    ) -> object:
+        thinking_config_type = types_module.ThinkingConfig
+        generate_content_config_type = types_module.GenerateContentConfig
+        return generate_content_config_type(
+            system_instruction=self.system_instruction,
+            response_mime_type="application/json",
+            response_schema=GeminiCleanerIdentityVerificationModel,
+            temperature=0,
+            max_output_tokens=max_output_tokens,
+            thinking_config=thinking_config_type(
+                thinking_level=_AUTOMATED_IDENTITY_VERIFICATION_THINKING_LEVEL
+            ),
+        )
+
+    async def _generate_identity_verification_response(
+        self,
+        *,
+        client: _GeminiClient,
+        types_module: _GeminiTypesModule,
+        prompt: str,
+        file_bytes: bytes,
+        mime_type: str,
+        max_output_tokens: int,
+    ) -> object:
+        user_content_type = types_module.UserContent
+        part_type = types_module.Part
+        models = client.aio.models
+        return await models.generate_content(
+            model=self.model,
+            contents=user_content_type(
+                [
+                    prompt,
+                    part_type.from_bytes(
+                        data=file_bytes,
+                        mime_type=mime_type,
+                    ),
+                ]
+            ),
+            config=self._build_generate_content_config(
+                types_module,
+                max_output_tokens=max_output_tokens,
+            ),
         )
 
     async def verify_submission(
         self,
-        submission: CleanerOnboardingSubmission,
+        submission: CleanerIdentityVerificationPayload,
     ) -> CleanerIdentityVerificationResult:
         _, mime_type, file_bytes = await _read_upload_payload(
             asset_kind=CleanerOnboardingAssetKind.IDENTITY_DOCUMENT,
@@ -609,53 +930,70 @@ class CleanerIdentityVerificationService:
             ) from exc
 
         client = genai.Client(api_key=self.api_key)
+        typed_client = cast(_GeminiClient, client)
+        typed_types = cast(_GeminiTypesModule, types)
         prompt = _AUTOMATED_IDENTITY_VERIFICATION_PROMPT.format(
             first_name=submission.first_name,
             last_name=submission.last_name,
             identity_document_number=submission.identity_document_number,
         )
 
-        try:
-            response = await client.aio.models.generate_content(
-                model=self.model,
-                contents=types.UserContent(
-                    [
-                        prompt,
-                        types.Part.from_bytes(
-                            data=file_bytes,
-                            mime_type=mime_type,
-                        ),
-                    ]
-                ),
-                config=types.GenerateContentConfig(
-                    system_instruction=self.system_instruction,
-                    response_mime_type="application/json",
-                    response_schema=GeminiCleanerIdentityVerificationModel,
-                    temperature=0,
-                    max_output_tokens=(
-                        _AUTOMATED_IDENTITY_VERIFICATION_MAX_OUTPUT_TOKENS
-                    ),
-                ),
-            )
-        except genai_errors.APIError as exc:
-            detail = exc.message or "Gemini request failed."
-            raise CleanerIdentityVerificationResponseError.upstream_request_failed(
-                detail=detail,
-                gemini_status_code=exc.code,
-            ) from exc
+        parsed_response: GeminiCleanerIdentityVerificationModel | None = None
+        for attempt_number, max_output_tokens in enumerate(
+            (
+                _AUTOMATED_IDENTITY_VERIFICATION_MAX_OUTPUT_TOKENS,
+                _AUTOMATED_IDENTITY_VERIFICATION_RETRY_MAX_OUTPUT_TOKENS,
+            ),
+            start=1,
+        ):
+            try:
+                response = await self._generate_identity_verification_response(
+                    client=typed_client,
+                    types_module=typed_types,
+                    prompt=prompt,
+                    file_bytes=file_bytes,
+                    mime_type=mime_type,
+                    max_output_tokens=max_output_tokens,
+                )
+            except genai_errors.APIError as exc:
+                detail = exc.message or "Gemini request failed."
+                raise CleanerIdentityVerificationResponseError.upstream_request_failed(
+                    detail=detail,
+                    gemini_status_code=exc.code,
+                ) from exc
 
-        parsed_response = self._parse_response(response, gemini_status_code=200)
+            try:
+                parsed_response = self._parse_response(
+                    response,
+                    gemini_status_code=200,
+                )
+                break
+            except CleanerIdentityVerificationResponseError as exc:
+                if attempt_number == 1 and self._should_retry_response_error(exc):
+                    logger.warning(
+                        "Retrying Gemini identity verification after truncated "
+                        "structured output. diagnostics=%s",
+                        exc.debug_context,
+                    )
+                    continue
+                raise
+
+        if parsed_response is None:
+            raise CleanerIdentityVerificationResponseError.invalid_model_response(
+                detail=(
+                    "Identity verification failed before a parsed response was "
+                    "produced."
+                )
+            )
         if self._should_auto_verify(response=parsed_response, submission=submission):
             return self._build_result(
                 background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
-                confidence=parsed_response.confidence,
-                summary=parsed_response.summary,
+                response=parsed_response,
             )
 
         return self._build_result(
             background_check_status=CleanerBackgroundCheckStatus.PENDING,
-            confidence=parsed_response.confidence,
-            summary=parsed_response.summary,
+            response=parsed_response,
         )
 
 
@@ -664,7 +1002,7 @@ class CleanerOnboardingStorage(Protocol):
         self,
         *,
         asset_kind: CleanerOnboardingAssetKind,
-        upload: UploadFile,
+        upload: CleanerOnboardingUpload,
         max_bytes: int,
     ) -> StoredCleanerOnboardingAsset: ...
 
@@ -695,7 +1033,7 @@ class LocalCleanerOnboardingStorage:
         self,
         *,
         asset_kind: CleanerOnboardingAssetKind,
-        upload: UploadFile,
+        upload: CleanerOnboardingUpload,
         max_bytes: int,
     ) -> StoredCleanerOnboardingAsset:
         filename, _, file_bytes = await _read_upload_payload(
@@ -756,7 +1094,7 @@ class GCSCleanerOnboardingStorage:
         self,
         *,
         asset_kind: CleanerOnboardingAssetKind,
-        upload: UploadFile,
+        upload: CleanerOnboardingUpload,
         max_bytes: int,
     ) -> StoredCleanerOnboardingAsset:
         filename, content_type, file_bytes = await _read_upload_payload(
@@ -814,7 +1152,24 @@ class CleanerOnboardingService:
         )
 
     @staticmethod
-    def parse_form(form: FormMultiDict) -> CleanerOnboardingSubmission:
+    def parse_identity_verification_form(
+        form: Mapping[str, object],
+    ) -> CleanerIdentityVerificationSubmission:
+        return CleanerIdentityVerificationSubmission(
+            first_name=_clean_text(form.get("first_name"), "first_name"),
+            last_name=_clean_text(form.get("last_name"), "last_name"),
+            identity_document_number=_clean_text(
+                form.get("identity_document_number"),
+                "identity_document_number",
+            ),
+            identity_document_picture=_extract_upload(
+                form,
+                "identity_document_picture",
+            ),
+        )
+
+    @staticmethod
+    def parse_form(form: Mapping[str, object]) -> CleanerOnboardingSubmission:
         password = _clean_text(form.get("password"), "password")
         password_confirmation = _clean_text(
             form.get("password_confirmation"),
@@ -827,28 +1182,22 @@ class CleanerOnboardingService:
         if not _parse_consent(form.get("background_check_consent")):
             raise CleanerOnboardingValidationError.background_check_consent_required()
 
+        identity_submission = CleanerOnboardingService.parse_identity_verification_form(
+            form
+        )
         return CleanerOnboardingSubmission(
-            first_name=_clean_text(form.get("first_name"), "first_name"),
-            last_name=_clean_text(form.get("last_name"), "last_name"),
+            first_name=identity_submission.first_name,
+            last_name=identity_submission.last_name,
             email=_clean_text(form.get("email"), "email"),
             phone_number=_clean_text(form.get("phone_number"), "phone_number"),
             password=password,
             password_confirmation=password_confirmation,
-            identity_document_number=_clean_text(
-                form.get("identity_document_number"),
-                "identity_document_number",
-            ),
+            identity_document_number=identity_submission.identity_document_number,
             background_check_consent=True,
-            identity_document_picture=_extract_upload(
-                form,
-                "identity_document_picture",
-            ),
+            identity_document_picture=identity_submission.identity_document_picture,
             profile_picture=(
                 profile_picture
-                if isinstance(
-                    profile_picture := form.get("profile_picture"),
-                    UploadFile,
-                )
+                if _is_upload(profile_picture := form.get("profile_picture"))
                 else None
             ),
             bio=_clean_optional_text(form.get("bio")),
@@ -891,6 +1240,24 @@ class CleanerOnboardingService:
                 automated_identity_verification_summary=(
                     verification_result.automated_identity_verification_summary
                 ),
+                automated_identity_verification_is_government_identity_document=(
+                    verification_result.automated_identity_verification_is_government_identity_document
+                ),
+                automated_identity_verification_document_is_legible=(
+                    verification_result.automated_identity_verification_document_is_legible
+                ),
+                automated_identity_verification_submitted_identity_number_matches=(
+                    verification_result.automated_identity_verification_submitted_identity_number_matches
+                ),
+                automated_identity_verification_detected_identity_document_number=(
+                    verification_result.automated_identity_verification_detected_identity_document_number
+                ),
+                automated_identity_verification_applicant_name_matches=(
+                    verification_result.automated_identity_verification_applicant_name_matches
+                ),
+                automated_identity_verification_reasons=(
+                    verification_result.automated_identity_verification_reasons
+                ),
                 identity_document_number=submission.identity_document_number,
                 identity_document_picture_url=identity_document_asset.storage_uri,
                 background_check_consent=submission.background_check_consent,
@@ -924,7 +1291,7 @@ class CleanerOnboardingService:
 
     async def _verify_identity_document(
         self,
-        submission: CleanerOnboardingSubmission,
+        submission: CleanerIdentityVerificationPayload,
     ) -> CleanerIdentityVerificationResult:
         try:
             return await self._identity_verifier.verify_submission(submission)

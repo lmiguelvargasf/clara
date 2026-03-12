@@ -73,6 +73,19 @@ async def test_create_cleaner_account_creates_profile(db_sessionmaker) -> None:
             last_name="Service",
             phone_number="+15555550125",
             background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            automated_identity_verification_at=None,
+            automated_identity_verification_confidence=0.98,
+            automated_identity_verification_summary=(
+                "Document number matched the uploaded government ID."
+            ),
+            automated_identity_verification_is_government_identity_document=True,
+            automated_identity_verification_document_is_legible=True,
+            automated_identity_verification_submitted_identity_number_matches=True,
+            automated_identity_verification_detected_identity_document_number=(
+                "ID-123"
+            ),
+            automated_identity_verification_applicant_name_matches=True,
+            automated_identity_verification_reasons="number matched\nname matched",
             identity_document_number="ID-123",
             identity_document_picture_url="https://example.com/id-123.png",
             background_check_consent=True,
@@ -86,6 +99,13 @@ async def test_create_cleaner_account_creates_profile(db_sessionmaker) -> None:
         CleanerBackgroundCheckStatus.VERIFIED
     )
     assert user.cleaner_profile.average_rating == Decimal("4.75")
+    assert (
+        user.cleaner_profile.automated_identity_verification_detected_identity_document_number
+        == "ID-123"
+    )
+    assert user.cleaner_profile.automated_identity_verification_reasons == (
+        "number matched\nname matched"
+    )
 
     async with db_sessionmaker() as session:
         cleaner_profile = await session.get(
@@ -104,6 +124,21 @@ async def test_create_cleaner_account_creates_profile(db_sessionmaker) -> None:
             select(CustomerProfileModel).where(CustomerProfileModel.user_id == user.id)
         )
         assert customer_profile is None
+        assert (
+            cleaner_profile.automated_identity_verification_is_government_identity_document
+            is True
+        )
+        assert (
+            cleaner_profile.automated_identity_verification_document_is_legible is True
+        )
+        assert (
+            cleaner_profile.automated_identity_verification_submitted_identity_number_matches
+            is True
+        )
+        assert (
+            cleaner_profile.automated_identity_verification_applicant_name_matches
+            is True
+        )
 
 
 @pytest.mark.asyncio
