@@ -7,7 +7,12 @@ from litestar.testing import AsyncTestClient
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from backend.admin.views.identity_verifier import IdentityVerifierAdminView
 from backend.application import create_app
+from backend.apps.cleaner_onboarding.services import (
+    CleanerIdentityVerificationResponseError,
+    CleanerIdentityVerificationResult,
+)
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -47,6 +52,16 @@ async def test_admin_users_list_redirects_to_login_when_unauthenticated(
 ) -> None:
     response = await admin_test_client.get(
         "/admin/admin-users/list", follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert "/admin/login" in response.headers["location"]
+
+
+async def test_admin_identity_verifier_redirects_to_login_when_unauthenticated(
+    admin_test_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await admin_test_client.get(
+        "/admin/tools/identity-verifier", follow_redirects=False
     )
     assert response.status_code == 303
     assert "/admin/login" in response.headers["location"]
@@ -196,6 +211,158 @@ async def test_admin_api_endpoints_for_admin_users_and_customer_profile(
     )
     assert customer_profile_api_response.status_code == 200
     assert "items" in customer_profile_api_response.json()
+
+
+class _FakeAdminIdentityVerifier:
+    async def verify_submission(self, submission) -> CleanerIdentityVerificationResult:
+        assert submission.first_name == "Casey"
+        assert submission.last_name == "Cleaner"
+        assert submission.identity_document_number == "ID-777"
+        return CleanerIdentityVerificationResult(
+            background_check_status=CleanerBackgroundCheckStatus.PENDING,
+            automated_identity_verification_confidence=0.62,
+            automated_identity_verification_summary=(
+                "Detected number did not match the submitted ID."
+            ),
+            automated_identity_verification_is_government_identity_document=True,
+            automated_identity_verification_document_is_legible=True,
+            automated_identity_verification_submitted_identity_number_matches=False,
+            automated_identity_verification_detected_identity_document_number=(
+                "DETECTED-888"
+            ),
+            automated_identity_verification_applicant_name_matches=True,
+            automated_identity_verification_reasons=(
+                "submitted number mismatch\nrequires manual review"
+            ),
+        )
+
+
+class _FakeFailingAdminIdentityVerifier:
+    async def verify_submission(self, submission) -> CleanerIdentityVerificationResult:
+        raise CleanerIdentityVerificationResponseError.invalid_model_response(
+            gemini_status_code=200,
+            detail="Unable to coerce Gemini output into the expected JSON object.",
+            debug_context={
+                "Finish reason": "STOP",
+                "Raw response text": "not valid json",
+            },
+        )
+
+
+async def test_admin_identity_verifier_tool_submits_and_displays_results(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ph = PasswordHasher()
+    async with db_sessionmaker() as session:
+        session.add(
+            UserModel(
+                email="admin@example.com",
+                password_hash=ph.hash("TestPassword123"),
+                first_name="Admin",
+                last_name="User",
+                user_type=UserType.ADMIN,
+                is_admin=True,
+                is_active=True,
+            )
+        )
+        await session.commit()
+
+    monkeypatch.setattr(
+        IdentityVerifierAdminView,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakeAdminIdentityVerifier()),
+    )
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    response = await admin_test_client.post(
+        "/admin/tools/identity-verifier",
+        data={
+            "first_name": "Casey",
+            "last_name": "Cleaner",
+            "identity_document_number": "ID-777",
+        },
+        files={
+            "identity_document_picture": (
+                "identity.png",
+                b"identity-image",
+                "image/png",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Identity verification completed." in response.text
+    assert "Detected number did not match the submitted ID." in response.text
+    assert "DETECTED-888" in response.text
+    assert "submitted number mismatch" in response.text
+
+
+async def test_admin_identity_verifier_tool_displays_error_details(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ph = PasswordHasher()
+    async with db_sessionmaker() as session:
+        session.add(
+            UserModel(
+                email="admin@example.com",
+                password_hash=ph.hash("TestPassword123"),
+                first_name="Admin",
+                last_name="User",
+                user_type=UserType.ADMIN,
+                is_admin=True,
+                is_active=True,
+            )
+        )
+        await session.commit()
+
+    monkeypatch.setattr(
+        IdentityVerifierAdminView,
+        "_build_identity_verifier",
+        staticmethod(lambda: _FakeFailingAdminIdentityVerifier()),
+    )
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    response = await admin_test_client.post(
+        "/admin/tools/identity-verifier",
+        data={
+            "first_name": "Casey",
+            "last_name": "Cleaner",
+            "identity_document_number": "ID-777",
+        },
+        files={
+            "identity_document_picture": (
+                "identity.png",
+                b"identity-image",
+                "image/png",
+            )
+        },
+    )
+
+    assert response.status_code == 503
+    assert "Gemini returned an invalid identity verification response." in response.text
+    assert "Diagnostic Details" in response.text
+    assert "Unable to coerce Gemini output into the expected JSON object." in (
+        response.text
+    )
+    assert response.text.count("Parser detail") == 1
+    assert "Finish reason" in response.text
+    assert "not valid json" in response.text
 
 
 async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_cleaner(
