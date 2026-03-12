@@ -19,6 +19,7 @@ from backend.apps.users.models import (
     UserModel,
     UserType,
 )
+from backend.config.base import settings
 
 
 @pytest.fixture
@@ -369,9 +370,15 @@ async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_c
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
     tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ph = PasswordHasher()
-    identity_document_path = tmp_path / "identity.png"
+    monkeypatch.setattr(settings, "cleaner_onboarding_local_upload_dir", str(tmp_path))
+    identity_document_path = (
+        tmp_path / "cleaner-onboarding" / "identity-document" / "2026" / "03" / "12"
+    )
+    identity_document_path.mkdir(parents=True)
+    identity_document_path = identity_document_path / "identity.png"
     identity_document_path.write_bytes(b"identity-image")
 
     async with db_sessionmaker() as session:

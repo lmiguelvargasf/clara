@@ -1,4 +1,16 @@
+from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+from starlette.requests import Request
+
+from backend.admin.views._cleaner_identity_fields import (
+    _MAX_INLINE_IDENTITY_DOCUMENT_PREVIEW_BYTES,
+    CleanerIdentityDocumentPreviewField,
+)
 from backend.admin.views.cleaner_profile import view
+from backend.config.base import settings
 
 
 def test_cleaner_profile_admin_view_exposes_automated_review_fields() -> None:
@@ -80,3 +92,33 @@ def test_cleaner_profile_admin_view_orders_identity_review_fields_for_detail() -
     assert detail_fields_order.index(
         "automated_identity_verification_detected_identity_document_number"
     ) < detail_fields_order.index("identity_document_preview")
+
+
+@pytest.mark.asyncio
+async def test_cleaner_identity_document_preview_hides_large_inline_documents(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "cleaner_onboarding_local_upload_dir", str(tmp_path))
+    identity_document_path = (
+        tmp_path / "cleaner-onboarding" / "identity-document" / "2026" / "03" / "12"
+    )
+    identity_document_path.mkdir(parents=True)
+    identity_document_path = identity_document_path / "identity.png"
+    identity_document_path.write_bytes(
+        b"0" * (_MAX_INLINE_IDENTITY_DOCUMENT_PREVIEW_BYTES + 1)
+    )
+    field = CleanerIdentityDocumentPreviewField(name="identity_document_preview")
+    request = Request({"type": "http", "method": "GET", "headers": []})
+
+    data = await field.parse_obj(
+        request,
+        SimpleNamespace(identity_document_picture_url=identity_document_path.as_uri()),
+    )
+
+    assert data is not None
+    data = cast(dict[str, object], data)
+    assert data["preview_url"] is None
+    error = data["error"]
+    assert isinstance(error, str)
+    assert "too large to embed" in error

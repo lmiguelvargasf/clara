@@ -1,16 +1,18 @@
 import asyncio
 import mimetypes
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from google.api_core import exceptions as google_exceptions
 from google.auth import exceptions as google_auth_exceptions
 from google.cloud import storage
 
+from backend.apps.cleaner_onboarding.schemas import CleanerOnboardingAssetKind
 from backend.apps.cleaner_onboarding.services import (
     CleanerOnboardingConfigurationError,
     CleanerOnboardingUploadError,
 )
+from backend.config.base import settings
 
 
 class CleanerIdentityDocumentNotFoundError(FileNotFoundError):
@@ -19,9 +21,18 @@ class CleanerIdentityDocumentNotFoundError(FileNotFoundError):
 
 
 class CleanerIdentityDocumentStorage:
+    def __init__(
+        self,
+        *,
+        upload_root: str | Path | None = None,
+        upload_prefix: str | None = None,
+    ) -> None:
+        self._upload_root = upload_root
+        self._upload_prefix = upload_prefix
+
     async def read_identity_document(self, storage_uri: str) -> tuple[bytes, str]:
         if storage_uri.startswith("file://"):
-            file_path = Path(urlparse(storage_uri).path)
+            file_path = self._resolve_local_document_path(storage_uri)
             if not await asyncio.to_thread(file_path.is_file):
                 raise CleanerIdentityDocumentNotFoundError
             try:
@@ -53,6 +64,36 @@ class CleanerIdentityDocumentStorage:
             return payload, blob.content_type or self._guess_content_type(object_name)
 
         raise CleanerIdentityDocumentNotFoundError
+
+    def _resolve_local_document_path(self, storage_uri: str) -> Path:
+        file_path = Path(unquote(urlparse(storage_uri).path)).expanduser().resolve()
+        allowed_root = self._get_local_identity_document_root()
+        if not file_path.is_relative_to(allowed_root):
+            raise CleanerIdentityDocumentNotFoundError
+        return file_path
+
+    def _get_local_identity_document_root(self) -> Path:
+        upload_prefix = self._upload_prefix or settings.cleaner_onboarding_upload_prefix
+        cleaned_prefix = upload_prefix.strip().strip("/")
+        if not cleaned_prefix:
+            raise CleanerOnboardingConfigurationError.uploads_not_configured()
+        return (
+            self._get_local_upload_root()
+            / cleaned_prefix
+            / CleanerOnboardingAssetKind.IDENTITY_DOCUMENT.value
+        ).resolve()
+
+    def _get_local_upload_root(self) -> Path:
+        configured_root = (
+            self._upload_root or settings.cleaner_onboarding_local_upload_dir
+        )
+        if isinstance(configured_root, Path):
+            return configured_root.expanduser().resolve()
+
+        cleaned_root = configured_root.strip()
+        if not cleaned_root:
+            raise CleanerOnboardingConfigurationError.uploads_not_configured()
+        return Path(cleaned_root).expanduser().resolve()
 
     @staticmethod
     def _guess_content_type(filename: str) -> str:

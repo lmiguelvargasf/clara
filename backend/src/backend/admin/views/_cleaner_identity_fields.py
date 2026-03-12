@@ -16,6 +16,8 @@ from backend.apps.cleaner_onboarding.services import (
     CleanerOnboardingUploadError,
 )
 
+_MAX_INLINE_IDENTITY_DOCUMENT_PREVIEW_BYTES = 2 * 1024 * 1024
+
 
 @dataclass
 class CleanerIdentityDocumentPreviewField(BaseField):
@@ -44,11 +46,22 @@ class CleanerIdentityDocumentPreviewField(BaseField):
                 "storage_uri": storage_uri,
             }
 
+        filename = Path(urlparse(storage_uri).path).name or "identity-document"
+        if len(payload) > _MAX_INLINE_IDENTITY_DOCUMENT_PREVIEW_BYTES:
+            return {
+                "error": (
+                    "Preview hidden because the document is too large to embed in the "
+                    "admin page."
+                ),
+                "filename": filename,
+                "preview_url": None,
+                "storage_uri": storage_uri,
+            }
+
         preview_url = "data:{content_type};base64,{payload}".format(
             content_type=content_type,
             payload=base64.b64encode(payload).decode("ascii"),
         )
-        filename = Path(urlparse(storage_uri).path).name or "identity-document"
         return {
             "filename": filename,
             "preview_url": preview_url,
