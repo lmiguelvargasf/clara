@@ -9,6 +9,7 @@ import {
   getPostAuthRedirect,
   getStoredUserType,
   restApplyCleaner,
+  restGetMe,
   storeAuthSession,
 } from "@/lib/restClient";
 
@@ -234,8 +235,29 @@ export default function CleanerApplicationFlow() {
     if (getStoredUserType() !== "cleaner") {
       return;
     }
+
+    let active = true;
     setRedirectingCleaner(true);
-    router.replace("/cleaner/application-status");
+
+    restGetMe()
+      .then((user) => {
+        if (!active) {
+          return;
+        }
+
+        router.replace(getPostAuthRedirect(user));
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+
+        setRedirectingCleaner(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const currentStep = steps[currentStepIndex];
@@ -350,7 +372,7 @@ export default function CleanerApplicationFlow() {
         userId: String(result.user.id),
         userType: result.user.user_type,
       });
-      router.push(getPostAuthRedirect(result.user));
+      router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
       const message =
         error instanceof Error
@@ -381,8 +403,9 @@ export default function CleanerApplicationFlow() {
             Apply to join Clara
           </h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Finish this application once. We will log you in immediately and
-            keep you updated while the team reviews your profile.
+            Finish this application once. We will log you in immediately, and
+            only keep you on the status screen if your profile still needs
+            review.
           </p>
 
           <div className="mt-8 space-y-3">
@@ -433,10 +456,12 @@ export default function CleanerApplicationFlow() {
                 1. We review your identity details and uploaded documents.
               </li>
               <li>
-                2. Your application stays visible to you in a pending screen.
+                2. If review is still pending, your application stays visible in
+                the status screen.
               </li>
               <li>
-                3. Once approved, the same account becomes your cleaner login.
+                3. Approved accounts go straight into the cleaner workspace with
+                the same login.
               </li>
             </ol>
           </div>

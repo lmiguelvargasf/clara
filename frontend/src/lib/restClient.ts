@@ -797,9 +797,23 @@ export async function restEstimateCleaning(input: {
   };
 }
 
-export function getPostAuthRedirect(user: Pick<User, "user_type">): string {
+export function getCleanerApprovalStatus(
+  user: Pick<User, "user_type" | "cleaner_profile">,
+): RestCleanerProfileSummary["background_check_status"] | null {
+  if (user.user_type !== "cleaner") {
+    return null;
+  }
+
+  return user.cleaner_profile?.background_check_status ?? "pending";
+}
+
+export function getPostAuthRedirect(
+  user: Pick<User, "user_type" | "cleaner_profile">,
+): string {
   if (user.user_type === "cleaner") {
-    return "/cleaner/application-status";
+    return getCleanerApprovalStatus(user) === "verified"
+      ? "/profile"
+      : "/cleaner/application-status";
   }
   return "/bookings/new";
 }

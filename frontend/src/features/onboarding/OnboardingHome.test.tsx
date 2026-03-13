@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import OnboardingHome from "@/features/onboarding/OnboardingHome.client";
 import type {
@@ -6,14 +12,17 @@ import type {
   ServerAccountCreatedMessage,
 } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
+import { getStoredUserType, restGetMe } from "@/lib/restClient";
 
-const { pushMock } = vi.hoisted(() => ({
+const { pushMock, replaceMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
+  replaceMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
+    replace: replaceMock,
   }),
 }));
 
@@ -21,7 +30,21 @@ vi.mock("@/features/onboarding/useOnboardingLive", () => ({
   useOnboardingLive: vi.fn(),
 }));
 
+vi.mock("@/lib/restClient", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/restClient")>(
+      "@/lib/restClient",
+    );
+  return {
+    ...actual,
+    getStoredUserType: vi.fn(() => null),
+    restGetMe: vi.fn(),
+  };
+});
+
 const mockedUseOnboardingLive = vi.mocked(useOnboardingLive);
+const mockedGetStoredUserType = vi.mocked(getStoredUserType);
+const mockedRestGetMe = vi.mocked(restGetMe);
 
 function buildUseOnboardingLiveState(overrides?: {
   profile?: OnboardingProfile;
@@ -45,7 +68,11 @@ function buildUseOnboardingLiveState(overrides?: {
 
 beforeEach(() => {
   pushMock.mockReset();
+  replaceMock.mockReset();
   mockedUseOnboardingLive.mockReset();
+  mockedGetStoredUserType.mockReset();
+  mockedGetStoredUserType.mockReturnValue(null);
+  mockedRestGetMe.mockReset();
   sessionStorage.clear();
 });
 
@@ -135,4 +162,29 @@ test("navigates to /bookings/new when onboarding account creation callback fires
   });
 
   expect(pushMock).toHaveBeenCalledWith("/bookings/new");
+});
+
+test("redirects an approved cleaner session away from customer onboarding", async () => {
+  mockedGetStoredUserType.mockReturnValue("cleaner");
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+    },
+  });
+  mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
+
+  render(<OnboardingHome />);
+
+  await waitFor(() => {
+    expect(replaceMock).toHaveBeenCalledWith("/profile");
+  });
 });

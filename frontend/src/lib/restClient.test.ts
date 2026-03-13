@@ -53,11 +53,28 @@ test("storeAuthSession persists only validated user types", () => {
   expect(getStoredUserType()).toBeNull();
 });
 
-test("getPostAuthRedirect sends customers to the booking placeholder", () => {
-  expect(getPostAuthRedirect({ user_type: "customer" })).toBe("/bookings/new");
-  expect(getPostAuthRedirect({ user_type: "cleaner" })).toBe(
-    "/cleaner/application-status",
-  );
+test("getPostAuthRedirect routes by signed-in account access", () => {
+  expect(
+    getPostAuthRedirect({ user_type: "customer", cleaner_profile: null }),
+  ).toBe("/bookings/new");
+  expect(
+    getPostAuthRedirect({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "pending",
+      },
+    }),
+  ).toBe("/cleaner/application-status");
+  expect(
+    getPostAuthRedirect({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+      },
+    }),
+  ).toBe("/profile");
 });
 
 test("restEstimateCleaning rejects successful non-json responses", async () => {

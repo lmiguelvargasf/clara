@@ -2,40 +2,51 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import CleanerApplicationFlow from "@/features/cleaner-onboarding/CleanerApplicationFlow.client";
 import {
+  getPostAuthRedirect,
   getStoredUserType,
   restApplyCleaner,
+  restGetMe,
   storeAuthSession,
 } from "@/lib/restClient";
 
-const { pushMock, replaceMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
+const { replaceMock } = vi.hoisted(() => ({
   replaceMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: pushMock,
     replace: replaceMock,
   }),
 }));
 
 vi.mock("@/lib/restClient", () => ({
-  getPostAuthRedirect: vi.fn(() => "/cleaner/application-status"),
+  getPostAuthRedirect: vi.fn(
+    (user: {
+      cleaner_profile?: { background_check_status?: string } | null;
+    }) =>
+      user.cleaner_profile?.background_check_status === "verified"
+        ? "/profile"
+        : "/cleaner/application-status",
+  ),
   getStoredUserType: vi.fn(() => null),
   restApplyCleaner: vi.fn(),
+  restGetMe: vi.fn(),
   storeAuthSession: vi.fn(),
 }));
 
+const mockedGetPostAuthRedirect = vi.mocked(getPostAuthRedirect);
 const mockedGetStoredUserType = vi.mocked(getStoredUserType);
 const mockedRestApplyCleaner = vi.mocked(restApplyCleaner);
+const mockedRestGetMe = vi.mocked(restGetMe);
 const mockedStoreAuthSession = vi.mocked(storeAuthSession);
 
 beforeEach(() => {
-  pushMock.mockReset();
   replaceMock.mockReset();
+  mockedGetPostAuthRedirect.mockClear();
   mockedGetStoredUserType.mockReset();
   mockedGetStoredUserType.mockReturnValue(null);
   mockedRestApplyCleaner.mockReset();
+  mockedRestGetMe.mockReset();
   mockedStoreAuthSession.mockReset();
 });
 
@@ -118,16 +129,30 @@ test("submits the cleaner application and redirects to the pending screen", asyn
     userId: "42",
     userType: "cleaner",
   });
-  expect(pushMock).toHaveBeenCalledWith("/cleaner/application-status");
+  expect(replaceMock).toHaveBeenCalledWith("/cleaner/application-status");
 }, 10000);
 
-test("redirects an existing cleaner session to the application-status route", async () => {
+test("redirects an existing approved cleaner session to the workspace", async () => {
   mockedGetStoredUserType.mockReturnValue("cleaner");
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+    },
+  });
 
   render(<CleanerApplicationFlow />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/cleaner/application-status");
+    expect(replaceMock).toHaveBeenCalledWith("/profile");
   });
 });
 

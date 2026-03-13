@@ -128,13 +128,13 @@ function getCleanerStatusCopy(user: User | null): string | null {
   }
 
   const status = user.cleaner_profile?.background_check_status ?? "pending";
-  if (status === "verified") {
-    return "Application approved";
-  }
   if (status === "rejected") {
     return "Application needs follow-up";
   }
-  return "Application under review";
+  if (status === "pending") {
+    return "Application under review";
+  }
+  return null;
 }
 
 function getSummaryFields(
@@ -155,10 +155,13 @@ function getSummaryFields(
   }
 
   if (user.user_type === "cleaner") {
-    baseFields.push({
-      label: "Background check",
-      value: getCleanerStatusCopy(user) ?? "Application under review",
-    });
+    const cleanerStatusCopy = getCleanerStatusCopy(user);
+    if (cleanerStatusCopy) {
+      baseFields.push({
+        label: "Background check",
+        value: cleanerStatusCopy,
+      });
+    }
     if (user.cleaner_profile?.hourly_rate_cents) {
       baseFields.push({
         label: "Hourly rate",
@@ -452,6 +455,9 @@ export default function ProfilePage() {
   };
 
   const cleanerStatusCopy = getCleanerStatusCopy(user);
+  const showPrimaryAccountAction =
+    user?.user_type !== "cleaner" ||
+    user.cleaner_profile?.background_check_status !== "verified";
   const displayName = getDisplayName(formState) || getDisplayName(user);
   const summaryFields = getSummaryFields(user, formState);
   const recommendedItems = getRecommendedItems(user, formState);
@@ -773,7 +779,7 @@ export default function ProfilePage() {
                   )}
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
-                      Your Clara profile
+                      Account summary
                     </p>
                     <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
                       {displayName || user.email}
@@ -869,6 +875,7 @@ export default function ProfilePage() {
               description={null}
               isReadyOverride={Boolean(user) || isReady}
               logoutRedirectHref="/"
+              showPrimaryLink={showPrimaryAccountAction}
               showProfileLink={false}
               title="Actions"
               userTypeOverride={user?.user_type ?? null}

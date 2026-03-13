@@ -1,45 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
-import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import type { User } from "@/lib/restClient";
-import { restGetMe } from "@/lib/restClient";
+import {
+  clearStoredAuth,
+  getCleanerApprovalStatus,
+  restGetMe,
+} from "@/lib/restClient";
 
 type StatusCopy = {
-  eyebrow: string;
+  badge: string;
   title: string;
   description: string;
-  toneClasses: string;
+  panelClasses: string;
+  badgeClasses: string;
 };
 
-const statusCopy: Record<"pending" | "verified" | "rejected", StatusCopy> = {
+const statusCopy: Record<"pending" | "rejected", StatusCopy> = {
   pending: {
-    eyebrow: "Application received",
+    badge: "Application received",
     title: "Your cleaner profile is waiting for approval",
     description:
       "You are logged in as a cleaner applicant. The Clara team is reviewing your identity details and documents before enabling cleaner access.",
-    toneClasses: "border-amber-200 bg-amber-50 text-amber-900",
-  },
-  verified: {
-    eyebrow: "Approved",
-    title: "Your cleaner account has been approved",
-    description:
-      "Your profile has passed review. Cleaner-facing product areas can now be enabled against this same account as they ship.",
-    toneClasses: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    panelClasses:
+      "border-amber-200/80 bg-[linear-gradient(180deg,_#fff8ec_0%,_#fffdf8_100%)]",
+    badgeClasses: "border-amber-200 bg-white/80 text-amber-800",
   },
   rejected: {
-    eyebrow: "Needs follow-up",
+    badge: "Needs follow-up",
     title: "Your cleaner application was not approved",
     description:
       "The review team marked this application as rejected. Contact the Clara team before submitting a new cleaner profile.",
-    toneClasses: "border-rose-200 bg-rose-50 text-rose-900",
+    panelClasses:
+      "border-rose-200/80 bg-[linear-gradient(180deg,_#fff5f4_0%,_#fffdfb_100%)]",
+    badgeClasses: "border-rose-200 bg-white/80 text-rose-700",
   },
 };
 
 export default function CleanerApplicationStatus() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -77,136 +80,148 @@ export default function CleanerApplicationStatus() {
     };
   }, []);
 
-  const cleanerStatus = useMemo(() => {
-    if (user?.user_type !== "cleaner") {
-      return null;
+  const cleanerStatus = user ? getCleanerApprovalStatus(user) : null;
+  const isApprovedCleaner = cleanerStatus === "verified";
+
+  useEffect(() => {
+    if (!isApprovedCleaner) {
+      return;
     }
-    return user.cleaner_profile?.background_check_status ?? "pending";
-  }, [user]);
+
+    router.replace("/profile");
+  }, [isApprovedCleaner, router]);
 
   const selectedCopy =
-    cleanerStatus === null ? null : statusCopy[cleanerStatus];
+    cleanerStatus && cleanerStatus !== "verified"
+      ? statusCopy[cleanerStatus]
+      : null;
+  const baseCardClasses =
+    "rounded-[32px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]";
+  const shouldShowLogout =
+    !loading &&
+    !errorMessage &&
+    !isApprovedCleaner &&
+    user?.user_type === "cleaner";
+
+  const handleLogout = () => {
+    clearStoredAuth();
+    startTransition(() => {
+      router.push("/");
+    });
+  };
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,_#f4f7f6_0%,_#eef3f1_100%)] px-4 py-10 text-slate-900 sm:px-6">
-      <main className="mx-auto w-full max-w-4xl rounded-[32px] border border-white/80 bg-white/90 shadow-[0_28px_90px_rgba(15,23,42,0.08)] backdrop-blur">
-        <div className="border-b border-slate-200 px-6 py-6 sm:px-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-teal-700">
-            Cleaner application
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-            Application status
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            This page reflects the current review state for your cleaner
-            profile.
-          </p>
-        </div>
+    <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
+      />
 
-        <div className="px-6 py-8 sm:px-8">
-          {loading ? (
-            <p className="text-sm text-slate-600">
-              Loading your application...
+      <main className="relative mx-auto max-w-5xl space-y-5">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-3xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
+              Cleaner application
             </p>
+            <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+              Application status
+            </h1>
+            <p className="mt-4 text-base leading-7 text-slate-600">
+              This page reflects the current review state for your cleaner
+              profile.
+            </p>
+          </div>
+
+          {shouldShowLogout ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center self-start rounded-full px-2 py-2 text-sm font-medium text-slate-500 transition hover:text-slate-900"
+            >
+              Log out
+            </button>
+          ) : null}
+        </section>
+
+        <div className="space-y-5">
+          {loading ? (
+            <section className={baseCardClasses}>
+              <p className="text-sm text-slate-600">
+                Loading your application...
+              </p>
+            </section>
           ) : null}
 
           {!loading && errorMessage ? (
-            <div className="space-y-4">
+            <section className={baseCardClasses}>
               <ErrorMessage message={errorMessage} />
-              <Link
-                href="/login"
-                className="inline-flex rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Go to login
-              </Link>
-            </div>
+              <div className="mt-4">
+                <Link
+                  href="/login"
+                  className="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+                >
+                  Go to login
+                </Link>
+              </div>
+            </section>
+          ) : null}
+
+          {!loading && !errorMessage && isApprovedCleaner ? (
+            <section className={baseCardClasses}>
+              <p className="text-sm text-slate-600">
+                Opening your cleaner workspace...
+              </p>
+            </section>
           ) : null}
 
           {!loading && !errorMessage && user?.user_type !== "cleaner" ? (
-            <div className="space-y-4 rounded-[28px] border border-slate-200 bg-slate-50 p-6">
+            <section className={baseCardClasses}>
               <p className="text-sm font-semibold text-slate-900">
                 This area is reserved for cleaner applications.
               </p>
-              <Link
-                href="/"
-                className="inline-flex rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                Back to home
-              </Link>
-            </div>
+              <div className="mt-4">
+                <Link
+                  href="/"
+                  className="inline-flex rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                >
+                  Back to home
+                </Link>
+              </div>
+            </section>
           ) : null}
 
           {!loading &&
           !errorMessage &&
+          !isApprovedCleaner &&
           user?.user_type === "cleaner" &&
           selectedCopy ? (
-            <div className="space-y-6">
-              <section
-                className={`rounded-[30px] border px-6 py-6 ${selectedCopy.toneClasses}`}
-              >
-                <p className="text-xs font-semibold uppercase tracking-[0.24em]">
-                  {selectedCopy.eyebrow}
+            <section
+              className={`overflow-hidden rounded-[34px] border p-6 shadow-[0_24px_70px_rgba(15,34,39,0.08)] sm:p-8 ${selectedCopy.panelClasses}`}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <span
+                  className={`inline-flex items-center rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] ${selectedCopy.badgeClasses}`}
+                >
+                  {selectedCopy.badge}
+                </span>
+              </div>
+
+              <h2 className="mt-6 font-display text-4xl font-semibold leading-[1.02] tracking-tight text-slate-950 sm:text-5xl">
+                {selectedCopy.title}
+              </h2>
+              <p className="mt-4 max-w-3xl text-base leading-7 text-slate-700">
+                {selectedCopy.description}
+              </p>
+
+              <div className="mt-6 rounded-[24px] border border-white/80 bg-white/72 px-5 py-4 backdrop-blur">
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+                  Signed in
                 </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight">
-                  {selectedCopy.title}
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6">
-                  {selectedCopy.description}
+                <p className="mt-2 text-lg font-semibold text-slate-950 break-all sm:break-normal">
+                  {user.email}
                 </p>
-              </section>
-
-              <section className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-                <div className="space-y-4">
-                  <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-6">
-                    <p className="text-sm font-semibold text-slate-900">
-                      What Clara reviews
-                    </p>
-                    <ul className="mt-4 space-y-3 text-sm leading-6 text-slate-600">
-                      <li>Your identity document number and uploaded image</li>
-                      <li>
-                        Your consent for background verification and screening
-                      </li>
-                      <li>
-                        Your profile details before cleaner access is enabled
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="rounded-[28px] border border-slate-200 bg-white p-6">
-                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Cleaner profile
-                    </p>
-                    <p className="mt-3 text-lg font-semibold text-slate-900">
-                      {user.email}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      Phone: {user.phone_number ?? "Add this in your profile"}
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">
-                      {user.bio?.trim() ||
-                        "No bio added yet. You can update this from your profile."}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="rounded-[28px] border border-slate-200 bg-white p-6">
-                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Signed in
-                    </p>
-                    <p className="mt-3 text-lg font-semibold text-slate-900">
-                      {user.email}
-                    </p>
-                  </div>
-
-                  <AccountActionCluster
-                    description="Move between application status, profile updates, and Clara home without losing your place."
-                    logoutRedirectHref="/"
-                    showPrimaryLink={false}
-                  />
-                </div>
-              </section>
-            </div>
+              </div>
+            </section>
           ) : null}
         </div>
       </main>

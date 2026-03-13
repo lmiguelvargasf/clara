@@ -42,7 +42,7 @@ export default function RegisterForm() {
       if (result.reactivated) {
         sessionStorage.setItem("toastMessage", "Account has been reactivated.");
       }
-      router.push(getPostAuthRedirect(result.user));
+      router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : "Registration failed.";
