@@ -462,3 +462,65 @@ async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_c
     )
     assert refreshed_detail_response.status_code == 200
     assert "Confirm Identity" not in refreshed_detail_response.text
+
+
+async def test_admin_cleaner_delete_removes_cleaner_profile_and_user(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    ph = PasswordHasher()
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        cleaner_user = UserModel(
+            email="delete-cleaner@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Delete",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        cleaner_user.cleaner_profile = CleanerProfileModel(
+            phone_number="+15555550189",
+            background_check_status=CleanerBackgroundCheckStatus.PENDING,
+            identity_document_number="DELETE-123",
+            identity_document_picture_url="file:///tmp/delete-cleaner.png",
+            background_check_consent=True,
+        )
+        session.add_all([admin_user, cleaner_user])
+        await session.commit()
+        cleaner_profile = cleaner_user.cleaner_profile
+        assert cleaner_profile is not None
+        cleaner_profile_id = cleaner_profile.id
+        cleaner_user_id = cleaner_user.id
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    delete_response = await admin_test_client.get(
+        "/admin/api/cleaner-profile/row-action",
+        params={"name": "delete", "pk": cleaner_profile_id},
+    )
+    assert delete_response.status_code == 200
+    assert delete_response.json()["msg"] == (
+        "Cleaner account and profile were successfully deleted."
+    )
+
+    async with db_sessionmaker() as session:
+        cleaner_profile = await session.get(CleanerProfileModel, cleaner_profile_id)
+        cleaner_user = await session.get(UserModel, cleaner_user_id)
+
+        assert cleaner_profile is None
+        assert cleaner_user is None

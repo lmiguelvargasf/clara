@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
+from starlette_admin import action
 from starlette_admin._types import RequestAction
 from starlette_admin.actions import row_action
 from starlette_admin.contrib.sqla import ModelView
@@ -24,6 +25,17 @@ _ONLY_PENDING_CLEANERS_CAN_BE_CONFIRMED = (
     "Only pending cleaner profiles can be confirmed."
 )
 _ADMIN_SESSION_UNAVAILABLE = "Admin session is unavailable."
+_CLEANER_PROFILE_USER_REQUIRED = "Cleaner profile is missing its associated user."
+_DELETE_CLEANER_CONFIRMATION = (
+    "Delete this cleaner account? This permanently deletes both the cleaner "
+    "profile and the associated user."
+)
+_DELETE_SELECTED_CLEANERS_CONFIRMATION = (
+    "Delete the selected cleaner accounts? This permanently deletes each "
+    "cleaner profile and its associated user."
+)
+_DELETE_CLEANER_SUBMIT_TEXT = "Delete user and profile"
+_DELETE_CLEANER_SUCCESS = "Cleaner account and profile were successfully deleted."
 
 
 class CleanerProfileAdminView(ModelView):
@@ -219,6 +231,25 @@ class CleanerProfileAdminView(ModelView):
         self._validate_user(obj)
         await super().before_edit(request, data, obj)
 
+    async def delete(self, request: Request, pks: list[object]) -> int:
+        session = request.state.session
+        if not isinstance(session, AsyncSession):
+            raise ActionFailed(_ADMIN_SESSION_UNAVAILABLE)
+
+        cleaner_profiles = await self.find_by_pks(request, pks)
+        for cleaner_profile in cleaner_profiles:
+            await self.before_delete(request, cleaner_profile)
+            user = cleaner_profile.user
+            if user is None:
+                raise ActionFailed(_CLEANER_PROFILE_USER_REQUIRED)
+            await session.delete(user)
+
+        await session.commit()
+
+        for cleaner_profile in cleaner_profiles:
+            await self.after_delete(request, cleaner_profile)
+        return len(cleaner_profiles)
+
     async def _get_cleaner_profile_for_request(
         self, request: Request
     ) -> CleanerProfileModel | None:
@@ -260,6 +291,35 @@ class CleanerProfileAdminView(ModelView):
         session.add(cleaner_profile)
         await session.commit()
         return "Cleaner identity confirmed."
+
+    @action(
+        name="delete",
+        text="Delete",
+        confirmation=_DELETE_SELECTED_CLEANERS_CONFIRMATION,
+        submit_btn_text=_DELETE_CLEANER_SUBMIT_TEXT,
+        submit_btn_class="btn-danger",
+        icon_class="fa-solid fa-trash",
+    )
+    async def delete_action(self, request: Request, pks: list[object]) -> str:
+        affected_rows = await self.delete(request, pks)
+        if affected_rows == 1:
+            return _DELETE_CLEANER_SUCCESS
+        return (
+            f"{affected_rows} cleaner accounts and profiles were successfully deleted."
+        )
+
+    @row_action(
+        name="delete",
+        text="Delete",
+        confirmation=_DELETE_CLEANER_CONFIRMATION,
+        icon_class="fa-solid fa-trash",
+        submit_btn_text=_DELETE_CLEANER_SUBMIT_TEXT,
+        submit_btn_class="btn-danger",
+        action_btn_class="btn-danger",
+    )
+    async def row_action_3_delete(self, request: Request, pk: object) -> str:
+        await self.delete(request, [pk])
+        return _DELETE_CLEANER_SUCCESS
 
     @staticmethod
     def _validate_user(obj: CleanerProfileModel) -> None:
