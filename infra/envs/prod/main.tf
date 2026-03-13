@@ -258,22 +258,12 @@ resource "google_compute_firewall" "https_lb_to_vm" {
   depends_on = [module.compute_vm]
 }
 
-resource "terraform_data" "https_lb_backend_vm_generation" {
-  count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
-
-  input = module.compute_vm[0].instance_id
-}
-
 resource "google_compute_instance_group" "https_lb_backend" {
   count = var.bootstrap_mode || !var.https_lb_enabled ? 0 : 1
 
   project = var.project_id
   zone    = var.vm_zone
-  name = substr(
-    "${local.compute_vm_instance_name}-ig-${terraform_data.https_lb_backend_vm_generation[0].input}",
-    0,
-    63,
-  )
+  name    = substr("${local.compute_vm_instance_name}-ig", 0, 63)
 
   instances = [module.compute_vm[0].instance_self_link]
 
