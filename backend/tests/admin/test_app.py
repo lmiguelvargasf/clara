@@ -16,6 +16,8 @@ from backend.apps.cleaner_onboarding.services import (
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
+    CustomerProfileModel,
+    CustomerStatus,
     UserModel,
     UserType,
 )
@@ -524,3 +526,62 @@ async def test_admin_cleaner_delete_removes_cleaner_profile_and_user(
 
         assert cleaner_profile is None
         assert cleaner_user is None
+
+
+async def test_admin_customer_delete_removes_customer_profile_and_user(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+) -> None:
+    ph = PasswordHasher()
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        customer_user = UserModel(
+            email="delete-customer@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Delete",
+            last_name="Customer",
+            user_type=UserType.CUSTOMER,
+            is_admin=False,
+            is_active=True,
+        )
+        customer_user.customer_profile = CustomerProfileModel(
+            phone_number="+15555550190",
+            status=CustomerStatus.ACTIVE,
+        )
+        session.add_all([admin_user, customer_user])
+        await session.commit()
+        customer_profile = customer_user.customer_profile
+        assert customer_profile is not None
+        customer_profile_id = customer_profile.id
+        customer_user_id = customer_user.id
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    delete_response = await admin_test_client.get(
+        "/admin/api/customer-profile/row-action",
+        params={"name": "delete", "pk": customer_profile_id},
+    )
+    assert delete_response.status_code == 200
+    assert delete_response.json()["msg"] == (
+        "Customer account and profile were successfully deleted."
+    )
+
+    async with db_sessionmaker() as session:
+        customer_profile = await session.get(CustomerProfileModel, customer_profile_id)
+        customer_user = await session.get(UserModel, customer_user_id)
+
+        assert customer_profile is None
+        assert customer_user is None
