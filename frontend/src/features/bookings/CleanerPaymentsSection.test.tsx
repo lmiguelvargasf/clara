@@ -1,0 +1,163 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.client";
+import { redirectToUrl } from "@/lib/browserRedirect";
+import {
+  restCompleteAssignedBooking,
+  restCreateConnectOnboardingLink,
+  restGetAssignedBookings,
+} from "@/lib/restClient";
+
+vi.mock("@/lib/restClient", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/restClient")>(
+      "@/lib/restClient",
+    );
+  return {
+    ...actual,
+    restCompleteAssignedBooking: vi.fn(),
+    restCreateConnectOnboardingLink: vi.fn(),
+    restGetAssignedBookings: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/browserRedirect", () => ({
+  redirectToUrl: vi.fn(),
+}));
+
+const mockedRedirectToUrl = vi.mocked(redirectToUrl);
+const mockedRestCompleteAssignedBooking = vi.mocked(
+  restCompleteAssignedBooking,
+);
+const mockedRestCreateConnectOnboardingLink = vi.mocked(
+  restCreateConnectOnboardingLink,
+);
+const mockedRestGetAssignedBookings = vi.mocked(restGetAssignedBookings);
+
+beforeEach(() => {
+  mockedRedirectToUrl.mockReset();
+  mockedRestCompleteAssignedBooking.mockReset();
+  mockedRestCreateConnectOnboardingLink.mockReset();
+  mockedRestGetAssignedBookings.mockReset();
+});
+
+test("loads assigned bookings and marks a confirmed booking completed", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([
+    {
+      id: 55,
+      status: "confirmed",
+      service_date: "2026-03-20",
+      start_hour: 9,
+      end_hour: 12,
+      duration_hours: 3,
+      currency: "USD",
+      quoted_hourly_rate_cents: 5000,
+      gross_amount_cents: 15000,
+      platform_fee_cents: 3000,
+      cleaner_payout_cents: 12000,
+      notes: "Please focus on the kitchen.",
+      address: {
+        address_line1: "123 Main St",
+        address_line2: null,
+        city: "San Francisco",
+        state: "CA",
+        postal_code: "94110",
+        country_code: "US",
+        formatted: null,
+        address_instructions: null,
+      },
+      customer: {
+        customer_id: 42,
+        first_name: "Jane",
+        last_name: "Doe",
+        email: "jane@example.com",
+        profile_picture_url: null,
+      },
+      payment_status: "succeeded",
+      payout_status: null,
+    },
+  ]);
+  mockedRestCompleteAssignedBooking.mockResolvedValue({
+    id: 55,
+    status: "completed",
+    service_date: "2026-03-20",
+    start_hour: 9,
+    end_hour: 12,
+    duration_hours: 3,
+    currency: "USD",
+    quoted_hourly_rate_cents: 5000,
+    gross_amount_cents: 15000,
+    platform_fee_cents: 3000,
+    cleaner_payout_cents: 12000,
+    notes: "Please focus on the kitchen.",
+    address: {
+      address_line1: "123 Main St",
+      address_line2: null,
+      city: "San Francisco",
+      state: "CA",
+      postal_code: "94110",
+      country_code: "US",
+      formatted: null,
+      address_instructions: null,
+    },
+    customer: {
+      customer_id: 42,
+      first_name: "Jane",
+      last_name: "Doe",
+      email: "jane@example.com",
+      profile_picture_url: null,
+    },
+    payment_status: "succeeded",
+    payout_status: "succeeded",
+  });
+
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "verified",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      }}
+    />,
+  );
+
+  await screen.findByText("Jane Doe");
+
+  fireEvent.click(screen.getByRole("button", { name: "Mark completed" }));
+
+  await waitFor(() => {
+    expect(mockedRestCompleteAssignedBooking).toHaveBeenCalledWith(55);
+  });
+  expect(screen.getByText("Booking status: completed")).toBeInTheDocument();
+}, 10000);
+
+test("starts Stripe Connect onboarding for a cleaner", async () => {
+  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
+    url: "https://connect.stripe.com/test-onboarding",
+  });
+
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "pending",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Connect Stripe" }));
+
+  await waitFor(() => {
+    expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalled();
+  });
+  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
+    "https://connect.stripe.com/test-onboarding",
+  );
+});

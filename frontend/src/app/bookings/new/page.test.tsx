@@ -1,7 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import NewBookingPage from "@/app/bookings/new/page";
-import { restGetMe, storeAuthSession } from "@/lib/restClient";
+import { redirectToUrl } from "@/lib/browserRedirect";
+import {
+  restCreateCheckoutSession,
+  restGetAvailabilityDisplay,
+  restGetBookableCleaners,
+  restGetMe,
+  storeAuthSession,
+} from "@/lib/restClient";
 
 const { pushMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
@@ -20,20 +27,35 @@ vi.mock("@/lib/restClient", async () => {
     );
   return {
     ...actual,
+    restCreateCheckoutSession: vi.fn(),
+    restGetAvailabilityDisplay: vi.fn(),
+    restGetBookableCleaners: vi.fn(),
     restGetMe: vi.fn(),
   };
 });
 
+vi.mock("@/lib/browserRedirect", () => ({
+  redirectToUrl: vi.fn(),
+}));
+
+const mockedRedirectToUrl = vi.mocked(redirectToUrl);
+const mockedRestCreateCheckoutSession = vi.mocked(restCreateCheckoutSession);
+const mockedRestGetAvailabilityDisplay = vi.mocked(restGetAvailabilityDisplay);
+const mockedRestGetBookableCleaners = vi.mocked(restGetBookableCleaners);
 const mockedRestGetMe = vi.mocked(restGetMe);
 
 beforeEach(() => {
   pushMock.mockReset();
   sessionStorage.clear();
   localStorage.clear();
+  mockedRedirectToUrl.mockReset();
+  mockedRestCreateCheckoutSession.mockReset();
+  mockedRestGetAvailabilityDisplay.mockReset();
+  mockedRestGetBookableCleaners.mockReset();
   mockedRestGetMe.mockReset();
 });
 
-test("renders the booking placeholder with the signed-in profile hub", async () => {
+test("renders the customer booking flow and redirects to Stripe Checkout", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -50,22 +72,101 @@ test("renders the booking placeholder with the signed-in profile hub", async () 
     bio: null,
     cleaner_profile: null,
   });
+  mockedRestGetBookableCleaners.mockResolvedValue([
+    {
+      cleaner_id: 7,
+      first_name: "Casey",
+      last_name: "Cleaner",
+      bio: "Reliable and detail-oriented.",
+      profile_picture_url: null,
+      hourly_rate_cents: 5000,
+      currency: "USD",
+    },
+  ]);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue({
+    cleaner_id: 7,
+    schedule: [
+      {
+        date: "2026-03-20",
+        day_name: "Friday",
+        is_working: true,
+        source: "weekly",
+        start_hour: 9,
+        end_hour: 13,
+        slots: [
+          { hour: 9, label: "9:00 AM" },
+          { hour: 10, label: "10:00 AM" },
+          { hour: 11, label: "11:00 AM" },
+          { hour: 12, label: "12:00 PM" },
+        ],
+      },
+    ],
+  });
+  mockedRestCreateCheckoutSession.mockResolvedValue({
+    booking_id: 55,
+    checkout_url: "https://checkout.stripe.com/test-session",
+  });
 
   render(<NewBookingPage />);
 
-  await waitFor(() => {
-    expect(
-      screen.getByRole("heading", {
-        name: /Welcome back, Jane/i,
-      }),
-    ).toBeInTheDocument();
+  await screen.findByRole("heading", {
+    level: 2,
+    name: "Choose your cleaner",
   });
   expect(
-    screen.getByRole("button", { name: "Book a cleaning" }),
-  ).toBeDisabled();
-  expect(screen.getByText("Your profile")).toBeInTheDocument();
-  expect(screen.getByText("+15555550123")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    screen.getByRole("heading", { level: 3, name: "Casey Cleaner" }),
+  ).toBeInTheDocument();
+
+  await waitFor(() => {
+    expect(mockedRestGetAvailabilityDisplay).toHaveBeenCalledWith(7, {
+      endDate: expect.any(String),
+      startDate: expect.any(String),
+    });
+  });
+  await screen.findByLabelText("End time");
+
+  fireEvent.change(screen.getByLabelText("End time"), {
+    target: { value: "12" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 1"), {
+    target: { value: "123 Main St" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "San Francisco" },
+  });
+  fireEvent.change(screen.getByLabelText("State"), {
+    target: { value: "CA" },
+  });
+  fireEvent.change(screen.getByLabelText("Postal code"), {
+    target: { value: "94110" },
+  });
+  fireEvent.change(screen.getByLabelText("Entry or parking notes"), {
+    target: { value: "Gate code 1234" },
+  });
+  fireEvent.change(screen.getByLabelText("Booking notes"), {
+    target: { value: "Please focus on the kitchen." },
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue to secure checkout" }),
+  );
+
+  await waitFor(() => {
+    expect(mockedRestCreateCheckoutSession).toHaveBeenCalledWith({
+      cleanerId: 7,
+      serviceDate: "2026-03-20",
+      startHour: 9,
+      endHour: 12,
+      addressLine1: "123 Main St",
+      city: "San Francisco",
+      state: "CA",
+      postalCode: "94110",
+      countryCode: "US",
+      addressInstructions: "Gate code 1234",
+      notes: "Please focus on the kitchen.",
+    });
+  });
+  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
+    "https://checkout.stripe.com/test-session",
+  );
 }, 10000);

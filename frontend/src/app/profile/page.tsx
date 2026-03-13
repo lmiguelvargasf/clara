@@ -14,6 +14,7 @@ import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import CleanerAvailabilitySection from "@/features/availability/CleanerAvailabilitySection.client";
+import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.client";
 import {
   clearStoredAuth,
   restGetMe,
@@ -27,6 +28,7 @@ type FormState = {
   bio: string;
   email: string;
   firstName: string;
+  hourlyRateDollars: string;
   lastName: string;
   password: string;
   phoneNumber: string;
@@ -47,16 +49,50 @@ const initialFormState: FormState = {
   bio: "",
   email: "",
   firstName: "",
+  hourlyRateDollars: "",
   lastName: "",
   password: "",
   phoneNumber: "",
 };
+
+function formatHourlyRateDollars(value: number | null | undefined): string {
+  if (!value) {
+    return "";
+  }
+
+  const dollars = value / 100;
+  return Number.isInteger(dollars) ? String(dollars) : dollars.toFixed(2);
+}
+
+function parseHourlyRateCents(value: string): number | null {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) {
+    return null;
+  }
+
+  const parsedValue = Number(trimmedValue);
+  if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
+    throw new Error("Hourly rate must be a positive amount in USD.");
+  }
+
+  return Math.round(parsedValue * 100);
+}
+
+function formatCurrency(amountCents: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", {
+    currency,
+    style: "currency",
+  }).format(amountCents / 100);
+}
 
 function buildFormState(user: User): FormState {
   return {
     bio: user.bio ?? "",
     email: user.email ?? "",
     firstName: user.first_name ?? "",
+    hourlyRateDollars: formatHourlyRateDollars(
+      user.cleaner_profile?.hourly_rate_cents,
+    ),
     lastName: user.last_name ?? "",
     password: "",
     phoneNumber: user.phone_number ?? "",
@@ -129,6 +165,23 @@ function getSummaryFields(
       label: "Background check",
       value: getCleanerStatusCopy(user) ?? "Application under review",
     });
+    if (user.cleaner_profile?.hourly_rate_cents) {
+      baseFields.push({
+        label: "Hourly rate",
+        value: `${formatCurrency(
+          user.cleaner_profile.hourly_rate_cents,
+          user.cleaner_profile.currency ?? "USD",
+        )}/hr`,
+      });
+    }
+    baseFields.push({
+      label: "Stripe payouts",
+      value:
+        user.cleaner_profile?.stripe_charges_enabled &&
+        user.cleaner_profile?.stripe_payouts_enabled
+          ? "Ready"
+          : "Onboarding required",
+    });
     if (formState.bio.trim()) {
       baseFields.push({
         label: "Short bio",
@@ -157,6 +210,13 @@ function getRecommendedItems(
   }
   if (user.user_type === "cleaner" && !formState.bio.trim()) {
     items.push("a short bio");
+  }
+  if (
+    user.user_type === "cleaner" &&
+    !user.cleaner_profile?.hourly_rate_cents &&
+    !formState.hourlyRateDollars.trim()
+  ) {
+    items.push("an hourly rate");
   }
 
   return items;
@@ -278,6 +338,24 @@ export default function ProfilePage() {
     setSaving(true);
     setUpdateError(null);
     const trimmedPhoneNumber = formState.phoneNumber.trim();
+    let hourlyRateCents: number | undefined;
+
+    if (user.user_type === "cleaner") {
+      try {
+        const parsedHourlyRateCents = parseHourlyRateCents(
+          formState.hourlyRateDollars,
+        );
+        if (parsedHourlyRateCents !== null) {
+          hourlyRateCents = parsedHourlyRateCents;
+        }
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : "Invalid hourly rate.";
+        setUpdateError(message);
+        setSaving(false);
+        return;
+      }
+    }
 
     try {
       const updatedUser = await restUpdateMe({
@@ -286,7 +364,12 @@ export default function ProfilePage() {
         lastName: formState.lastName,
         ...(trimmedPhoneNumber ? { phoneNumber: trimmedPhoneNumber } : {}),
         ...(formState.password ? { password: formState.password } : {}),
-        ...(user.user_type === "cleaner" ? { bio: formState.bio } : {}),
+        ...(user.user_type === "cleaner"
+          ? {
+              bio: formState.bio,
+              ...(hourlyRateCents !== undefined ? { hourlyRateCents } : {}),
+            }
+          : {}),
       });
 
       setUser(updatedUser);
@@ -557,17 +640,37 @@ export default function ProfilePage() {
                         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                           Cleaner profile
                         </p>
-                        <label className="mt-5 block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Short bio
-                          </span>
-                          <textarea
-                            value={formState.bio}
-                            onChange={handleInputChange("bio")}
-                            rows={4}
-                            className={inputClasses}
-                          />
-                        </label>
+                        <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_220px]">
+                          <label className="block">
+                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                              Short bio
+                            </span>
+                            <textarea
+                              value={formState.bio}
+                              onChange={handleInputChange("bio")}
+                              rows={4}
+                              className={inputClasses}
+                            />
+                          </label>
+
+                          <label className="block">
+                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                              Hourly rate (USD)
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="1"
+                              step="0.01"
+                              value={formState.hourlyRateDollars}
+                              onChange={handleInputChange("hourlyRateDollars")}
+                              className={inputClasses}
+                            />
+                            <p className="mt-2 text-xs text-slate-500">
+                              This is the public booking rate customers see.
+                            </p>
+                          </label>
+                        </div>
                       </div>
                     ) : null}
 
@@ -616,9 +719,14 @@ export default function ProfilePage() {
                 </form>
 
                 {user.user_type === "cleaner" && user.cleaner_profile ? (
-                  <CleanerAvailabilitySection
-                    cleanerProfileId={user.cleaner_profile.id}
-                  />
+                  <>
+                    <CleanerPaymentsSection
+                      cleanerProfile={user.cleaner_profile}
+                    />
+                    <CleanerAvailabilitySection
+                      cleanerProfileId={user.cleaner_profile.id}
+                    />
+                  </>
                 ) : null}
 
                 <section className="rounded-[32px] border border-red-200 bg-[linear-gradient(180deg,_#fff8f7_0%,_#fff4f2_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">

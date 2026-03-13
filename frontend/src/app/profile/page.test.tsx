@@ -26,6 +26,14 @@ vi.mock("@/features/availability/CleanerAvailabilitySection.client", () => ({
   ),
 }));
 
+vi.mock("@/features/bookings/CleanerPaymentsSection.client", () => ({
+  default: ({ cleanerProfile }: { cleanerProfile: { id: number } }) => (
+    <div data-testid="cleaner-payments-section">
+      Cleaner payments {cleanerProfile.id}
+    </div>
+  ),
+}));
+
 vi.mock("@/lib/restClient", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/restClient")>(
@@ -200,6 +208,10 @@ test("submits cleaner phone number and bio updates", async () => {
     cleaner_profile: {
       id: 7,
       background_check_status: "pending",
+      hourly_rate_cents: null,
+      currency: "USD",
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
   mockedRestUpdateMe.mockResolvedValue({
@@ -214,6 +226,10 @@ test("submits cleaner phone number and bio updates", async () => {
     cleaner_profile: {
       id: 7,
       background_check_status: "pending",
+      hourly_rate_cents: 6500,
+      currency: "USD",
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
 
@@ -227,6 +243,12 @@ test("submits cleaner phone number and bio updates", async () => {
   fireEvent.change(screen.getByLabelText("Short bio"), {
     target: { value: "Punctual and thorough." },
   });
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: /Hourly rate \(USD\)/i }),
+    {
+      target: { value: "65" },
+    },
+  );
   fireEvent.click(screen.getByRole("button", { name: "Save account changes" }));
 
   await waitFor(() => {
@@ -236,6 +258,10 @@ test("submits cleaner phone number and bio updates", async () => {
       lastName: "Cleaner",
       phoneNumber: "+15555550190",
       bio: "Punctual and thorough.",
+      hourlyRateCents: 6500,
     });
   });
+  expect(screen.getByTestId("cleaner-payments-section")).toHaveTextContent(
+    "Cleaner payments 7",
+  );
 });

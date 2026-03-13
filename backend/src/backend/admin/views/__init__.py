@@ -6,9 +6,14 @@ from starlette_admin.fields import RelationField
 from .address import view as address_view
 from .address_assignment import view as address_assignment_view
 from .address_owner import view as address_owner_view
+from .booking import view as booking_view
+from .booking_slot import view as booking_slot_view
 from .cleaner_profile import view as cleaner_profile_view
 from .customer_profile import view as customer_profile_view
 from .identity_verifier import view as identity_verifier_view
+from .payment import view as payment_view
+from .payout import view as payout_view
+from .stripe_event import view as stripe_event_view
 from .user import view as user_view
 
 ADMIN_VIEWS = [
@@ -19,6 +24,11 @@ ADMIN_VIEWS = [
     address_view,
     address_assignment_view,
     address_owner_view,
+    booking_view,
+    booking_slot_view,
+    payment_view,
+    payout_view,
+    stripe_event_view,
 ]
 
 

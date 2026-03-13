@@ -19,6 +19,7 @@ from backend.apps.availability.schemas import (
     WeeklyAvailabilityDay,
     WeeklyAvailabilityInput,
 )
+from backend.apps.bookings.models import BookingSlotModel
 from backend.apps.users.models import CleanerProfileModel, UserModel, UserType
 
 _DAY_NAMES = {
@@ -295,6 +296,10 @@ class AvailabilityService:
             cleaner_profile_id=cleaner_profile.id,
             target_date=target_date,
         )
+        open_slot_hours = await self.get_open_slot_hours(
+            cleaner_id=cleaner_profile.id,
+            target_date=target_date,
+        )
         return AvailabilityCheckResponse(
             cleaner_id=cleaner_profile.id,
             date=day_view.date,
@@ -303,7 +308,10 @@ class AvailabilityService:
             source=day_view.source,
             start_hour=day_view.start_hour,
             end_hour=day_view.end_hour,
-            slots=day_view.slots,
+            slots=[
+                AvailabilitySlot(hour=hour, label=_format_hour_label(hour))
+                for hour in open_slot_hours
+            ],
         )
 
     async def build_display(
@@ -335,6 +343,16 @@ class AvailabilityService:
             )
         )
         override_by_date = {row.override_date: row for row in override_rows}
+        booked_slot_rows = await self.db_session.scalars(
+            select(BookingSlotModel).where(
+                BookingSlotModel.cleaner_profile_id == cleaner_profile.id,
+                BookingSlotModel.service_date >= resolved_start_date,
+                BookingSlotModel.service_date <= resolved_end_date,
+            )
+        )
+        booked_hours_by_date: dict[datetime.date, set[int]] = {}
+        for row in booked_slot_rows:
+            booked_hours_by_date.setdefault(row.service_date, set()).add(row.hour)
 
         schedule: list[AvailabilityDayView] = []
         current_date = resolved_start_date
@@ -350,6 +368,11 @@ class AvailabilityService:
                         row=weekly_by_day.get(day_of_week),
                     )
                 )
+            schedule[-1].slots = [
+                slot
+                for slot in schedule[-1].slots
+                if slot.hour not in booked_hours_by_date.get(current_date, set())
+            ]
             current_date += datetime.timedelta(days=1)
 
         return AvailabilityDisplayResponse(
@@ -379,6 +402,30 @@ class AvailabilityService:
             )
         )
         return self._serialize_day_view_from_weekly(date=target_date, row=weekly_row)
+
+    async def get_open_slot_hours(
+        self,
+        *,
+        cleaner_id: int,
+        target_date: datetime.date,
+    ) -> list[int]:
+        cleaner_profile = await self._require_cleaner_profile_by_id(
+            cleaner_id=cleaner_id
+        )
+        day_view = await self._build_day_view(
+            cleaner_profile_id=cleaner_profile.id,
+            target_date=target_date,
+        )
+        booked_hours = await self.db_session.scalars(
+            select(BookingSlotModel.hour).where(
+                BookingSlotModel.cleaner_profile_id == cleaner_profile.id,
+                BookingSlotModel.service_date == target_date,
+            )
+        )
+        booked_hour_set = set(booked_hours)
+        return [
+            slot.hour for slot in day_view.slots if slot.hour not in booked_hour_set
+        ]
 
     async def _require_cleaner_profile_by_id(
         self,
