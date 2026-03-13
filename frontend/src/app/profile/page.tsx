@@ -15,6 +15,7 @@ import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import CleanerAvailabilitySection from "@/features/availability/CleanerAvailabilitySection.client";
 import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.client";
+import { formatCurrency } from "@/lib/formatters";
 import {
   clearStoredAuth,
   restGetMe,
@@ -76,13 +77,6 @@ function parseHourlyRateCents(value: string): number | null {
   }
 
   return Math.round(parsedValue * 100);
-}
-
-function formatCurrency(amountCents: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    currency,
-    style: "currency",
-  }).format(amountCents / 100);
 }
 
 function buildFormState(user: User): FormState {

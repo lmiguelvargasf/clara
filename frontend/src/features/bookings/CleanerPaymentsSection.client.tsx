@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { redirectToUrl } from "@/lib/browserRedirect";
+import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
 import {
   type RestAssignedBooking,
   type RestCleanerProfileSummary,
@@ -18,32 +19,6 @@ type CleanerPaymentsSectionProps = {
 
 const panelClasses =
   "rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8";
-
-function formatCurrency(amountCents: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    currency,
-    style: "currency",
-  }).format(amountCents / 100);
-}
-
-function formatDateLabel(value: string): string {
-  const parsed = new Date(`${value}T00:00:00`);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  }).format(parsed);
-}
-
-function formatHour(hour: number): string {
-  if (hour === 24) {
-    return "Midnight";
-  }
-  const normalizedHour = hour % 24;
-  const suffix = normalizedHour < 12 ? "AM" : "PM";
-  const displayHour = normalizedHour % 12 || 12;
-  return `${displayHour}:00 ${suffix}`;
-}
 
 function getStripeStatusCopy(
   cleanerProfile: RestCleanerProfileSummary,

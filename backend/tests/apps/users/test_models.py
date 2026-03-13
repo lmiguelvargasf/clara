@@ -123,6 +123,22 @@ async def test_cleaner_profile_model_create_and_get(db_sessionmaker) -> None:
         )
 
 
+def test_cleaner_profile_identity_column_names_match_existing_schema() -> None:
+    submitted_number_matches = CleanerProfileModel.__table__.c[
+        "automated_identity_verification_submitted_identity_number_matches"
+    ]
+    detected_document_number = CleanerProfileModel.__table__.c[
+        "automated_identity_verification_detected_identity_document_number"
+    ]
+
+    assert submitted_number_matches.name == (
+        "automated_identity_verification_submitted_identity_number_matches"
+    )
+    assert detected_document_number.name == (
+        "automated_identity_verification_detected_identity_document_number"
+    )
+
+
 async def test_user_admin_flag_matches_user_type_constraint(db_sessionmaker) -> None:
     async with db_sessionmaker() as session:
         ph = PasswordHasher()

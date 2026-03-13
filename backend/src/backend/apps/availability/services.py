@@ -296,9 +296,10 @@ class AvailabilityService:
             cleaner_profile_id=cleaner_profile.id,
             target_date=target_date,
         )
-        open_slot_hours = await self.get_open_slot_hours(
-            cleaner_id=cleaner_profile.id,
+        open_slots = await self._build_open_slots(
+            cleaner_profile_id=cleaner_profile.id,
             target_date=target_date,
+            day_view=day_view,
         )
         return AvailabilityCheckResponse(
             cleaner_id=cleaner_profile.id,
@@ -308,10 +309,7 @@ class AvailabilityService:
             source=day_view.source,
             start_hour=day_view.start_hour,
             end_hour=day_view.end_hour,
-            slots=[
-                AvailabilitySlot(hour=hour, label=_format_hour_label(hour))
-                for hour in open_slot_hours
-            ],
+            slots=open_slots,
         )
 
     async def build_display(
@@ -412,19 +410,45 @@ class AvailabilityService:
         cleaner_profile = await self._require_cleaner_profile_by_id(
             cleaner_id=cleaner_id
         )
-        day_view = await self._build_day_view(
+        open_slots = await self._build_open_slots(
             cleaner_profile_id=cleaner_profile.id,
             target_date=target_date,
         )
+        return [slot.hour for slot in open_slots]
+
+    async def _list_booked_hours(
+        self,
+        *,
+        cleaner_profile_id: int,
+        target_date: datetime.date,
+    ) -> list[int]:
         booked_hours = await self.db_session.scalars(
             select(BookingSlotModel.hour).where(
-                BookingSlotModel.cleaner_profile_id == cleaner_profile.id,
+                BookingSlotModel.cleaner_profile_id == cleaner_profile_id,
                 BookingSlotModel.service_date == target_date,
             )
         )
-        booked_hour_set = set(booked_hours)
+        return list(booked_hours)
+
+    async def _build_open_slots(
+        self,
+        *,
+        cleaner_profile_id: int,
+        target_date: datetime.date,
+        day_view: AvailabilityDayView | None = None,
+    ) -> list[AvailabilitySlot]:
+        resolved_day_view = day_view or await self._build_day_view(
+            cleaner_profile_id=cleaner_profile_id,
+            target_date=target_date,
+        )
+        booked_hour_set = set(
+            await self._list_booked_hours(
+                cleaner_profile_id=cleaner_profile_id,
+                target_date=target_date,
+            )
+        )
         return [
-            slot.hour for slot in day_view.slots if slot.hour not in booked_hour_set
+            slot for slot in resolved_day_view.slots if slot.hour not in booked_hour_set
         ]
 
     async def _require_cleaner_profile_by_id(

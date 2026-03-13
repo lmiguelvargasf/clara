@@ -213,18 +213,10 @@ class CleanerProfileModel(IdentityAuditBase):
     )
     automated_identity_verification_submitted_identity_number_matches: Mapped[
         bool | None
-    ] = mapped_column(
-        "automated_identity_verification_submitted_identity_number_match",
-        Boolean,
-        default=None,
-    )
+    ] = mapped_column(Boolean, default=None)
     automated_identity_verification_detected_identity_document_number: Mapped[
         str | None
-    ] = mapped_column(
-        "automated_identity_verification_detected_identity_document_numb",
-        String(128),
-        default=None,
-    )
+    ] = mapped_column(String(128), default=None)
     automated_identity_verification_applicant_name_matches: Mapped[bool | None] = (
         mapped_column(Boolean, default=None)
     )
