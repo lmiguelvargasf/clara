@@ -11,6 +11,9 @@ db_admin_password_secret_id = "clara-prod-db-admin-password"
 jwt_secret_id               = "clara-prod-jwt-secret"
 admin_session_secret_id     = "clara-prod-admin-session-secret"
 gemini_api_key_secret_id    = "clara-prod-gemini-api-key"
+stripe_secret_key_secret_id = "clara-prod-stripe-secret-key"
+stripe_webhook_secret_id    = "clara-prod-stripe-webhook-secret"
+stripe_connect_webhook_secret_id = "clara-prod-stripe-connect-webhook-secret"
 
 # Public IP/CIDR for the machine that runs Terraform (used by PostgreSQL provider for PostGIS bootstrap).
 terraform_runner_cidr = "203.0.113.10/32"
@@ -20,6 +23,7 @@ cloud_sql_tier = "db-custom-1-3840"
 cors_allow_origins = [
   "https://example.com",
 ]
+frontend_base_url = "https://example.com"
 
 # Placeholder values to satisfy current backend settings requirements.
 celery_broker_url    = "redis://placeholder.invalid:6379/0"

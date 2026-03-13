@@ -60,6 +60,21 @@ variable "gemini_api_key_secret_id" {
   type        = string
 }
 
+variable "stripe_secret_key_secret_id" {
+  description = "Secret Manager secret ID for the Stripe secret key."
+  type        = string
+}
+
+variable "stripe_webhook_secret_id" {
+  description = "Secret Manager secret ID for the Stripe platform webhook signing secret."
+  type        = string
+}
+
+variable "stripe_connect_webhook_secret_id" {
+  description = "Secret Manager secret ID for the Stripe Connect webhook signing secret."
+  type        = string
+}
+
 variable "terraform_runner_cidr" {
   description = "Authorized network CIDR for the machine running Terraform PostgreSQL provider (for example, 203.0.113.10/32)."
   type        = string
@@ -92,6 +107,11 @@ variable "cloud_sql_deletion_protection" {
 variable "cors_allow_origins" {
   description = "List of allowed CORS origins injected into the backend config."
   type        = list(string)
+}
+
+variable "frontend_base_url" {
+  description = "Public frontend base URL used for backend-generated redirects."
+  type        = string
 }
 
 variable "celery_broker_url" {

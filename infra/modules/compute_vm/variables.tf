@@ -154,8 +154,28 @@ variable "gemini_api_key_secret_id" {
   type        = string
 }
 
+variable "stripe_secret_key_secret_id" {
+  description = "Secret Manager secret ID for the Stripe secret key."
+  type        = string
+}
+
+variable "stripe_webhook_secret_id" {
+  description = "Secret Manager secret ID for the Stripe platform webhook signing secret."
+  type        = string
+}
+
+variable "stripe_connect_webhook_secret_id" {
+  description = "Secret Manager secret ID for the Stripe Connect webhook signing secret."
+  type        = string
+}
+
 variable "cleaner_onboarding_upload_bucket" {
   description = "Private GCS bucket name used for cleaner onboarding uploads."
+  type        = string
+}
+
+variable "frontend_base_url" {
+  description = "Public frontend base URL used for backend-generated redirects."
   type        = string
 }
 

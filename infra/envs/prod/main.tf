@@ -54,11 +54,14 @@ module "secrets" {
   env        = var.env
   labels     = local.labels
   secret_ids = {
-    db_password       = var.db_password_secret_id
-    db_admin_password = var.db_admin_password_secret_id
-    jwt_secret        = var.jwt_secret_id
-    admin_session     = var.admin_session_secret_id
-    gemini_api_key    = var.gemini_api_key_secret_id
+    db_password            = var.db_password_secret_id
+    db_admin_password      = var.db_admin_password_secret_id
+    jwt_secret             = var.jwt_secret_id
+    admin_session          = var.admin_session_secret_id
+    gemini_api_key         = var.gemini_api_key_secret_id
+    stripe_secret_key      = var.stripe_secret_key_secret_id
+    stripe_webhook         = var.stripe_webhook_secret_id
+    stripe_connect_webhook = var.stripe_connect_webhook_secret_id
   }
 
   depends_on = [google_project_service.required]
@@ -200,7 +203,11 @@ module "compute_vm" {
   jwt_secret_id                    = module.secrets.secret_ids["jwt_secret"]
   admin_session_secret_id          = module.secrets.secret_ids["admin_session"]
   gemini_api_key_secret_id         = module.secrets.secret_ids["gemini_api_key"]
+  stripe_secret_key_secret_id      = module.secrets.secret_ids["stripe_secret_key"]
+  stripe_webhook_secret_id         = module.secrets.secret_ids["stripe_webhook"]
+  stripe_connect_webhook_secret_id = module.secrets.secret_ids["stripe_connect_webhook"]
   cleaner_onboarding_upload_bucket = google_storage_bucket.cleaner_onboarding_uploads.name
+  frontend_base_url                = var.frontend_base_url
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
   celery_broker_url       = var.celery_broker_url
