@@ -113,6 +113,13 @@ resource "google_compute_instance" "this" {
 
   metadata_startup_script = local.startup_script
 
+  lifecycle {
+    ignore_changes = [
+      boot_disk[0].initialize_params[0].image,
+      metadata_startup_script,
+    ]
+  }
+
   depends_on = [
     google_compute_firewall.ssh,
     google_compute_firewall.app,

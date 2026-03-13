@@ -38,6 +38,8 @@ vm_machine_type = "e2-medium"
 # For strict exposure through LB only, set vm_app_public_ingress_enabled=false.
 # https_lb_enabled = true
 # https_lb_domains = ["api.example.com"]
+# Optional one-time pin if you are adopting an existing unmanaged backend instance group.
+# https_lb_backend_instance_group_name = "prod-backend-vm-ig"
 
 # SSH clone target for the private GitHub repo and a Secret Manager secret that stores the private deploy key.
 vm_repo_ssh_url = "git@github.com:lmiguelvargasf/clara.git"

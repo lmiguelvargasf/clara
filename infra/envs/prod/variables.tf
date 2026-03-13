@@ -214,6 +214,13 @@ variable "https_lb_domains" {
   }
 }
 
+variable "https_lb_backend_instance_group_name" {
+  description = "Optional existing unmanaged instance group name to keep attached to the HTTPS load balancer backend."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
 variable "vm_app_port" {
   description = "Internal backend app port on the VM (nginx proxies public HTTP traffic to this port)."
   type        = number

@@ -263,7 +263,10 @@ resource "google_compute_instance_group" "https_lb_backend" {
 
   project = var.project_id
   zone    = var.vm_zone
-  name    = substr("${local.compute_vm_instance_name}-ig", 0, 63)
+  name = coalesce(
+    var.https_lb_backend_instance_group_name,
+    substr("${local.compute_vm_instance_name}-ig", 0, 63),
+  )
 
   instances = [module.compute_vm[0].instance_self_link]
 
