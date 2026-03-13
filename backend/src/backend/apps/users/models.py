@@ -133,6 +133,9 @@ class CustomerProfileModel(IdentityAuditBase):
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), unique=True, index=True)
     phone_number: Mapped[str | None] = mapped_column(String(32), default=None)
     profile_picture_url: Mapped[str | None] = mapped_column(String(2048), default=None)
+    stripe_customer_id: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, default=None
+    )
     status: Mapped[CustomerStatus] = mapped_column(
         SQLAlchemyEnum(
             CustomerStatus,
@@ -170,6 +173,14 @@ class CleanerProfileModel(IdentityAuditBase):
         CheckConstraint(
             "average_rating IS NULL OR (average_rating >= 0 AND average_rating <= 5)",
             name="ck_cleaner_profile_average_rating_range",
+        ),
+        CheckConstraint(
+            "hourly_rate_cents IS NULL OR hourly_rate_cents > 0",
+            name="ck_cleaner_profile_hourly_rate_positive",
+        ),
+        CheckConstraint(
+            "char_length(currency) = 3 AND currency = upper(currency)",
+            name="ck_cleaner_profile_currency_iso3_upper",
         ),
     )
 
@@ -217,6 +228,17 @@ class CleanerProfileModel(IdentityAuditBase):
     average_rating: Mapped[Decimal | None] = mapped_column(Numeric(3, 2), default=None)
     background_check_consent: Mapped[bool] = mapped_column(Boolean)
     bio: Mapped[str | None] = mapped_column(Text, default=None)
+    hourly_rate_cents: Mapped[int | None] = mapped_column(default=None)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    stripe_account_id: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, default=None
+    )
+    stripe_charges_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    stripe_payouts_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
 
     user: Mapped[UserModel] = relationship(
         back_populates="cleaner_profile", lazy="selectin"

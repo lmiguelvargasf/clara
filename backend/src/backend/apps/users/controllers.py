@@ -33,6 +33,7 @@ from backend.apps.users.schemas import (
     UserUpdate,
 )
 from backend.apps.users.services import (
+    CleanerHourlyRateError,
     InvalidCredentialsError,
     UserAlreadyExistsError,
     UserFieldEmptyError,
@@ -212,8 +213,11 @@ class UserController(Controller):
                 password=data.password,
                 phone_number=data.phone_number,
                 bio=data.bio,
+                hourly_rate_cents=data.hourly_rate_cents,
             )
         except UserFieldEmptyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except CleanerHourlyRateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         except UserTypeConfigurationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None

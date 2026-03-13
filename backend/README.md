@@ -19,6 +19,19 @@ See the [project root README](../README.md) for setup instructions.
 - Accepts `multipart/form-data` with an `image` file field
   (`jpg`, `png`, `heic`, `heif`).
 
+## Stripe Webhooks
+
+- Platform webhook endpoint: `POST http://localhost:8000/api/payments/webhook`
+- Connect webhook endpoint: `POST http://localhost:8000/api/payments/connect-webhook`
+- Local development:
+  - Run `stripe listen --forward-to http://localhost:8000/api/payments/webhook`
+    for platform payment events and set the printed `whsec_...` as
+    `STRIPE_WEBHOOK_SECRET`.
+  - Run
+    `stripe listen --forward-connect-to http://localhost:8000/api/payments/connect-webhook`
+    for connected account events and set the printed `whsec_...` as
+    `STRIPE_CONNECT_WEBHOOK_SECRET`.
+
 ## Tooling
 
 - **[Advanced Alchemy][]** – ORM and database migrations

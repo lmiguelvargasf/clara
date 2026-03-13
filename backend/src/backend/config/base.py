@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     cleaner_onboarding_upload_prefix: str = "cleaner-onboarding"
     cleaner_onboarding_identity_document_max_bytes: int = 8 * 1024 * 1024
     cleaner_onboarding_profile_picture_max_bytes: int = 5 * 1024 * 1024
+    frontend_base_url: str = "http://localhost:3000"
+    stripe_secret_key: str | None = None
+    stripe_connect_webhook_secret: str | None = None
+    stripe_webhook_secret: str | None = None
 
     celery_broker_url: str
     celery_result_backend: str

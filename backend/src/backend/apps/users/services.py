@@ -65,6 +65,14 @@ class CleanerAverageRatingRangeError(ValueError):
         )
 
 
+class CleanerHourlyRateError(ValueError):
+    def __init__(self, hourly_rate_cents: int) -> None:
+        super().__init__(
+            "Hourly rate must be a positive integer amount in cents "
+            f"(got {hourly_rate_cents})."
+        )
+
+
 class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
     class Repo(repository.SQLAlchemyAsyncRepository[UserModel]):
         model_type = UserModel
@@ -109,6 +117,13 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
             return
         if average_rating < 0 or average_rating > 5:
             raise CleanerAverageRatingRangeError(average_rating)
+
+    @staticmethod
+    def _validate_hourly_rate_cents(hourly_rate_cents: int | None) -> None:
+        if hourly_rate_cents is None:
+            return
+        if hourly_rate_cents <= 0:
+            raise CleanerHourlyRateError(hourly_rate_cents)
 
     @staticmethod
     def _is_user_email_unique_violation(exc: IntegrityError) -> bool:
@@ -390,8 +405,10 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         profile_picture_url: str | None = None,
         average_rating: Decimal | None = None,
         bio: str | None = None,
+        hourly_rate_cents: int | None = None,
     ) -> UserModel:
         self._validate_average_rating(average_rating)
+        self._validate_hourly_rate_cents(hourly_rate_cents)
         return await self._create_account_with_optional_profile(
             db_session=db_session,
             email=email,
@@ -439,6 +456,7 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                 average_rating=average_rating,
                 background_check_consent=background_check_consent,
                 bio=bio,
+                hourly_rate_cents=hourly_rate_cents,
             ),
         )
 
@@ -502,6 +520,7 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
         password: str | None = None,
         phone_number: str | None = None,
         bio: str | None = None,
+        hourly_rate_cents: int | None = None,
     ) -> UserModel:
         has_updates = False
 
@@ -559,6 +578,16 @@ class UserService(service.SQLAlchemyAsyncRepositoryService[UserModel]):
                     is_admin=user.is_admin,
                 )
             user.cleaner_profile.bio = bio.strip() or None
+            has_updates = True
+
+        if hourly_rate_cents is not None and user.user_type is UserType.CLEANER:
+            if user.cleaner_profile is None:
+                raise UserTypeConfigurationError(
+                    user_type=user.user_type,
+                    is_admin=user.is_admin,
+                )
+            self._validate_hourly_rate_cents(hourly_rate_cents)
+            user.cleaner_profile.hourly_rate_cents = hourly_rate_cents
             has_updates = True
 
         if has_updates:

@@ -11,9 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.sessions import SessionMiddleware
 
 from .apps.availability.controllers import AvailabilityController
+from .apps.bookings.controllers import BookingController
 from .apps.cleaner_onboarding.controllers import CleanerOnboardingController
 from .apps.cleaning_estimator.controllers import CleaningEstimatorController
 from .apps.onboarding.controllers import OnboardingController
+from .apps.payments.controllers import PaymentController
 from .apps.users.controllers import AuthController, UserController
 from .auth.jwt import jwt_auth
 from .config.base import settings
@@ -34,6 +36,8 @@ def create_app(
         health_check,
         AuthController,
         UserController,
+        BookingController,
+        PaymentController,
         AvailabilityController,
         CleanerOnboardingController,
         CleaningEstimatorController,

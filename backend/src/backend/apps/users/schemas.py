@@ -6,6 +6,10 @@ from .models import CleanerBackgroundCheckStatus, UserType
 class CleanerProfileSummary(Struct):
     id: int
     background_check_status: CleanerBackgroundCheckStatus
+    hourly_rate_cents: int | None = None
+    currency: str = "USD"
+    stripe_charges_enabled: bool = False
+    stripe_payouts_enabled: bool = False
 
 
 class UserResponse(Struct):
@@ -34,6 +38,7 @@ class UserUpdate(Struct):
     last_name: str | None = None
     phone_number: str | None = None
     bio: str | None = None
+    hourly_rate_cents: int | None = None
 
 
 class LoginRequest(Struct):

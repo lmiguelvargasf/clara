@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
+import { formatDateLabel, formatHour } from "@/lib/formatters";
 import {
   type RestAvailabilityDisplayDay,
   type RestAvailabilityOverride,
@@ -57,16 +58,6 @@ const emptyOverrideForm: OverrideFormState = {
   startHour: String(defaultStartHour),
 };
 
-function formatHour(hour: number): string {
-  if (hour === 24) {
-    return "Midnight";
-  }
-  const normalizedHour = hour % 24;
-  const suffix = normalizedHour < 12 ? "AM" : "PM";
-  const displayHour = normalizedHour % 12 || 12;
-  return `${displayHour}:00 ${suffix}`;
-}
-
 function buildHourOptions(
   startHour = 0,
   endHour = 24,
@@ -107,15 +98,6 @@ function formatOverrideSummary(override: RestAvailabilityOverride): string {
   }
 
   return `${formatHour(override.start_hour)} to ${formatHour(override.end_hour)}`;
-}
-
-function formatDateLabel(value: string): string {
-  const parsed = new Date(`${value}T00:00:00`);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  }).format(parsed);
 }
 
 function formatLocalDate(date: Date): string {

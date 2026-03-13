@@ -3,6 +3,99 @@ export type RestUserType = "admin" | "customer" | "cleaner";
 export type RestCleanerProfileSummary = {
   id: number;
   background_check_status: "verified" | "pending" | "rejected";
+  hourly_rate_cents?: number | null;
+  currency?: string;
+  stripe_charges_enabled?: boolean;
+  stripe_payouts_enabled?: boolean;
+};
+
+export type RestBookableCleaner = {
+  cleaner_id: number;
+  first_name: string;
+  last_name: string;
+  bio: string | null;
+  profile_picture_url: string | null;
+  hourly_rate_cents: number;
+  currency: string;
+};
+
+export type RestBookingStatus =
+  | "pending_payment"
+  | "confirmed"
+  | "completed"
+  | "cancelled"
+  | "refunded";
+
+export type RestPaymentStatus =
+  | "pending"
+  | "succeeded"
+  | "expired"
+  | "refunded";
+
+export type RestPayoutStatus = "succeeded" | "failed";
+
+export type RestBookingAddress = {
+  address_line1: string;
+  address_line2: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  country_code: string;
+  formatted: string | null;
+  address_instructions: string | null;
+};
+
+export type RestBookingCleanerSummary = {
+  cleaner_id: number;
+  first_name: string;
+  last_name: string;
+  profile_picture_url: string | null;
+};
+
+export type RestBookingCustomerSummary = {
+  customer_id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  profile_picture_url: string | null;
+};
+
+export type RestBookingSummary = {
+  id: number;
+  status: RestBookingStatus;
+  service_date: string;
+  start_hour: number;
+  end_hour: number;
+  duration_hours: number;
+  currency: string;
+  quoted_hourly_rate_cents: number;
+  gross_amount_cents: number;
+  platform_fee_cents: number;
+  cleaner_payout_cents: number;
+  notes: string | null;
+  address: RestBookingAddress;
+  cleaner: RestBookingCleanerSummary;
+  payment_status: RestPaymentStatus | null;
+  payout_status: RestPayoutStatus | null;
+};
+
+export type RestAssignedBooking = {
+  id: number;
+  status: RestBookingStatus;
+  service_date: string;
+  start_hour: number;
+  end_hour: number;
+  duration_hours: number;
+  currency: string;
+  quoted_hourly_rate_cents: number;
+  gross_amount_cents: number;
+  platform_fee_cents: number;
+  cleaner_payout_cents: number;
+  notes: string | null;
+  address: RestBookingAddress;
+  customer: RestBookingCustomerSummary;
+  payment_status: RestPaymentStatus | null;
+  payout_status: RestPayoutStatus | null;
 };
 
 export type RestWeeklyAvailabilityDay = {
@@ -489,6 +582,80 @@ export async function restGetAvailabilityDisplay(
   );
 }
 
+export async function restGetBookableCleaners(): Promise<
+  RestBookableCleaner[]
+> {
+  return restRequest("/bookings/bookable-cleaners");
+}
+
+export async function restCreateCheckoutSession(input: {
+  cleanerId: number;
+  serviceDate: string;
+  startHour: number;
+  endHour: number;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  countryCode?: string;
+  formatted?: string;
+  addressInstructions?: string;
+  notes?: string;
+}): Promise<{ booking_id: number; checkout_url: string }> {
+  return restRequest("/bookings/checkout-session", {
+    method: "POST",
+    body: JSON.stringify({
+      cleaner_id: input.cleanerId,
+      service_date: input.serviceDate,
+      start_hour: input.startHour,
+      end_hour: input.endHour,
+      address_line1: input.addressLine1,
+      ...(input.addressLine2 ? { address_line2: input.addressLine2 } : {}),
+      city: input.city,
+      state: input.state,
+      postal_code: input.postalCode,
+      ...(input.countryCode ? { country_code: input.countryCode } : {}),
+      ...(input.formatted ? { formatted: input.formatted } : {}),
+      ...(input.addressInstructions
+        ? { address_instructions: input.addressInstructions }
+        : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+    }),
+  });
+}
+
+export async function restGetMyBooking(
+  bookingId: number,
+): Promise<RestBookingSummary> {
+  return restRequest(`/bookings/me/${encodeURIComponent(String(bookingId))}`);
+}
+
+export async function restGetAssignedBookings(): Promise<
+  RestAssignedBooking[]
+> {
+  return restRequest("/bookings/assigned");
+}
+
+export async function restCompleteAssignedBooking(
+  bookingId: number,
+): Promise<RestAssignedBooking> {
+  return restRequest(
+    `/bookings/${encodeURIComponent(String(bookingId))}/complete`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export async function restCreateConnectOnboardingLink(): Promise<{
+  url: string;
+}> {
+  return restRequest("/payments/connect/onboarding-link", {
+    method: "POST",
+  });
+}
+
 export async function restUpdateMe(input: {
   email: string;
   firstName: string;
@@ -496,6 +663,7 @@ export async function restUpdateMe(input: {
   phoneNumber?: string;
   password?: string;
   bio?: string;
+  hourlyRateCents?: number;
 }): Promise<User> {
   return restRequest("/users/me", {
     method: "PATCH",
@@ -508,6 +676,9 @@ export async function restUpdateMe(input: {
         : {}),
       ...(input.password ? { password: input.password } : {}),
       ...(input.bio !== undefined ? { bio: input.bio } : {}),
+      ...(input.hourlyRateCents !== undefined
+        ? { hourly_rate_cents: input.hourlyRateCents }
+        : {}),
     }),
   });
 }
