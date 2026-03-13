@@ -24,8 +24,17 @@ Steps:
    task infra:deploy:main:prod
    ```
 
+Preflight:
+
+- `task infra:deploy:main:prod` now syncs the live prod backend instance-group
+  name into local `infra/envs/prod/terraform.tfvars` before applying.
+- This value is environment-local and must not be committed.
+
 What this task includes:
 
+- Syncs `https_lb_backend_instance_group_name` in
+  `infra/envs/prod/terraform.tfvars` from the current Terraform state so the
+  existing HTTPS load balancer backend instance group stays pinned.
 - Updates `infra/envs/prod/terraform.tfvars` `terraform_runner_cidr` to the
   current public IPv4 `/32` using `curl -4 -s ifconfig.me`.
 - Applies `module.cloud_sql` first (targeted) to refresh authorized networks
@@ -39,6 +48,11 @@ Constraints:
 - Use Taskfile tasks as source of truth; do not replace this workflow with ad
   hoc Terraform/gcloud command sequences.
 - Do not commit `infra/envs/prod/terraform.tfvars` (it is environment-local).
+- The deploy task now fails if the prod plan tries to replace
+  `module.compute_vm[0].google_compute_instance.this` or
+  `google_compute_instance_group.https_lb_backend[0]`.
+- Only bypass that guard intentionally with
+  `ALLOW_PROD_INFRA_REPLACEMENTS=1 task infra:deploy:main:prod`.
 - If any step fails, report the exact failing command and error output.
 
 Output:

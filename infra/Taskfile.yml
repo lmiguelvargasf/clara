@@ -79,12 +79,96 @@ tasks:
         echo "Public IPv4: $IP"
         echo "terraform_runner_cidr: ${OLD:-<unset>} -> $NEW"
 
+  tf:sync-https-lb-backend-ig:prod:
+    desc: Sync envs/prod/terraform.tfvars https_lb_backend_instance_group_name from current Terraform state
+    cmds:
+      - |
+        set -euo pipefail
+        TFVARS="envs/prod/terraform.tfvars"
+        if [ ! -f "$TFVARS" ]; then
+          echo "Missing $TFVARS. Copy envs/prod/terraform.tfvars.example first." >&2
+          exit 1
+        fi
+        if ! terraform -chdir=envs/prod state show 'google_compute_instance_group.https_lb_backend[0]' >/tmp/clara-prod-ig-state.$$ 2>/dev/null; then
+          echo "No HTTPS LB backend instance group in Terraform state; skipping https_lb_backend_instance_group_name sync"
+          rm -f /tmp/clara-prod-ig-state.$$
+          exit 0
+        fi
+        IG_NAME="$(sed -n 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p' /tmp/clara-prod-ig-state.$$ | head -n 1)"
+        rm -f /tmp/clara-prod-ig-state.$$
+        if [ -z "$IG_NAME" ]; then
+          echo "Failed to determine current HTTPS LB backend instance group name from Terraform state" >&2
+          exit 1
+        fi
+        OLD="$(sed -n 's/^https_lb_backend_instance_group_name[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p' "$TFVARS" | head -n 1)"
+        if [ -n "$OLD" ]; then
+          perl -0pi -e "s#(?m)^https_lb_backend_instance_group_name\\s*=\\s*\"[^\"]+\"#https_lb_backend_instance_group_name = \"$IG_NAME\"#" "$TFVARS"
+        else
+          printf '\nhttps_lb_backend_instance_group_name = "%s"\n' "$IG_NAME" >> "$TFVARS"
+        fi
+        echo "https_lb_backend_instance_group_name: ${OLD:-<unset>} -> $IG_NAME"
+
+  tf:guard-safe-plan:prod:
+    desc: Fail if the prod plan tries to replace guarded singleton compute resources (override with ALLOW_PROD_INFRA_REPLACEMENTS=1)
+    cmds:
+      - |
+        set -euo pipefail
+        PLAN_FILE="$(mktemp envs/prod/.prod-plan-XXXXXX.tfplan)"
+        trap 'rm -f "$PLAN_FILE"' EXIT
+        terraform -chdir=envs/prod plan -out="$(basename "$PLAN_FILE")" >/dev/null
+        python3 - "$PLAN_FILE" <<'PY'
+        import json
+        import os
+        import subprocess
+        import sys
+
+        plan_file = os.path.basename(sys.argv[1])
+        show = subprocess.run(
+            ["terraform", "-chdir=envs/prod", "show", "-json", plan_file],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        data = json.loads(show.stdout)
+        guarded = {
+            "module.compute_vm[0].google_compute_instance.this",
+            "google_compute_instance_group.https_lb_backend[0]",
+        }
+        risky = []
+        for change in data.get("resource_changes", []):
+            address = change.get("address")
+            if address not in guarded:
+                continue
+            actions = change.get("change", {}).get("actions", [])
+            if actions in (["delete", "create"], ["create", "delete"], ["delete"]):
+                risky.append((address, actions))
+        if risky:
+            if os.environ.get("ALLOW_PROD_INFRA_REPLACEMENTS") == "1":
+                print("Allowing guarded prod replacements because ALLOW_PROD_INFRA_REPLACEMENTS=1")
+                for address, actions in risky:
+                    print(f"  {address}: {actions}")
+                sys.exit(0)
+            print("Blocked guarded prod replacements:", file=sys.stderr)
+            for address, actions in risky:
+                print(f"  {address}: {actions}", file=sys.stderr)
+            print(
+                "Verify local envs/prod/terraform.tfvars pins the current "
+                "https_lb_backend_instance_group_name or rerun intentionally with "
+                "ALLOW_PROD_INFRA_REPLACEMENTS=1.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        print("Guarded prod plan check passed")
+        PY
+
   deploy:main:prod:
     desc: Refresh runner CIDR, apply prod infra, deploy latest main on VM, and verify health
     cmds:
+      - task tf:sync-https-lb-backend-ig:prod
       - task tf:update-runner-cidr:prod
       - task tf:apply:prod -- -target=module.cloud_sql -auto-approve
       - task tf:plan:prod
+      - task tf:guard-safe-plan:prod
       - task tf:apply:prod -- -auto-approve
       - task vm:deploy:main:prod
       - task vm:health:prod
