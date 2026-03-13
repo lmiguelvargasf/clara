@@ -94,6 +94,25 @@ def test_cleaner_profile_admin_view_orders_identity_review_fields_for_detail() -
     ) < detail_fields_order.index("identity_document_preview")
 
 
+def test_cleaner_profile_admin_view_delete_actions_warn_about_user_deletion() -> None:
+    delete_row_action = view._row_actions["delete"]
+    delete_action = view._actions["delete"]
+
+    assert (
+        delete_row_action["confirmation"]
+        == "Delete this cleaner account? This permanently deletes both the cleaner "
+        "profile and the associated user."
+    )
+    assert delete_row_action["submit_btn_text"] == "Delete user and profile"
+    assert delete_row_action["action_btn_class"] == "btn-danger"
+    assert (
+        delete_action["confirmation"]
+        == "Delete the selected cleaner accounts? This permanently deletes each "
+        "cleaner profile and its associated user."
+    )
+    assert delete_action["submit_btn_text"] == "Delete user and profile"
+
+
 @pytest.mark.asyncio
 async def test_cleaner_identity_document_preview_hides_large_inline_documents(
     tmp_path: Path,
