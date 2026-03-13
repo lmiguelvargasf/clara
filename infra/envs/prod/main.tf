@@ -282,10 +282,6 @@ resource "google_compute_instance_group" "https_lb_backend" {
     port = 80
   }
 
-  lifecycle {
-    create_before_destroy = true
-  }
-
   depends_on = [module.compute_vm]
 }
 
