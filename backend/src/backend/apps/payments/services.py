@@ -1,10 +1,13 @@
+import asyncio
 import datetime
 import logging
 from collections.abc import Mapping
 from typing import cast
 
 import stripe
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.bookings.models import BookingModel, BookingStatus
@@ -112,7 +115,7 @@ class StripeService:
             f"{profile_url}?stripe=refresh",
         )
 
-    def create_customer(
+    async def create_customer(
         self,
         *,
         email: str,
@@ -121,14 +124,15 @@ class StripeService:
     ) -> str:
         client = self._build_client()
         try:
-            customer = client.v1.customers.create(
+            customer = await asyncio.to_thread(
+                client.v1.customers.create,
                 {
                     "email": email,
                     "name": full_name,
                     "metadata": {
                         "customer_profile_id": str(customer_profile_id),
                     },
-                }
+                },
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -140,7 +144,7 @@ class StripeService:
             )
         return customer_id
 
-    def ensure_connected_account(
+    async def ensure_connected_account(
         self,
         *,
         cleaner_profile: CleanerProfileModel,
@@ -154,7 +158,8 @@ class StripeService:
             )
         client = self._build_client()
         try:
-            account = client.v1.accounts.create(
+            account = await asyncio.to_thread(
+                client.v1.accounts.create,
                 {
                     "type": "express",
                     "country": "US",
@@ -167,7 +172,7 @@ class StripeService:
                     "metadata": {
                         "cleaner_profile_id": str(cleaner_profile.id),
                     },
-                }
+                },
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -183,17 +188,18 @@ class StripeService:
             bool(_optional_bool(payload, "payouts_enabled")),
         )
 
-    def create_account_link(self, *, account_id: str) -> str:
+    async def create_account_link(self, *, account_id: str) -> str:
         client = self._build_client()
         return_url, refresh_url = self._build_profile_urls()
         try:
-            account_link = client.v1.account_links.create(
+            account_link = await asyncio.to_thread(
+                client.v1.account_links.create,
                 {
                     "account": account_id,
                     "type": "account_onboarding",
                     "return_url": return_url,
                     "refresh_url": refresh_url,
-                }
+                },
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -205,7 +211,7 @@ class StripeService:
             )
         return url
 
-    def create_checkout_session(
+    async def create_checkout_session(
         self,
         *,
         booking: BookingModel,
@@ -222,7 +228,8 @@ class StripeService:
             ).timestamp()
         )
         try:
-            session = client.v1.checkout.sessions.create(
+            session = await asyncio.to_thread(
+                client.v1.checkout.sessions.create,
                 {
                     "mode": "payment",
                     "customer": customer_id,
@@ -257,7 +264,7 @@ class StripeService:
                             },
                         }
                     ],
-                }
+                },
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -270,12 +277,13 @@ class StripeService:
             )
         return session_id, url
 
-    def create_transfer(
+    async def create_transfer(
         self, *, booking: BookingModel, destination_account_id: str
     ) -> str:
         client = self._build_client()
         try:
-            transfer = client.v1.transfers.create(
+            transfer = await asyncio.to_thread(
+                client.v1.transfers.create,
                 {
                     "amount": booking.cleaner_payout_cents,
                     "currency": booking.currency.lower(),
@@ -285,7 +293,7 @@ class StripeService:
                         "booking_id": str(booking.id),
                         "cleaner_profile_id": str(booking.cleaner_profile_id),
                     },
-                }
+                },
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -356,17 +364,82 @@ class PaymentService:
         if user.user_type is not UserType.CLEANER or user.cleaner_profile is None:
             raise PaymentAccessError.cleaner_profile_required()
         cleaner_profile = user.cleaner_profile
-        account_id, charges_enabled, payouts_enabled = (
-            self.stripe_service.ensure_connected_account(
-                cleaner_profile=cleaner_profile,
-                user=user,
-            )
+        (
+            account_id,
+            charges_enabled,
+            payouts_enabled,
+        ) = await self.stripe_service.ensure_connected_account(
+            cleaner_profile=cleaner_profile,
+            user=user,
         )
         cleaner_profile.stripe_account_id = account_id
         cleaner_profile.stripe_charges_enabled = charges_enabled
         cleaner_profile.stripe_payouts_enabled = payouts_enabled
         await self.db_session.commit()
-        return self.stripe_service.create_account_link(account_id=account_id)
+        return await self.stripe_service.create_account_link(account_id=account_id)
+
+    @staticmethod
+    def _is_stripe_event_unique_violation(exc: IntegrityError) -> bool:
+        orig = exc.orig
+        sqlstate = getattr(orig, "sqlstate", None)
+        if sqlstate is not None and sqlstate != UniqueViolationError.sqlstate:
+            return False
+
+        constraint_name = getattr(orig, "constraint_name", None) or getattr(
+            getattr(orig, "diag", None), "constraint_name", None
+        )
+        if constraint_name is not None:
+            table_name = StripeEventModel.__tablename__
+            column_name = StripeEventModel.__table__.c.stripe_event_id.name
+            expected_constraint_names = {
+                f"{table_name}_{column_name}_key",
+                f"uq_{table_name}_{column_name}",
+                f"ix_{table_name}_{column_name}",
+            }
+            return constraint_name in expected_constraint_names
+
+        message = str(orig)
+        return (
+            "UNIQUE constraint failed:" in message
+            and f"{StripeEventModel.__tablename__}.stripe_event_id" in message
+        )
+
+    async def _get_or_create_event_record(
+        self,
+        *,
+        event: Mapping[str, object],
+        event_id: str,
+        event_type: str,
+    ) -> StripeEventModel:
+        event_record = await self.db_session.scalar(
+            select(StripeEventModel).where(StripeEventModel.stripe_event_id == event_id)
+        )
+        if event_record is not None:
+            return event_record
+
+        event_record = StripeEventModel(
+            stripe_event_id=event_id,
+            event_type=event_type,
+            stripe_account_id=_optional_string(event, "account"),
+            livemode=bool(_optional_bool(event, "livemode")),
+            payload_json=dict(event),
+        )
+        try:
+            async with self.db_session.begin_nested():
+                self.db_session.add(event_record)
+                await self.db_session.flush()
+        except IntegrityError as exc:
+            if not self._is_stripe_event_unique_violation(exc):
+                raise
+            existing_record = await self.db_session.scalar(
+                select(StripeEventModel).where(
+                    StripeEventModel.stripe_event_id == event_id
+                )
+            )
+            if existing_record is None:
+                raise
+            return existing_record
+        return event_record
 
     async def handle_webhook(
         self,
@@ -407,28 +480,19 @@ class PaymentService:
             raise PaymentOperationError.stripe_error(
                 detail="Stripe webhook payload was missing required fields."
             )
-        event_record = await self.db_session.scalar(
-            select(StripeEventModel).where(StripeEventModel.stripe_event_id == event_id)
+        event_record = await self._get_or_create_event_record(
+            event=event,
+            event_id=event_id,
+            event_type=event_type,
         )
         if event_record is not None and event_record.processed_at is not None:
             return
 
-        if event_record is None:
-            event_record = StripeEventModel(
-                stripe_event_id=event_id,
-                event_type=event_type,
-                stripe_account_id=_optional_string(event, "account"),
-                livemode=bool(_optional_bool(event, "livemode")),
-                payload_json=dict(event),
-            )
-            self.db_session.add(event_record)
-            await self.db_session.flush()
-        else:
-            event_record.event_type = event_type
-            event_record.stripe_account_id = _optional_string(event, "account")
-            event_record.livemode = bool(_optional_bool(event, "livemode"))
-            event_record.payload_json = dict(event)
-            event_record.processing_error = None
+        event_record.event_type = event_type
+        event_record.stripe_account_id = _optional_string(event, "account")
+        event_record.livemode = bool(_optional_bool(event, "livemode"))
+        event_record.payload_json = dict(event)
+        event_record.processing_error = None
 
         try:
             if event_type == "checkout.session.completed":

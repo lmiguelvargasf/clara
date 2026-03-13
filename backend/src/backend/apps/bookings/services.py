@@ -1,6 +1,7 @@
 import datetime
 from dataclasses import dataclass
 
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -185,6 +186,27 @@ class BookingService:
             )
         return cleaners
 
+    @staticmethod
+    def _is_booking_slot_conflict(exc: IntegrityError) -> bool:
+        orig = exc.orig
+        sqlstate = getattr(orig, "sqlstate", None)
+        if sqlstate is not None and sqlstate != UniqueViolationError.sqlstate:
+            return False
+
+        constraint_name = getattr(orig, "constraint_name", None) or getattr(
+            getattr(orig, "diag", None), "constraint_name", None
+        )
+        if constraint_name is not None:
+            return constraint_name == "uq_booking_slot_cleaner_date_hour"
+
+        message = str(orig)
+        return (
+            "UNIQUE constraint failed:" in message
+            and "booking_slot.cleaner_profile_id" in message
+            and "booking_slot.service_date" in message
+            and "booking_slot.hour" in message
+        )
+
     async def create_checkout_session(
         self,
         *,
@@ -265,12 +287,14 @@ class BookingService:
             await self.db_session.flush()
 
             if customer_profile.stripe_customer_id is None:
-                customer_profile.stripe_customer_id = stripe_service.create_customer(
-                    email=customer_user.email,
-                    full_name=(
-                        f"{customer_user.first_name} {customer_user.last_name}"
-                    ).strip(),
-                    customer_profile_id=customer_profile.id,
+                customer_profile.stripe_customer_id = (
+                    await stripe_service.create_customer(
+                        email=customer_user.email,
+                        full_name=(
+                            f"{customer_user.first_name} {customer_user.last_name}"
+                        ).strip(),
+                        customer_profile_id=customer_profile.id,
+                    )
                 )
             customer_id = self._require_stripe_customer_id(
                 customer_profile.stripe_customer_id
@@ -279,7 +303,7 @@ class BookingService:
             cleaner_name = (
                 f"{cleaner_profile.user.first_name} {cleaner_profile.user.last_name}"
             ).strip()
-            session_id, checkout_url = stripe_service.create_checkout_session(
+            session_id, checkout_url = await stripe_service.create_checkout_session(
                 booking=booking,
                 payment=payment,
                 customer_id=customer_id,
@@ -288,9 +312,11 @@ class BookingService:
             payment.stripe_checkout_session_id = session_id
             payment.checkout_url = checkout_url
             await self.db_session.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.db_session.rollback()
-            raise BookingConflictError.slot_unavailable() from None
+            if self._is_booking_slot_conflict(exc):
+                raise BookingConflictError.slot_unavailable() from None
+            raise
         except Exception:
             await self.db_session.rollback()
             raise
@@ -379,7 +405,7 @@ class BookingService:
 
         booking.status = BookingStatus.COMPLETED
         try:
-            payout.stripe_transfer_id = stripe_service.create_transfer(
+            payout.stripe_transfer_id = await stripe_service.create_transfer(
                 booking=booking,
                 destination_account_id=cleaner_profile.stripe_account_id,
             )

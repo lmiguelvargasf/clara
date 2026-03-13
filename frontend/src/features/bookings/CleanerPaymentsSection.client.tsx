@@ -124,6 +124,7 @@ export default function CleanerPaymentsSection({
           ? error.message
           : "Unable to start Stripe onboarding.";
       setConnectError(message);
+    } finally {
       setConnectLoading(false);
     }
   };

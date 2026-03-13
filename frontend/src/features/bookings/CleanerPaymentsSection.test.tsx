@@ -161,3 +161,33 @@ test("starts Stripe Connect onboarding for a cleaner", async () => {
     "https://connect.stripe.com/test-onboarding",
   );
 });
+
+test("re-enables Stripe onboarding if redirect fails", async () => {
+  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
+    url: "https://connect.stripe.com/test-onboarding",
+  });
+  mockedRedirectToUrl.mockImplementation(() => {
+    throw new Error("Navigation blocked");
+  });
+
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "pending",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  const connectButton = screen.getByRole("button", { name: "Connect Stripe" });
+  fireEvent.click(connectButton);
+
+  await screen.findByText(/Navigation blocked/);
+  await waitFor(() => {
+    expect(connectButton).not.toBeDisabled();
+  });
+});

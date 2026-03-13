@@ -1,7 +1,9 @@
 import datetime
 
 import pytest
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from backend.apps.bookings.models import BookingModel, BookingSlotModel, BookingStatus
 from backend.apps.payments.models import PaymentModel, PaymentStatus, StripeEventModel
@@ -301,3 +303,23 @@ async def test_account_updated_syncs_connected_account_flags(db_sessionmaker) ->
         )
         assert event is not None
         assert event.processed_at is not None
+
+
+def test_identifies_stripe_event_unique_violation() -> None:
+    class _StripeEventConstraintViolationError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "ix_stripe_event_stripe_event_id"
+
+    exc = IntegrityError("INSERT", {}, _StripeEventConstraintViolationError())
+
+    assert PaymentService._is_stripe_event_unique_violation(exc) is True
+
+
+def test_ignores_non_stripe_event_integrity_errors() -> None:
+    class _OtherConstraintViolationError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "uq_payment_other"
+
+    exc = IntegrityError("INSERT", {}, _OtherConstraintViolationError())
+
+    assert PaymentService._is_stripe_event_unique_violation(exc) is False

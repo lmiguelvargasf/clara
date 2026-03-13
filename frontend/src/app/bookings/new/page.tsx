@@ -363,6 +363,7 @@ export default function NewBookingPage() {
       const message =
         error instanceof Error ? error.message : "Unable to start checkout.";
       setSubmitError(message);
+    } finally {
       setSubmitting(false);
     }
   };

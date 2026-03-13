@@ -170,3 +170,89 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
     "https://checkout.stripe.com/test-session",
   );
 }, 10000);
+
+test("re-enables checkout if redirect to Stripe fails", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: "+15555550123",
+    profile_picture_url: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+  mockedRestGetBookableCleaners.mockResolvedValue([
+    {
+      cleaner_id: 7,
+      first_name: "Casey",
+      last_name: "Cleaner",
+      bio: "Reliable and detail-oriented.",
+      profile_picture_url: null,
+      hourly_rate_cents: 5000,
+      currency: "USD",
+    },
+  ]);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue({
+    cleaner_id: 7,
+    schedule: [
+      {
+        date: "2026-03-20",
+        day_name: "Friday",
+        is_working: true,
+        source: "weekly",
+        start_hour: 9,
+        end_hour: 13,
+        slots: [
+          { hour: 9, label: "9:00 AM" },
+          { hour: 10, label: "10:00 AM" },
+          { hour: 11, label: "11:00 AM" },
+          { hour: 12, label: "12:00 PM" },
+        ],
+      },
+    ],
+  });
+  mockedRestCreateCheckoutSession.mockResolvedValue({
+    booking_id: 55,
+    checkout_url: "https://checkout.stripe.com/test-session",
+  });
+  mockedRedirectToUrl.mockImplementation(() => {
+    throw new Error("Navigation blocked");
+  });
+
+  render(<NewBookingPage />);
+
+  await screen.findByLabelText("End time");
+
+  fireEvent.change(screen.getByLabelText("End time"), {
+    target: { value: "12" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 1"), {
+    target: { value: "123 Main St" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "San Francisco" },
+  });
+  fireEvent.change(screen.getByLabelText("State"), {
+    target: { value: "CA" },
+  });
+  fireEvent.change(screen.getByLabelText("Postal code"), {
+    target: { value: "94110" },
+  });
+
+  const submitButton = screen.getByRole("button", {
+    name: "Continue to secure checkout",
+  });
+  fireEvent.click(submitButton);
+
+  await screen.findByText(/Navigation blocked/);
+  await waitFor(() => {
+    expect(submitButton).not.toBeDisabled();
+  });
+});

@@ -1,7 +1,10 @@
 import datetime
+from unittest.mock import AsyncMock
 
 import pytest
+from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from backend.apps.availability.models import WeeklyScheduleModel
 from backend.apps.bookings.models import BookingModel, BookingSlotModel, BookingStatus
@@ -28,7 +31,7 @@ from backend.apps.users.models import (
 
 
 class _FakeStripeService(StripeService):
-    def create_customer(
+    async def create_customer(
         self,
         *,
         email: str,
@@ -38,7 +41,7 @@ class _FakeStripeService(StripeService):
         _ = (email, full_name)
         return f"cus_{customer_profile_id}"
 
-    def create_checkout_session(
+    async def create_checkout_session(
         self,
         *,
         booking: BookingModel,
@@ -49,7 +52,7 @@ class _FakeStripeService(StripeService):
         _ = (booking, payment, customer_id, cleaner_name)
         return ("cs_test_123", "https://checkout.stripe.com/test-session")
 
-    def create_transfer(
+    async def create_transfer(
         self, *, booking: BookingModel, destination_account_id: str
     ) -> str:
         _ = (booking, destination_account_id)
@@ -289,6 +292,76 @@ async def test_create_checkout_session_rejects_slot_conflicts(db_sessionmaker) -
                 data=request,
                 stripe_service=_FakeStripeService(),
             )
+
+
+@pytest.mark.asyncio
+async def test_create_checkout_session_reraises_non_slot_integrity_errors(
+    db_sessionmaker,
+) -> None:
+    service_date = _future_service_date()
+
+    async with db_sessionmaker() as session:
+        customer = await _create_customer(session, email="customer@example.com")
+        cleaner = await _create_cleaner(session, email="cleaner@example.com")
+        assert cleaner.cleaner_profile is not None
+        await _add_weekly_schedule(
+            session,
+            cleaner_profile_id=cleaner.cleaner_profile.id,
+            service_date=service_date,
+            start_hour=9,
+            end_hour=13,
+        )
+
+        original_flush = session.flush
+
+        class _OtherConstraintViolationError(Exception):
+            sqlstate = UniqueViolationError.sqlstate
+            constraint_name = "uq_booking_some_other_constraint"
+
+        session.flush = AsyncMock(
+            side_effect=[
+                None,
+                IntegrityError("INSERT", {}, _OtherConstraintViolationError()),
+            ]
+        )
+        try:
+            with pytest.raises(IntegrityError):
+                await BookingService(session).create_checkout_session(
+                    customer_user=customer,
+                    data=BookingCheckoutSessionRequest(
+                        cleaner_id=cleaner.cleaner_profile.id,
+                        service_date=service_date.isoformat(),
+                        start_hour=9,
+                        end_hour=12,
+                        address_line1="123 Main St",
+                        city="San Francisco",
+                        state="CA",
+                        postal_code="94110",
+                    ),
+                    stripe_service=_FakeStripeService(),
+                )
+        finally:
+            session.flush = original_flush
+
+
+def test_identifies_booking_slot_conflict_constraint() -> None:
+    class _SlotConstraintViolationError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "uq_booking_slot_cleaner_date_hour"
+
+    exc = IntegrityError("INSERT", {}, _SlotConstraintViolationError())
+
+    assert BookingService._is_booking_slot_conflict(exc) is True
+
+
+def test_ignores_non_slot_conflict_constraint() -> None:
+    class _OtherConstraintViolationError(Exception):
+        sqlstate = UniqueViolationError.sqlstate
+        constraint_name = "uq_booking_other"
+
+    exc = IntegrityError("INSERT", {}, _OtherConstraintViolationError())
+
+    assert BookingService._is_booking_slot_conflict(exc) is False
 
 
 @pytest.mark.asyncio
