@@ -9,7 +9,11 @@ import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
-import { getStoredUserType } from "@/lib/restClient";
+import {
+  getPostAuthRedirect,
+  getStoredUserType,
+  restGetMe,
+} from "@/lib/restClient";
 
 type MobileTab = "chat" | "profile";
 
@@ -58,8 +62,29 @@ export default function OnboardingHome() {
     if (getStoredUserType() !== "cleaner") {
       return;
     }
+
+    let active = true;
     setRedirectingCleaner(true);
-    router.replace("/cleaner/application-status");
+
+    restGetMe()
+      .then((user) => {
+        if (!active) {
+          return;
+        }
+
+        router.replace(getPostAuthRedirect(user));
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+
+        setRedirectingCleaner(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const handleAccountCreated = () => {
@@ -87,7 +112,7 @@ export default function OnboardingHome() {
   if (redirectingCleaner) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-slate-600">
-        Redirecting to your cleaner application...
+        Checking your cleaner access...
       </div>
     );
   }

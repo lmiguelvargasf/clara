@@ -94,7 +94,9 @@ test("renders the customer profile with a focused summary rail", async () => {
       screen.getByRole("heading", { level: 1, name: "Your Clara profile" }),
     ).toBeInTheDocument();
   });
+  expect(screen.getAllByText("Your Clara profile")).toHaveLength(1);
   expect(screen.getByText("Jane Doe")).toBeInTheDocument();
+  expect(screen.getByText("Account summary")).toBeInTheDocument();
   expect(screen.getByLabelText("Upload photo")).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Take photo" }),
@@ -264,4 +266,43 @@ test("submits cleaner phone number and bio updates", async () => {
   expect(screen.getByTestId("cleaner-payments-section")).toHaveTextContent(
     "Cleaner payments 7",
   );
+});
+
+test("hides the application-status shortcut once a cleaner is approved", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "7",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 7,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 7,
+      background_check_status: "verified",
+      hourly_rate_cents: 6500,
+      currency: "USD",
+      stripe_charges_enabled: true,
+      stripe_payouts_enabled: true,
+    },
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Your Clara profile",
+  });
+
+  expect(screen.queryByText("Application approved")).not.toBeInTheDocument();
+  expect(screen.queryByText("Background check")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: "Application status" }),
+  ).not.toBeInTheDocument();
 });

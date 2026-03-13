@@ -46,7 +46,7 @@ export default function LoginForm({
       if (result.reactivated) {
         sessionStorage.setItem("toastMessage", "Account has been reactivated.");
       }
-      router.push(getPostAuthRedirect(result.user));
+      router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Login failed.";
       setErrorMessage(message);

@@ -3,13 +3,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import CleanerApplicationStatus from "@/features/cleaner-onboarding/CleanerApplicationStatus.client";
 import { restGetMe, storeAuthSession } from "@/lib/restClient";
 
-const { pushMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
+const { replaceMock } = vi.hoisted(() => ({
+  replaceMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: pushMock,
+    replace: replaceMock,
   }),
 }));
 
@@ -27,7 +27,7 @@ vi.mock("@/lib/restClient", async () => {
 const mockedRestGetMe = vi.mocked(restGetMe);
 
 beforeEach(() => {
-  pushMock.mockReset();
+  replaceMock.mockReset();
   sessionStorage.clear();
   localStorage.clear();
   mockedRestGetMe.mockReset();
@@ -63,12 +63,46 @@ test("renders the pending cleaner application state with profile and logout acce
       }),
     ).toBeInTheDocument();
   });
-  expect(screen.getAllByText("cleaner@example.com")).toHaveLength(2);
+  expect(screen.getAllByText("Application received")).toHaveLength(1);
+  expect(screen.getByText("cleaner@example.com")).toBeInTheDocument();
   expect(
-    await screen.findByRole("link", { name: "Profile" }),
-  ).toBeInTheDocument();
+    screen.queryByRole("link", { name: "Profile" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Log out" }),
   ).toBeInTheDocument();
 }, 10000);
+
+test("redirects approved cleaners into the signed-in workspace", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+    },
+  });
+
+  render(<CleanerApplicationStatus />);
+
+  await waitFor(() => {
+    expect(replaceMock).toHaveBeenCalledWith("/profile");
+  });
+  expect(
+    screen.queryByRole("heading", {
+      name: "Your cleaner account has been approved",
+    }),
+  ).not.toBeInTheDocument();
+});
