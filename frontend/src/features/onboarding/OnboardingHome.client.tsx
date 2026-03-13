@@ -112,7 +112,7 @@ export default function OnboardingHome() {
   if (redirectingCleaner) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-slate-600">
-        Redirecting to your cleaner application...
+        Checking your cleaner access...
       </div>
     );
   }
