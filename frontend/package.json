@@ -60,7 +60,7 @@
     "msw": "^2.12.10",
     "msw-storybook-addon": "^2.0.6",
     "playwright": "^1.58.2",
-    "storybook": "^10.2.12",
+    "storybook": "^10.2.19",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",
     "vite-tsconfig-paths": "^6.1.1",
