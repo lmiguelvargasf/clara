@@ -195,9 +195,9 @@ function mergeErrors(...errorSets: FieldErrors[]): FieldErrors {
   return merged;
 }
 
-function buildReviewRows(
-  form: FormState,
-): Array<{ label: string; value: string }> {
+type ReviewRow = { label: string; value: string; uploaded?: boolean };
+
+function buildReviewRows(form: FormState): ReviewRow[] {
   return [
     {
       label: "Full name",
@@ -208,7 +208,8 @@ function buildReviewRows(
     { label: "Identity number", value: form.identityDocumentNumber },
     {
       label: "Identity document",
-      value: form.identityDocumentPicture?.name ?? "Not attached",
+      value: form.identityDocumentPicture ? "Uploaded" : "Not attached",
+      uploaded: !!form.identityDocumentPicture,
     },
   ];
 }
@@ -772,24 +773,59 @@ export default function CleanerApplicationFlow() {
 
                 {/* ── Step 3: Review ── */}
                 {currentStep.key === "review" ? (
-                  <div className="space-y-5">
-                    <dl className="grid gap-3 sm:grid-cols-2">
-                      {reviewRows.map((row) => (
-                        <div
-                          key={row.label}
-                          className="rounded-xl border border-border-subtle bg-surface-alt px-4 py-3"
-                        >
-                          <dt className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-                            {row.label}
-                          </dt>
-                          <dd className="mt-1 text-sm">{row.value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <p className="text-center text-xs text-muted-foreground">
-                      You will be logged in and can track your review status.
-                    </p>
-                  </div>
+                  isSubmitting ? (
+                    <div className="flex flex-col items-center justify-center py-12">
+                      <div className="relative flex h-14 w-14 items-center justify-center">
+                        <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-30" />
+                        <span className="relative block h-10 w-10 rounded-full bg-linear-to-br from-teal-light to-teal-bright shadow-[0_0_20px_var(--teal-glow)]" />
+                      </div>
+                      <p className="mt-6 font-display text-lg font-semibold tracking-tight">
+                        Creating your account&hellip;
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        This may take a moment.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <dl className="grid gap-3 sm:grid-cols-2">
+                        {reviewRows.map((row) => (
+                          <div
+                            key={row.label}
+                            className="rounded-xl border border-border-subtle bg-surface-alt px-4 py-3"
+                          >
+                            <dt className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                              {row.label}
+                            </dt>
+                            <dd className="mt-1 text-sm">
+                              {row.uploaded ? (
+                                <span className="inline-flex items-center gap-1.5 text-teal dark:text-teal-bright">
+                                  <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                    className="h-3.5 w-3.5"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                  {row.value}
+                                </span>
+                              ) : (
+                                row.value
+                              )}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="text-center text-xs text-muted-foreground">
+                        You will be logged in and can track your review status.
+                      </p>
+                    </div>
+                  )
                 ) : null}
               </motion.div>
             </AnimatePresence>
@@ -801,40 +837,41 @@ export default function CleanerApplicationFlow() {
             ) : null}
           </div>
 
-          {/* Footer actions */}
-          <div className="flex items-center justify-between border-t border-border px-6 py-4 sm:px-8">
-            <div>
-              {currentStepIndex > 0 ? (
-                <button
-                  type="button"
-                  onClick={goToPreviousStep}
-                  className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold transition hover:bg-surface-alt"
-                >
-                  Back
-                </button>
-              ) : null}
+          {/* Footer actions (hidden during submission) */}
+          {isSubmitting ? null : (
+            <div className="flex items-center justify-between border-t border-border px-6 py-4 sm:px-8">
+              <div>
+                {currentStepIndex > 0 ? (
+                  <button
+                    type="button"
+                    onClick={goToPreviousStep}
+                    className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold transition hover:bg-surface-alt"
+                  >
+                    Back
+                  </button>
+                ) : null}
+              </div>
+              <div>
+                {currentStep.key === "review" ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleSubmit()}
+                    className="rounded-full bg-linear-to-r from-teal-light to-teal-bright px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+                  >
+                    Submit application
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={goToNextStep}
+                    className="rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-teal-bright dark:text-[#0a1a1f]"
+                  >
+                    Continue
+                  </button>
+                )}
+              </div>
             </div>
-            <div>
-              {currentStep.key === "review" ? (
-                <button
-                  type="button"
-                  onClick={() => void handleSubmit()}
-                  disabled={isSubmitting}
-                  className="rounded-full bg-gradient-to-r from-teal-light to-teal-bright px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isSubmitting ? "Submitting\u2026" : "Submit application"}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={goToNextStep}
-                  className="rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-teal-bright dark:text-[#0a1a1f]"
-                >
-                  Continue
-                </button>
-              )}
-            </div>
-          </div>
+          )}
         </motion.div>
 
         {/* Login link */}
