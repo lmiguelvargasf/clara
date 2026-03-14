@@ -2,50 +2,54 @@ import Image from "next/image";
 import Link from "next/link";
 
 import HeaderAuthActions from "@/features/auth/HeaderAuthActions.client";
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 
 const navLinks = [
-  { href: "/#experience", label: "Start here" },
+  { href: "/#experience", label: "Experience" },
   { href: "/#how-it-works", label: "How it works" },
 ] as const;
 
 export default function Header() {
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-[rgba(250,246,239,0.82)] backdrop-blur-xl">
-      <div className="mx-auto flex min-h-20 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="h-11 w-11 overflow-hidden rounded-2xl ring-1 ring-stone-200">
+    <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-xl">
+      <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="h-9 w-9 overflow-hidden rounded-xl ring-1 ring-border">
             <Image
               src="/favicon.svg"
               alt=""
               aria-hidden="true"
-              width={44}
-              height={44}
+              width={36}
+              height={36}
               className="h-full w-full"
             />
           </div>
           <div>
-            <p className="font-display text-2xl font-semibold tracking-tight text-slate-950">
+            <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
               Clara
             </p>
-            <p className="text-sm font-medium text-slate-600">
-              Every home has context.
+            <p className="text-[11px] font-medium tracking-wide text-muted">
+              Every home has context
             </p>
           </div>
         </Link>
 
-        <nav className="ml-auto hidden items-center gap-6 lg:flex">
+        <nav className="ml-auto hidden items-center gap-5 lg:flex">
           {navLinks.map((navLink) => (
             <Link
               key={navLink.href}
               href={navLink.href}
-              className="text-sm font-medium text-slate-600 transition hover:text-slate-950"
+              className="text-sm font-medium text-muted transition hover:text-foreground"
             >
               {navLink.label}
             </Link>
           ))}
         </nav>
 
-        <HeaderAuthActions />
+        <div className="ml-auto flex items-center gap-2 lg:ml-0">
+          <ThemeToggle />
+          <HeaderAuthActions />
+        </div>
       </div>
     </header>
   );

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistration from "@/components/pwa/ServiceWorkerRegistration.client";
+import { buildThemeInitScript } from "@/lib/theme";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
@@ -21,7 +22,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Clara | Every home has context",
   description:
-    "Clara turns a natural conversation about a home into a booking-ready cleaning profile, replacing rigid intake with a clearer beginning.",
+    "Book a trusted home cleaner in minutes. Just tell Clara what you need — she handles the rest.",
   icons: {
     icon: "/favicon.svg",
     apple: "/icon-512x512.png",
@@ -34,10 +35,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning={true}>
+      <head>
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: inline script prevents theme flash before hydration
+          dangerouslySetInnerHTML={{
+            __html: buildThemeInitScript(),
+          }}
+        />
+      </head>
       <body
         className={`${spaceGrotesk.variable} ${fraunces.variable} ${geistMono.variable} antialiased`}
-        suppressHydrationWarning={true}
       >
         <ServiceWorkerRegistration />
         {children}
