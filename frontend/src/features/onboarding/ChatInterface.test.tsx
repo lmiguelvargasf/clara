@@ -24,9 +24,7 @@ function renderChat(overrides?: Partial<ChatInterfaceProps>) {
 test("rejects empty messages and sends trimmed text", () => {
   const { onSendText } = renderChat();
 
-  expect(
-    screen.getByText("Start with your voice or type below"),
-  ).toBeInTheDocument();
+  expect(screen.getByText("Tell Clara about your home")).toBeInTheDocument();
 
   const input = screen.getByLabelText("Account details message");
   expect(input).toHaveAttribute("placeholder", "Type your message...");

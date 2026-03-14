@@ -21,23 +21,23 @@ type MobileTab = "chat" | "profile";
 const processSteps = [
   {
     step: "01",
-    title: "Talk to Clara",
+    title: "Tell Clara about your home",
     description:
-      "Share the basics in your own words. Voice is the fastest way to get started.",
+      "Describe your space, your cleaning needs, and any preferences. Voice or text — your choice.",
     icon: MicStepIcon,
   },
   {
     step: "02",
-    title: "Watch it fill in",
+    title: "Your profile fills itself",
     description:
-      "Clara extracts account details from the conversation and fills the form live.",
+      "Clara picks up your details from the conversation and builds your cleaning profile in real time.",
     icon: FormStepIcon,
   },
   {
     step: "03",
-    title: "Set password & go",
+    title: "Book a cleaner",
     description:
-      "Confirm the details, set a password, and continue into your cleaning request.",
+      "Set a password, confirm your info, and you're ready to pick a trusted cleaner near you.",
     icon: RocketStepIcon,
   },
 ] as const;
@@ -148,19 +148,19 @@ export default function OnboardingHome() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3 }}
             >
-              AI-powered onboarding
+              Home cleaning, simplified
             </motion.p>
 
             <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-              Just talk to{" "}
+              Book a home cleaner{" "}
               <span className="bg-gradient-to-r from-teal-light to-teal-bright bg-clip-text text-transparent">
-                Clara
+                by&nbsp;just&nbsp;talking
               </span>
             </h1>
 
             <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
-              Create your cleaning account in a natural conversation. No forms
-              to fill — Clara listens, understands, and sets everything up.
+              Tell Clara about your home and she'll set everything up — no
+              forms, no phone calls. Just a conversation and a clean home.
             </p>
 
             <motion.div
@@ -233,14 +233,14 @@ export default function OnboardingHome() {
               transition={{ duration: 0.6 }}
             >
               <p className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-                Live experience
+                Get started
               </p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                Create your account with Clara
+                Describe your home, Clara does the rest
               </h2>
               <p className="mt-3 text-base leading-7 text-muted">
-                Voice is the fastest path — Clara fills the account details
-                while you speak. Or type if you prefer.
+                Talk or type — Clara picks up your details and builds your
+                cleaning profile while you go. Ready to book in minutes.
               </p>
             </motion.div>
 
@@ -256,7 +256,7 @@ export default function OnboardingHome() {
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-teal animate-pulse" />
                     <p className="text-xs font-semibold tracking-[0.16em] uppercase text-teal dark:text-teal-bright">
-                      Account setup
+                      Your cleaning profile
                     </p>
                   </div>
                   <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted">
@@ -360,7 +360,7 @@ export default function OnboardingHome() {
                 How it works
               </p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                Three steps, one conversation
+                From conversation to clean home
               </h2>
             </motion.div>
 

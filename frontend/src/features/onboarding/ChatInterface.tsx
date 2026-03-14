@@ -57,11 +57,11 @@ export default function ChatInterface({
                     {status === "connecting" ? "Connecting..." : "Ready"}
                   </p>
                   <p className="mt-3 text-xl font-semibold tracking-tight sm:text-2xl">
-                    Start with your voice or type below
+                    Tell Clara about your home
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    Share the basics Clara needs for your account. The fields on
-                    the right fill in as you go.
+                    Share your name, contact info, and cleaning needs. Clara
+                    builds your profile as you talk.
                   </p>
                 </div>
               </motion.div>
@@ -148,7 +148,7 @@ export default function ChatInterface({
               Listening...
             </span>
           ) : (
-            "Tap the mic or type to share account details"
+            "Tap the mic or type to get started"
           )}
         </p>
       </div>

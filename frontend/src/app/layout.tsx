@@ -19,9 +19,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Clara | Every home has context",
+  title: "Clara | Home cleaning, simplified",
   description:
-    "Clara turns a natural conversation about a home into a booking-ready cleaning profile, replacing rigid intake with a clearer beginning.",
+    "Book a trusted home cleaner in minutes. Just tell Clara what you need — she handles the rest.",
   icons: {
     icon: "/favicon.svg",
     apple: "/icon-512x512.png",

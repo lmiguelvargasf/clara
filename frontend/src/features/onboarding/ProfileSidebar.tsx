@@ -147,13 +147,13 @@ export default function ProfileSidebar({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-              Profile
+              Your cleaning profile
             </p>
             <h2 className="mt-1.5 text-xl font-semibold tracking-tight">
               Create account
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Clara fills these fields from your conversation.
+              Clara fills these from your conversation so you can start booking.
             </p>
           </div>
 
@@ -218,8 +218,8 @@ export default function ProfileSidebar({
                 </svg>
               </div>
               <p className="text-sm text-muted">
-                Start talking or typing — fields appear as Clara captures your
-                details.
+                Start talking or typing — your cleaning profile builds itself as
+                Clara listens.
               </p>
             </motion.div>
           ) : null}
