@@ -27,12 +27,10 @@ brand above the form card. `ThemeToggle` is positioned
 absolutely in the top-right corner. This matches best-in-class
 SaaS patterns (Vercel, Supabase, Linear, Stripe).
 
-Both `Header` and `MinimalHeader` share identical bar styling:
-
-```text
-sticky top-0 z-30 border-b border-border bg-background/80
-backdrop-blur-xl  ·  min-h-16  ·  max-w-7xl
-```
+`Header` uses a bordered bar (`border-b border-border
+bg-background/80 min-h-16`). `MinimalHeader` uses a lighter,
+borderless bar (`bg-background/60 min-h-14`) for a smoother
+transition from login to multi-step flows.
 
 ## Auth / login pages
 
