@@ -41,11 +41,8 @@ export default function LoginPage() {
             <h1 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
               Sign in to Clara.
             </h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              Bookings, profile updates, and cleaner status in one place.
-            </p>
 
-            <div className="mt-8">
+            <div className="mt-6">
               <LoginForm
                 submitLabel="Sign in"
                 footer={
