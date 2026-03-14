@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistration from "@/components/pwa/ServiceWorkerRegistration.client";
+import { buildThemeInitScript } from "@/lib/theme";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
@@ -39,7 +40,7 @@ export default function RootLayout({
         <script
           // biome-ignore lint/security/noDangerouslySetInnerHtml: inline script prevents theme flash before hydration
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("clara-theme:v1");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme:dark)").matches)){document.documentElement.classList.add("dark")}}catch(e){}})();`,
+            __html: buildThemeInitScript(),
           }}
         />
       </head>

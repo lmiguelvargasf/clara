@@ -41,12 +41,22 @@ test("keeps create account disabled until required profile fields are complete",
   });
 });
 
-test("shows completion count and field-specific input attributes when profile has values", async () => {
+test("shows accessible completion progress and field-specific input attributes when profile has values", async () => {
   renderSidebar(completeProfile);
 
   await waitFor(() => {
     expect(screen.getByText("4/4")).toBeInTheDocument();
   });
+
+  const progressbar = screen.getByRole("progressbar", {
+    name: /profile completion/i,
+  });
+  expect(progressbar).toHaveAttribute("aria-valuenow", "4");
+  expect(progressbar).toHaveAttribute("aria-valuemax", "4");
+  expect(progressbar).toHaveAttribute(
+    "aria-valuetext",
+    "4 of 4 required fields completed",
+  );
 
   expect(screen.getByLabelText(/First name/i)).toHaveAttribute(
     "autocomplete",

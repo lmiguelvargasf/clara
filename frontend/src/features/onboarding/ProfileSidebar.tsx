@@ -108,6 +108,7 @@ export default function ProfileSidebar({
   const isProfileComplete = missingRequiredFields.length === 0;
   const completedFieldCount =
     requiredFields.length - missingRequiredFields.length;
+  const completionValueText = `${completedFieldCount} of ${requiredFields.length} required fields completed`;
 
   const progressOffset =
     CIRCLE_CIRCUMFERENCE -
@@ -157,7 +158,15 @@ export default function ProfileSidebar({
             </p>
           </div>
 
-          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+          <div
+            role="progressbar"
+            aria-label="Profile completion"
+            aria-valuemin={0}
+            aria-valuemax={requiredFields.length}
+            aria-valuenow={completedFieldCount}
+            aria-valuetext={completionValueText}
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center"
+          >
             <svg
               aria-hidden="true"
               viewBox="0 0 44 44"
@@ -187,7 +196,7 @@ export default function ProfileSidebar({
                 transition={{ duration: 0.6, ease: "easeOut" }}
               />
             </svg>
-            <span className="absolute text-xs font-semibold">
+            <span aria-hidden="true" className="absolute text-xs font-semibold">
               {completedFieldCount}/{requiredFields.length}
             </span>
           </div>
