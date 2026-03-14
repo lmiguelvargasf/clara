@@ -1,4 +1,5 @@
 export type RestUserType = "admin" | "customer" | "cleaner";
+export type RestAddressLabel = "home" | "work" | "other";
 
 export type RestCleanerProfileSummary = {
   id: number;
@@ -41,6 +42,20 @@ export type RestBookingAddress = {
   city: string;
   state: string;
   postal_code: string;
+  country_code: string;
+  formatted: string | null;
+  address_instructions: string | null;
+};
+
+export type RestSavedAddress = {
+  assignment_id: number;
+  label: RestAddressLabel;
+  is_default: boolean;
+  address_line1: string;
+  address_line2: string | null;
+  city: string;
+  state: string | null;
+  postal_code: string | null;
   country_code: string;
   formatted: string | null;
   address_instructions: string | null;
@@ -522,6 +537,10 @@ export async function restGetMe(): Promise<User> {
   return restRequest("/users/me");
 }
 
+export async function restGetMySavedAddresses(): Promise<RestSavedAddress[]> {
+  return restRequest("/addresses/me");
+}
+
 export async function restGetMyWeeklyAvailability(): Promise<
   RestWeeklyAvailabilityDay[]
 > {
@@ -644,6 +663,10 @@ export async function restCreateCheckoutSession(input: {
   });
 }
 
+export async function restGetMyBookings(): Promise<RestBookingSummary[]> {
+  return restRequest("/bookings/me");
+}
+
 export async function restGetMyBooking(
   bookingId: number,
 ): Promise<RestBookingSummary> {
@@ -654,6 +677,14 @@ export async function restGetAssignedBookings(): Promise<
   RestAssignedBooking[]
 > {
   return restRequest("/bookings/assigned");
+}
+
+export async function restGetAssignedBooking(
+  bookingId: number,
+): Promise<RestAssignedBooking> {
+  return restRequest(
+    `/bookings/assigned/${encodeURIComponent(String(bookingId))}`,
+  );
 }
 
 export async function restCompleteAssignedBooking(
@@ -729,6 +760,74 @@ export async function restUpdateMe(input: {
         : {}),
     }),
   });
+}
+
+export async function restCreateMySavedAddress(input: {
+  label: RestAddressLabel;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  countryCode?: string;
+  formatted?: string;
+  addressInstructions?: string;
+  isDefault?: boolean;
+}): Promise<RestSavedAddress> {
+  return restRequest("/addresses/me", {
+    method: "POST",
+    body: JSON.stringify({
+      label: input.label,
+      address_line1: input.addressLine1,
+      ...(input.addressLine2 ? { address_line2: input.addressLine2 } : {}),
+      city: input.city,
+      state: input.state,
+      postal_code: input.postalCode,
+      ...(input.countryCode ? { country_code: input.countryCode } : {}),
+      ...(input.formatted ? { formatted: input.formatted } : {}),
+      ...(input.addressInstructions
+        ? { address_instructions: input.addressInstructions }
+        : {}),
+      ...(input.isDefault !== undefined ? { is_default: input.isDefault } : {}),
+    }),
+  });
+}
+
+export async function restUpdateMySavedAddress(input: {
+  assignmentId: number;
+  label: RestAddressLabel;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  countryCode?: string;
+  formatted?: string;
+  addressInstructions?: string;
+  isDefault?: boolean;
+}): Promise<RestSavedAddress> {
+  return restRequest(
+    `/addresses/me/${encodeURIComponent(String(input.assignmentId))}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        label: input.label,
+        address_line1: input.addressLine1,
+        ...(input.addressLine2 ? { address_line2: input.addressLine2 } : {}),
+        city: input.city,
+        state: input.state,
+        postal_code: input.postalCode,
+        ...(input.countryCode ? { country_code: input.countryCode } : {}),
+        ...(input.formatted ? { formatted: input.formatted } : {}),
+        ...(input.addressInstructions
+          ? { address_instructions: input.addressInstructions }
+          : {}),
+        ...(input.isDefault !== undefined
+          ? { is_default: input.isDefault }
+          : {}),
+      }),
+    },
+  );
 }
 
 export async function restUploadMyProfilePicture(input: {

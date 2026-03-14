@@ -1,10 +1,12 @@
 from geoalchemy2.elements import WKBElement, WKTElement
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.addresses.models import (
     AddressAssignmentModel,
     AddressLabel,
+    AddressModel,
     AddressOwnerKind,
     AddressOwnerModel,
 )
@@ -36,19 +38,35 @@ class AddressAssignmentNotFoundError(AddressError):
         super().__init__(f"Address assignment not found: {assignment_id}")
 
 
+class AddressConflictError(AddressError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Saved address could not be saved because another change conflicted."
+        )
+
+
 class AddressService:
     def __init__(self, db_session: AsyncSession) -> None:
         self.db_session = db_session
+
+    async def get_customer_profile_owner(
+        self,
+        *,
+        customer_profile_id: int,
+    ) -> AddressOwnerModel | None:
+        return await self.db_session.scalar(
+            select(AddressOwnerModel).where(
+                AddressOwnerModel.customer_profile_id == customer_profile_id
+            )
+        )
 
     async def ensure_customer_profile_owner(
         self,
         *,
         customer_profile_id: int,
     ) -> AddressOwnerModel:
-        owner = await self.db_session.scalar(
-            select(AddressOwnerModel).where(
-                AddressOwnerModel.customer_profile_id == customer_profile_id
-            )
+        owner = await self.get_customer_profile_owner(
+            customer_profile_id=customer_profile_id
         )
         if owner is not None:
             return owner
@@ -96,6 +114,36 @@ class AddressService:
         )
         return list(assignments)
 
+    async def list_customer_profile_assignments(
+        self,
+        *,
+        customer_profile_id: int,
+    ) -> list[AddressAssignmentModel]:
+        owner = await self.get_customer_profile_owner(
+            customer_profile_id=customer_profile_id
+        )
+        if owner is None:
+            return []
+        return await self.list_assignments_for_owner(address_owner_id=owner.id)
+
+    async def get_customer_profile_assignment(
+        self,
+        *,
+        customer_profile_id: int,
+        assignment_id: int,
+    ) -> AddressAssignmentModel | None:
+        return await self.db_session.scalar(
+            select(AddressAssignmentModel)
+            .join(
+                AddressOwnerModel,
+                AddressAssignmentModel.address_owner_id == AddressOwnerModel.id,
+            )
+            .where(
+                AddressAssignmentModel.id == assignment_id,
+                AddressOwnerModel.customer_profile_id == customer_profile_id,
+            )
+        )
+
     async def add_assignment(
         self,
         *,
@@ -119,6 +167,115 @@ class AddressService:
         self.db_session.add(assignment)
         await self.db_session.flush()
         return assignment
+
+    async def create_customer_profile_address(
+        self,
+        *,
+        customer_profile_id: int,
+        label: AddressLabel,
+        line1: str,
+        line2: str | None,
+        city: str,
+        state: str,
+        postal_code: str,
+        country_code: str,
+        formatted: str | None,
+        instructions: str | None,
+        is_default: bool,
+    ) -> AddressAssignmentModel:
+        try:
+            owner = await self.ensure_customer_profile_owner(
+                customer_profile_id=customer_profile_id
+            )
+            existing_assignments = await self.list_assignments_for_owner(
+                address_owner_id=owner.id
+            )
+            address = AddressModel(
+                line1=line1,
+                line2=line2,
+                city=city,
+                state=state,
+                postal_code=postal_code,
+                country_code=country_code,
+                formatted=formatted,
+            )
+            self.db_session.add(address)
+            await self.db_session.flush()
+            assignment = await self.add_assignment(
+                address_owner_id=owner.id,
+                address_id=address.id,
+                label=label,
+                is_default=is_default or not existing_assignments,
+                instructions=instructions,
+            )
+            await self.db_session.commit()
+        except IntegrityError:
+            await self.db_session.rollback()
+            raise AddressConflictError from None
+
+        created_assignment = await self.db_session.scalar(
+            select(AddressAssignmentModel).where(
+                AddressAssignmentModel.id == assignment.id
+            )
+        )
+        if created_assignment is None:
+            raise AddressAssignmentNotFoundError(assignment_id=assignment.id)
+        return created_assignment
+
+    async def update_customer_profile_address(
+        self,
+        *,
+        customer_profile_id: int,
+        assignment_id: int,
+        label: AddressLabel,
+        line1: str,
+        line2: str | None,
+        city: str,
+        state: str,
+        postal_code: str,
+        country_code: str,
+        formatted: str | None,
+        instructions: str | None,
+        is_default: bool,
+    ) -> AddressAssignmentModel:
+        assignment = await self.get_customer_profile_assignment(
+            customer_profile_id=customer_profile_id,
+            assignment_id=assignment_id,
+        )
+        if assignment is None:
+            raise AddressAssignmentNotFoundError(assignment_id=assignment_id)
+
+        if is_default:
+            await self._clear_owner_default(
+                address_owner_id=assignment.address_owner_id
+            )
+
+        try:
+            assignment.label = label
+            assignment.is_default = is_default
+            assignment.instructions = instructions
+
+            address = assignment.address
+            address.line1 = line1
+            address.line2 = line2
+            address.city = city
+            address.state = state
+            address.postal_code = postal_code
+            address.country_code = country_code
+            address.formatted = formatted
+
+            await self.db_session.commit()
+        except IntegrityError:
+            await self.db_session.rollback()
+            raise AddressConflictError from None
+
+        updated_assignment = await self.get_customer_profile_assignment(
+            customer_profile_id=customer_profile_id,
+            assignment_id=assignment_id,
+        )
+        if updated_assignment is None:
+            raise AddressAssignmentNotFoundError(assignment_id=assignment_id)
+        return updated_assignment
 
     async def set_default_assignment(
         self,
