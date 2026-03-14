@@ -108,8 +108,15 @@ const initialFormState: FormState = {
 // Validation helpers
 // ---------------------------------------------------------------------------
 
+function normalizePassword(value: string): string {
+  return value.trim();
+}
+
 function validateAccountStep(form: FormState): FieldErrors {
   const errors: FieldErrors = {};
+  const password = normalizePassword(form.password);
+  const passwordConfirmation = normalizePassword(form.passwordConfirmation);
+
   if (!form.firstName.trim()) {
     errors.firstName = "First name is required.";
   }
@@ -124,17 +131,17 @@ function validateAccountStep(form: FormState): FieldErrors {
   if (!form.phoneNumber.trim()) {
     errors.phoneNumber = "Phone number is required.";
   }
-  if (!form.password.trim()) {
+  if (!password) {
     errors.password = "Password is required.";
   } else {
-    const failing = PASSWORD_RULES.filter((r) => !r.test(form.password));
+    const failing = PASSWORD_RULES.filter((r) => !r.test(password));
     if (failing.length > 0) {
       errors.password = "Password does not meet all requirements.";
     }
   }
-  if (!form.passwordConfirmation.trim()) {
+  if (!passwordConfirmation) {
     errors.passwordConfirmation = "Please confirm your password.";
-  } else if (form.passwordConfirmation !== form.password) {
+  } else if (passwordConfirmation !== password) {
     errors.passwordConfirmation = "Passwords do not match.";
   }
   return errors;
@@ -155,7 +162,7 @@ function validateIdentityStep(form: FormState): FieldErrors {
   }
   if (!form.backgroundCheckConsent) {
     errors.backgroundCheckConsent =
-      "You must consent to the background check review.";
+      "You must consent to verification and background review.";
   }
   return errors;
 }
@@ -357,6 +364,7 @@ export default function CleanerApplicationFlow() {
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const formTopRef = useRef<HTMLDivElement>(null);
+  const isSubmitPendingRef = useRef(false);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") return;
@@ -448,6 +456,14 @@ export default function CleanerApplicationFlow() {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitPendingRef.current) {
+      return;
+    }
+
+    const cleanedPassword = normalizePassword(form.password);
+    const cleanedPasswordConfirmation = normalizePassword(
+      form.passwordConfirmation,
+    );
     const accountErrors = validateAccountStep(form);
     const identityErrors = validateIdentityStep(form);
     const errors = mergeErrors(accountErrors, identityErrors);
@@ -466,6 +482,7 @@ export default function CleanerApplicationFlow() {
 
     if (!form.identityDocumentPicture) return;
 
+    isSubmitPendingRef.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
@@ -474,8 +491,8 @@ export default function CleanerApplicationFlow() {
         lastName: form.lastName.trim(),
         email: form.email.trim(),
         phoneNumber: form.phoneNumber.trim(),
-        password: form.password,
-        passwordConfirmation: form.passwordConfirmation,
+        password: cleanedPassword,
+        passwordConfirmation: cleanedPasswordConfirmation,
         identityDocumentNumber: form.identityDocumentNumber.trim(),
         identityDocumentPicture: form.identityDocumentPicture,
         backgroundCheckConsent: form.backgroundCheckConsent,
@@ -487,6 +504,7 @@ export default function CleanerApplicationFlow() {
       });
       router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
+      isSubmitPendingRef.current = false;
       setIsSubmitting(false);
       const message =
         error instanceof Error
@@ -496,7 +514,13 @@ export default function CleanerApplicationFlow() {
     }
   };
 
-  const showPasswordHints = passwordFocused || form.password.length > 0;
+  const normalizedPassword = normalizePassword(form.password);
+  const showPasswordHints = passwordFocused || normalizedPassword.length > 0;
+  const passwordDescribedBy = fieldErrors.password
+    ? "err-password"
+    : showPasswordHints
+      ? "password-hints"
+      : undefined;
 
   if (redirectingCleaner) {
     return (
@@ -650,11 +674,7 @@ export default function CleanerApplicationFlow() {
                         onChange={(e) => setValue("password", e.target.value)}
                         onFocus={() => setPasswordFocused(true)}
                         onBlur={() => setPasswordFocused(false)}
-                        aria-describedby={
-                          fieldErrors.password
-                            ? "err-password"
-                            : "password-hints"
-                        }
+                        aria-describedby={passwordDescribedBy}
                         className={INPUT_CLASS}
                       />
                       <FieldError
@@ -663,7 +683,7 @@ export default function CleanerApplicationFlow() {
                       />
                       {showPasswordHints ? (
                         <div id="password-hints">
-                          <PasswordChecklist password={form.password} />
+                          <PasswordChecklist password={normalizedPassword} />
                         </div>
                       ) : null}
                     </label>
