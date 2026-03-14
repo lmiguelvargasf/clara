@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 import {
   getPostAuthRedirect,
   getStoredUserType,
@@ -639,17 +640,26 @@ export default function CleanerApplicationFlow() {
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
-        {/* Page heading */}
         <motion.div
-          className="text-center"
-          initial={{ opacity: 0, y: 20 }}
+          className="flex w-full items-center justify-between"
+          initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.4 }}
         >
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
             Cleaner application
           </p>
-          <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+          <ThemeToggle />
+        </motion.div>
+
+        {/* Page heading */}
+        <motion.div
+          className="mt-8 text-center"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
             Join Clara as a cleaner
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">

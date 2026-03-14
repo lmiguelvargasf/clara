@@ -1,10 +1,12 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 import type { User } from "@/lib/restClient";
 import {
   clearStoredAuth,
@@ -17,30 +19,33 @@ type StatusCopy = {
   badge: string;
   title: string;
   description: string;
-  panelClasses: string;
+  dotClass: string;
   badgeClasses: string;
 };
 
 const statusCopy: Record<"pending" | "rejected", StatusCopy> = {
   pending: {
     badge: "Application received",
-    title: "Your cleaner profile is waiting for approval",
+    title: "We\u2019re reviewing your profile",
     description:
-      "You are logged in as a cleaner applicant. The Clara team is reviewing your identity details and documents before enabling cleaner access.",
-    panelClasses:
-      "border-amber-200/80 bg-[linear-gradient(180deg,_#fff8ec_0%,_#fffdf8_100%)]",
-    badgeClasses: "border-amber-200 bg-white/80 text-amber-800",
+      "Your identity details and documents are being reviewed. We\u2019ll enable your cleaner access once everything checks out.",
+    dotClass: "bg-teal dark:bg-teal-bright",
+    badgeClasses:
+      "border-teal/20 bg-teal/10 text-teal dark:border-teal-bright/20 dark:bg-teal-bright/10 dark:text-teal-bright",
   },
   rejected: {
     badge: "Needs follow-up",
-    title: "Your cleaner application was not approved",
+    title: "Your application needs attention",
     description:
-      "The review team marked this application as rejected. Contact the Clara team before submitting a new cleaner profile.",
-    panelClasses:
-      "border-rose-200/80 bg-[linear-gradient(180deg,_#fff5f4_0%,_#fffdfb_100%)]",
-    badgeClasses: "border-rose-200 bg-white/80 text-rose-700",
+      "The review team was unable to approve this application. Please contact the Clara team for next steps.",
+    dotClass: "bg-rose-500 dark:bg-rose-400",
+    badgeClasses:
+      "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/20 dark:bg-rose-950/30 dark:text-rose-400",
   },
 };
+
+const CARD_CLASS =
+  "rounded-2xl border border-border bg-surface/80 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur sm:p-8 dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
 
 export default function CleanerApplicationStatus() {
   const router = useRouter();
@@ -100,8 +105,6 @@ export default function CleanerApplicationStatus() {
     cleanerStatus && cleanerStatus !== "verified"
       ? statusCopy[cleanerStatus]
       : null;
-  const baseCardClasses =
-    "rounded-[32px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]";
   const shouldShowLogout =
     !loading &&
     !errorMessage &&
@@ -116,83 +119,114 @@ export default function CleanerApplicationStatus() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
-      />
+    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0">
+        <div className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-glow/20 blur-[120px]" />
+        <div className="absolute right-[10%] top-[15%] h-32 w-32 rounded-full bg-teal/10 blur-[80px]" />
+        <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
+      </div>
 
-      <main className="relative mx-auto max-w-5xl space-y-5">
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="max-w-3xl">
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
-              Cleaner application
-            </p>
-            <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-              Application status
-            </h1>
-            <p className="mt-4 text-base leading-7 text-slate-600">
-              This page reflects the current review state for your cleaner
-              profile.
-            </p>
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
+        <motion.div
+          className="flex w-full items-center justify-between"
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
+            Cleaner application
+          </p>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {shouldShowLogout ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-full border border-border bg-surface/80 px-4 py-2 text-xs font-semibold text-muted transition hover:border-teal/40 hover:text-foreground"
+              >
+                Log out
+              </button>
+            ) : null}
           </div>
+        </motion.div>
 
-          {shouldShowLogout ? (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center self-start rounded-full px-2 py-2 text-sm font-medium text-slate-500 transition hover:text-slate-900"
-            >
-              Log out
-            </button>
-          ) : null}
-        </section>
-
-        <div className="space-y-5">
+        <div className="mt-10 w-full space-y-6 sm:mt-14">
           {loading ? (
-            <section className={baseCardClasses}>
-              <p className="text-sm text-slate-600">
-                Loading your application...
-              </p>
-            </section>
+            <motion.section
+              className={CARD_CLASS}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <div className="flex items-center gap-3">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
+                </span>
+                <p className="text-sm text-muted">
+                  Loading your application&hellip;
+                </p>
+              </div>
+            </motion.section>
           ) : null}
 
           {!loading && errorMessage ? (
-            <section className={baseCardClasses}>
+            <motion.section
+              className={CARD_CLASS}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
               <ErrorMessage message={errorMessage} />
-              <div className="mt-4">
+              <div className="mt-5">
                 <Link
                   href="/login"
-                  className="inline-flex rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+                  className="inline-flex rounded-full border border-border px-5 py-2.5 text-sm font-semibold transition hover:bg-surface-alt"
                 >
                   Go to login
                 </Link>
               </div>
-            </section>
+            </motion.section>
           ) : null}
 
           {!loading && !errorMessage && isApprovedCleaner ? (
-            <section className={baseCardClasses}>
-              <p className="text-sm text-slate-600">
-                Opening your cleaner workspace...
-              </p>
-            </section>
+            <motion.section
+              className={CARD_CLASS}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <div className="flex items-center gap-3">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
+                </span>
+                <p className="text-sm text-muted">
+                  Opening your cleaner workspace&hellip;
+                </p>
+              </div>
+            </motion.section>
           ) : null}
 
           {!loading && !errorMessage && user?.user_type !== "cleaner" ? (
-            <section className={baseCardClasses}>
-              <p className="text-sm font-semibold text-slate-900">
+            <motion.section
+              className={CARD_CLASS}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <p className="text-sm font-semibold">
                 This area is reserved for cleaner applications.
               </p>
-              <div className="mt-4">
+              <div className="mt-5">
                 <Link
                   href="/"
-                  className="inline-flex rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  className="inline-flex rounded-full bg-teal px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-teal-bright dark:text-[#0a1a1f]"
                 >
                   Back to home
                 </Link>
               </div>
-            </section>
+            </motion.section>
           ) : null}
 
           {!loading &&
@@ -200,36 +234,47 @@ export default function CleanerApplicationStatus() {
           !isApprovedCleaner &&
           user?.user_type === "cleaner" &&
           selectedCopy ? (
-            <section
-              className={`overflow-hidden rounded-[34px] border p-6 shadow-[0_24px_70px_rgba(15,34,39,0.08)] sm:p-8 ${selectedCopy.panelClasses}`}
+            <motion.section
+              className={CARD_CLASS}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.1 }}
             >
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-3">
+                <span className="relative flex h-2.5 w-2.5">
+                  {cleanerStatus === "pending" ? (
+                    <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
+                  ) : null}
+                  <span
+                    className={`relative inline-flex h-2.5 w-2.5 rounded-full ${selectedCopy.dotClass}`}
+                  />
+                </span>
                 <span
-                  className={`inline-flex items-center rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] ${selectedCopy.badgeClasses}`}
+                  className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${selectedCopy.badgeClasses}`}
                 >
                   {selectedCopy.badge}
                 </span>
               </div>
 
-              <h2 className="mt-6 font-display text-4xl font-semibold leading-[1.02] tracking-tight text-slate-950 sm:text-5xl">
+              <h2 className="mt-6 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
                 {selectedCopy.title}
               </h2>
-              <p className="mt-4 max-w-3xl text-base leading-7 text-slate-700">
+              <p className="mt-3 text-sm leading-relaxed text-muted">
                 {selectedCopy.description}
               </p>
 
-              <div className="mt-6 rounded-[24px] border border-white/80 bg-white/72 px-5 py-4 backdrop-blur">
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-                  Signed in
+              <div className="mt-8 rounded-xl border border-border bg-surface-alt/60 px-5 py-4 backdrop-blur">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+                  Signed in as
                 </p>
-                <p className="mt-2 text-lg font-semibold text-slate-950 break-all sm:break-normal">
+                <p className="mt-1.5 text-sm font-semibold break-all sm:break-normal">
                   {user.email}
                 </p>
               </div>
-            </section>
+            </motion.section>
           ) : null}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
