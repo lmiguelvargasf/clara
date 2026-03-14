@@ -113,6 +113,20 @@ def test_cleaner_profile_admin_view_delete_actions_warn_about_user_deletion() ->
     assert delete_action["submit_btn_text"] == "Delete user and profile"
 
 
+def test_cleaner_profile_admin_view_exposes_remove_stripe_account_row_action() -> None:
+    remove_row_action = view._row_actions["remove_stripe_connect_account"]
+
+    assert remove_row_action["text"] == "Remove Stripe Account"
+    assert (
+        remove_row_action["confirmation"]
+        == "Remove this cleaner's Stripe connected account? This deletes the "
+        "connected account in Stripe and clears the payout fields in Clara."
+    )
+    assert remove_row_action["submit_btn_text"] == "Remove Stripe account"
+    assert remove_row_action["action_btn_class"] == "btn-danger"
+    assert remove_row_action["exclude_from_list"] is True
+
+
 @pytest.mark.asyncio
 async def test_cleaner_identity_document_preview_hides_large_inline_documents(
     tmp_path: Path,

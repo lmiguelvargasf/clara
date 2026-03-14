@@ -13,6 +13,7 @@ from backend.apps.cleaner_onboarding.services import (
     CleanerIdentityVerificationResponseError,
     CleanerIdentityVerificationResult,
 )
+from backend.apps.payments.services import StripeService
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -65,6 +66,16 @@ async def test_admin_identity_verifier_redirects_to_login_when_unauthenticated(
 ) -> None:
     response = await admin_test_client.get(
         "/admin/tools/identity-verifier", follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert "/admin/login" in response.headers["location"]
+
+
+async def test_admin_stripe_connect_cleanup_redirects_to_login_when_unauthenticated(
+    admin_test_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await admin_test_client.get(
+        "/admin/tools/stripe-connect-account", follow_redirects=False
     )
     assert response.status_code == 303
     assert "/admin/login" in response.headers["location"]
@@ -252,6 +263,14 @@ class _FakeFailingAdminIdentityVerifier:
         )
 
 
+async def _fake_delete_connected_account(
+    self,
+    *,
+    account_id: str,
+) -> None:
+    self.deleted_account_ids.append(account_id)
+
+
 async def test_admin_identity_verifier_tool_submits_and_displays_results(
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
@@ -368,6 +387,85 @@ async def test_admin_identity_verifier_tool_displays_error_details(
     assert "not valid json" in response.text
 
 
+async def test_admin_stripe_connect_cleanup_tool_deletes_account_and_clears_cleaner(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ph = PasswordHasher()
+    deleted_account_ids: list[str] = []
+    monkeypatch.setattr(
+        StripeService,
+        "deleted_account_ids",
+        deleted_account_ids,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        StripeService,
+        "delete_connected_account",
+        _fake_delete_connected_account,
+    )
+
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        cleaner_user = UserModel(
+            email="tool-cleaner@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Tool",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        cleaner_user.cleaner_profile = CleanerProfileModel(
+            phone_number="+15555550181",
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            identity_document_number="TOOL-123",
+            identity_document_picture_url="file:///tmp/tool-cleaner.png",
+            background_check_consent=True,
+            stripe_account_id="acct_tool_123",
+            stripe_charges_enabled=True,
+            stripe_payouts_enabled=True,
+        )
+        session.add_all([admin_user, cleaner_user])
+        await session.commit()
+        cleaner_profile = cleaner_user.cleaner_profile
+        assert cleaner_profile is not None
+        cleaner_profile_id = cleaner_profile.id
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    response = await admin_test_client.post(
+        "/admin/tools/stripe-connect-account",
+        data={"stripe_account_id": "acct_tool_123"},
+    )
+
+    assert response.status_code == 200
+    assert "Connected account removed." in response.text
+    assert "acct_tool_123" in response.text
+    assert deleted_account_ids == ["acct_tool_123"]
+
+    async with db_sessionmaker() as session:
+        cleaner_profile = await session.get(CleanerProfileModel, cleaner_profile_id)
+        assert cleaner_profile is not None
+        assert cleaner_profile.stripe_account_id is None
+        assert cleaner_profile.stripe_charges_enabled is False
+        assert cleaner_profile.stripe_payouts_enabled is False
+
+
 async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_cleaner(
     admin_test_client: AsyncTestClient[Litestar],
     db_sessionmaker,
@@ -464,6 +562,100 @@ async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_c
     )
     assert refreshed_detail_response.status_code == 200
     assert "Confirm Identity" not in refreshed_detail_response.text
+
+
+async def test_admin_cleaner_detail_can_remove_connected_stripe_account(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ph = PasswordHasher()
+    deleted_account_ids: list[str] = []
+    monkeypatch.setattr(
+        StripeService,
+        "deleted_account_ids",
+        deleted_account_ids,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        StripeService,
+        "delete_connected_account",
+        _fake_delete_connected_account,
+    )
+
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        cleaner_user = UserModel(
+            email="stripe-cleaner@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Stripe",
+            last_name="Cleaner",
+            user_type=UserType.CLEANER,
+            is_admin=False,
+            is_active=True,
+        )
+        cleaner_user.cleaner_profile = CleanerProfileModel(
+            phone_number="+15555550182",
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            identity_document_number="STRIPE-123",
+            identity_document_picture_url="file:///tmp/stripe-cleaner.png",
+            background_check_consent=True,
+            stripe_account_id="acct_detail_123",
+            stripe_charges_enabled=True,
+            stripe_payouts_enabled=True,
+        )
+        session.add_all([admin_user, cleaner_user])
+        await session.commit()
+        cleaner_profile = cleaner_user.cleaner_profile
+        assert cleaner_profile is not None
+        cleaner_profile_id = cleaner_profile.id
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    detail_response = await admin_test_client.get(
+        f"/admin/cleaner-profile/detail/{cleaner_profile_id}"
+    )
+    assert detail_response.status_code == 200
+    assert "Remove Stripe Account" in detail_response.text
+
+    remove_response = await admin_test_client.get(
+        "/admin/api/cleaner-profile/row-action",
+        params={
+            "name": "remove_stripe_connect_account",
+            "pk": cleaner_profile_id,
+        },
+    )
+    assert remove_response.status_code == 200
+    assert remove_response.json()["msg"] == (
+        "Stripe connected account was successfully removed."
+    )
+    assert deleted_account_ids == ["acct_detail_123"]
+
+    async with db_sessionmaker() as session:
+        cleaner_profile = await session.get(CleanerProfileModel, cleaner_profile_id)
+        assert cleaner_profile is not None
+        assert cleaner_profile.stripe_account_id is None
+        assert cleaner_profile.stripe_charges_enabled is False
+        assert cleaner_profile.stripe_payouts_enabled is False
+
+    refreshed_detail_response = await admin_test_client.get(
+        f"/admin/cleaner-profile/detail/{cleaner_profile_id}"
+    )
+    assert refreshed_detail_response.status_code == 200
+    assert "Remove Stripe Account" not in refreshed_detail_response.text
 
 
 async def test_admin_cleaner_delete_removes_cleaner_profile_and_user(

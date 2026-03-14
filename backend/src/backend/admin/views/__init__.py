@@ -13,6 +13,7 @@ from .customer_profile import view as customer_profile_view
 from .identity_verifier import view as identity_verifier_view
 from .payment import view as payment_view
 from .payout import view as payout_view
+from .stripe_connect_account import view as stripe_connect_account_view
 from .stripe_event import view as stripe_event_view
 from .user import view as user_view
 
@@ -21,6 +22,7 @@ ADMIN_VIEWS = [
     customer_profile_view,
     cleaner_profile_view,
     identity_verifier_view,
+    stripe_connect_account_view,
     address_view,
     address_assignment_view,
     address_owner_view,

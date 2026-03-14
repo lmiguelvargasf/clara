@@ -10,6 +10,7 @@ from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import ActionFailed, FormValidationError
 from starlette_admin.fields import BaseField
 
+from backend.apps.payments.services import PaymentError, PaymentService
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -36,6 +37,13 @@ _DELETE_SELECTED_CLEANERS_CONFIRMATION = (
 )
 _DELETE_CLEANER_SUBMIT_TEXT = "Delete user and profile"
 _DELETE_CLEANER_SUCCESS = "Cleaner account and profile were successfully deleted."
+_REMOVE_STRIPE_ACCOUNT_CONFIRMATION = (
+    "Remove this cleaner's Stripe connected account? This deletes the connected "
+    "account in Stripe and clears the payout fields in Clara."
+)
+_REMOVE_STRIPE_ACCOUNT_SUBMIT_TEXT = "Remove Stripe account"
+_REMOVE_STRIPE_ACCOUNT_SUCCESS = "Stripe connected account was successfully removed."
+_CLEANER_STRIPE_ACCOUNT_REQUIRED = "Cleaner profile does not have a Stripe account."
 
 
 class CleanerProfileAdminView(ModelView):
@@ -210,14 +218,41 @@ class CleanerProfileAdminView(ModelView):
     async def is_row_action_allowed(self, request: Request, name: str) -> bool:
         if not await super().is_row_action_allowed(request, name):
             return False
-        if name != "confirm_identity":
-            return True
         cleaner_profile = await self._get_cleaner_profile_for_request(request)
-        return (
-            cleaner_profile is not None
-            and cleaner_profile.background_check_status
-            is CleanerBackgroundCheckStatus.PENDING
-        )
+        if name == "confirm_identity":
+            return (
+                cleaner_profile is not None
+                and cleaner_profile.background_check_status
+                is CleanerBackgroundCheckStatus.PENDING
+            )
+        if name == "remove_stripe_connect_account":
+            return (
+                cleaner_profile is not None
+                and cleaner_profile.stripe_account_id is not None
+            )
+        return True
+
+    async def _remove_cleaner_stripe_account(
+        self,
+        request: Request,
+        cleaner_profile: CleanerProfileModel,
+    ) -> str:
+        stripe_account_id = cleaner_profile.stripe_account_id
+        if stripe_account_id is None:
+            raise ActionFailed(_CLEANER_STRIPE_ACCOUNT_REQUIRED)
+
+        session = request.state.session
+        if not isinstance(session, AsyncSession):
+            raise ActionFailed(_ADMIN_SESSION_UNAVAILABLE)
+
+        try:
+            await PaymentService(session).remove_connected_account_by_id(
+                stripe_account_id=stripe_account_id
+            )
+        except PaymentError as exc:
+            raise ActionFailed(str(exc)) from exc
+
+        return _REMOVE_STRIPE_ACCOUNT_SUCCESS
 
     async def before_create(
         self, request: Request, data: dict[str, object], obj: CleanerProfileModel
@@ -291,6 +326,22 @@ class CleanerProfileAdminView(ModelView):
         session.add(cleaner_profile)
         await session.commit()
         return "Cleaner identity confirmed."
+
+    @row_action(
+        name="remove_stripe_connect_account",
+        text="Remove Stripe Account",
+        confirmation=_REMOVE_STRIPE_ACCOUNT_CONFIRMATION,
+        action_btn_class="btn-danger",
+        submit_btn_class="btn-danger",
+        submit_btn_text=_REMOVE_STRIPE_ACCOUNT_SUBMIT_TEXT,
+        icon_class="fa fa-unlink",
+        exclude_from_list=True,
+    )
+    async def remove_stripe_connect_account(self, request: Request, pk: object) -> str:
+        cleaner_profile = await self.find_by_pk(request, pk)
+        if cleaner_profile is None:
+            raise ActionFailed(_CLEANER_PROFILE_NOT_FOUND)
+        return await self._remove_cleaner_stripe_account(request, cleaner_profile)
 
     @action(
         name="delete",

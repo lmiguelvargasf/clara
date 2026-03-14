@@ -196,6 +196,13 @@ class ConnectOnboardingPrefill:
     country_code: str = "US"
 
 
+@dataclass(frozen=True, slots=True)
+class ConnectedAccountRemovalResult:
+    stripe_account_id: str
+    cleaner_profile_id: int | None = None
+    cleaner_email: str | None = None
+
+
 class StripeService:
     def __init__(self, *, api_key: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else settings.stripe_secret_key
@@ -403,6 +410,25 @@ class StripeService:
             bool(_optional_bool(payload, "charges_enabled")),
             bool(_optional_bool(payload, "payouts_enabled")),
         )
+
+    async def delete_connected_account(
+        self,
+        *,
+        account_id: str,
+    ) -> None:
+        client = self._build_client()
+        try:
+            deleted_account = await asyncio.to_thread(
+                client.v1.accounts.delete,
+                account_id,
+            )
+        except stripe.StripeError as exc:
+            raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
+        payload = _as_mapping(deleted_account)
+        if not _optional_bool(payload, "deleted"):
+            raise PaymentOperationError.stripe_error(
+                detail="Stripe did not confirm connected account deletion."
+            )
 
     async def create_account_link(
         self,
@@ -645,6 +671,14 @@ class PaymentService:
                 raise PaymentValidationError.field_required(field_name=field_name)
         return prefill
 
+    @staticmethod
+    def _clear_cleaner_profile_connect_state(
+        cleaner_profile: CleanerProfileModel,
+    ) -> None:
+        cleaner_profile.stripe_account_id = None
+        cleaner_profile.stripe_charges_enabled = False
+        cleaner_profile.stripe_payouts_enabled = False
+
     async def create_connect_onboarding_link(
         self,
         *,
@@ -708,6 +742,43 @@ class PaymentService:
             charges_enabled,
             payouts_enabled,
         )
+
+    async def remove_connected_account_by_id(
+        self,
+        *,
+        stripe_account_id: str,
+    ) -> ConnectedAccountRemovalResult:
+        normalized_account_id = _normalize_optional_text(stripe_account_id)
+        if normalized_account_id is None:
+            raise PaymentValidationError.field_required(field_name="stripe_account_id")
+
+        cleaner_profile = await self.db_session.scalar(
+            select(CleanerProfileModel).where(
+                CleanerProfileModel.stripe_account_id == normalized_account_id
+            )
+        )
+
+        await self.stripe_service.delete_connected_account(
+            account_id=normalized_account_id
+        )
+
+        if cleaner_profile is None:
+            await self.db_session.commit()
+            return ConnectedAccountRemovalResult(
+                stripe_account_id=normalized_account_id
+            )
+
+        cleaner_email = None
+        if cleaner_profile.user is not None:
+            cleaner_email = cleaner_profile.user.email
+        result = ConnectedAccountRemovalResult(
+            stripe_account_id=normalized_account_id,
+            cleaner_profile_id=cleaner_profile.id,
+            cleaner_email=cleaner_email,
+        )
+        self._clear_cleaner_profile_connect_state(cleaner_profile)
+        await self.db_session.commit()
+        return result
 
     @staticmethod
     def _is_stripe_event_unique_violation(exc: IntegrityError) -> bool:

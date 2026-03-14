@@ -57,6 +57,7 @@ class _StubConnectStripeService(StripeService):
         self.last_prefill: ConnectOnboardingPrefill | None = None
         self.last_return_path: str | None = None
         self.last_retrieved_account_id: str | None = None
+        self.last_deleted_account_id: str | None = None
         self.account_id_to_return = "acct_prefilled_123"
         self.charges_enabled_to_return = False
         self.payouts_enabled_to_return = False
@@ -98,6 +99,13 @@ class _StubConnectStripeService(StripeService):
             self.charges_enabled_from_retrieve,
             self.payouts_enabled_from_retrieve,
         )
+
+    async def delete_connected_account(
+        self,
+        *,
+        account_id: str,
+    ) -> None:
+        self.last_deleted_account_id = account_id
 
 
 class _FakeAccountLinksResource:
@@ -583,6 +591,38 @@ async def test_refresh_connect_account_status_syncs_live_stripe_flags(
         await session.refresh(cleaner.cleaner_profile)
         assert cleaner.cleaner_profile.stripe_charges_enabled is True
         assert cleaner.cleaner_profile.stripe_payouts_enabled is True
+
+
+@pytest.mark.asyncio
+async def test_remove_connected_account_by_id_clears_local_cleaner_flags(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            stripe_account_id="acct_existing_123",
+        )
+        assert cleaner.cleaner_profile is not None
+        cleaner.cleaner_profile.stripe_charges_enabled = True
+        cleaner.cleaner_profile.stripe_payouts_enabled = True
+        await session.commit()
+
+        stripe_service = _StubConnectStripeService()
+        service = PaymentService(session, stripe_service=stripe_service)
+
+        result = await service.remove_connected_account_by_id(
+            stripe_account_id="acct_existing_123"
+        )
+
+        assert result.stripe_account_id == "acct_existing_123"
+        assert result.cleaner_profile_id == cleaner.cleaner_profile.id
+        assert result.cleaner_email == "cleaner-only@example.com"
+        assert stripe_service.last_deleted_account_id == "acct_existing_123"
+        await session.refresh(cleaner.cleaner_profile)
+        assert cleaner.cleaner_profile.stripe_account_id is None
+        assert cleaner.cleaner_profile.stripe_charges_enabled is False
+        assert cleaner.cleaner_profile.stripe_payouts_enabled is False
 
 
 def test_build_connect_prefill_params_sets_cleaning_mcc() -> None:
