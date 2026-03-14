@@ -11,6 +11,7 @@ from backend.apps.addresses.schemas import (
 )
 from backend.apps.addresses.services import (
     AddressAssignmentNotFoundError,
+    AddressConflictError,
     AddressService,
 )
 from backend.apps.users.models import CustomerProfileModel, UserModel, UserType
@@ -60,6 +61,16 @@ def _normalize_optional_text(value: str | None) -> str | None:
     return cleaned_value or None
 
 
+def _normalize_country_code(value: str) -> str:
+    cleaned_value = _require_non_empty(value, "country_code").upper()
+    if len(cleaned_value) != 2 or not cleaned_value.isalpha():
+        raise HTTPException(
+            status_code=400,
+            detail="country_code must be a two-letter ISO country code.",
+        )
+    return cleaned_value
+
+
 class AddressController(Controller):
     path = "/api/addresses"
 
@@ -89,19 +100,22 @@ class AddressController(Controller):
         db_user = await _require_authenticated_user(request, users_service)
         customer_profile = _require_customer_profile(db_user)
         address_service = AddressService(db_session)
-        assignment = await address_service.create_customer_profile_address(
-            customer_profile_id=customer_profile.id,
-            label=data.label,
-            line1=_require_non_empty(data.address_line1, "address_line1"),
-            line2=_normalize_optional_text(data.address_line2),
-            city=_require_non_empty(data.city, "city"),
-            state=_require_non_empty(data.state, "state"),
-            postal_code=_require_non_empty(data.postal_code, "postal_code"),
-            country_code=_require_non_empty(data.country_code, "country_code").upper(),
-            formatted=_normalize_optional_text(data.formatted),
-            instructions=_normalize_optional_text(data.address_instructions),
-            is_default=data.is_default,
-        )
+        try:
+            assignment = await address_service.create_customer_profile_address(
+                customer_profile_id=customer_profile.id,
+                label=data.label,
+                line1=_require_non_empty(data.address_line1, "address_line1"),
+                line2=_normalize_optional_text(data.address_line2),
+                city=_require_non_empty(data.city, "city"),
+                state=_require_non_empty(data.state, "state"),
+                postal_code=_require_non_empty(data.postal_code, "postal_code"),
+                country_code=_normalize_country_code(data.country_code),
+                formatted=_normalize_optional_text(data.formatted),
+                instructions=_normalize_optional_text(data.address_instructions),
+                is_default=data.is_default,
+            )
+        except AddressConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
         return to_saved_address_response(assignment)
 
     @patch(path="/me/{assignment_id:int}")
@@ -126,13 +140,13 @@ class AddressController(Controller):
                 city=_require_non_empty(data.city, "city"),
                 state=_require_non_empty(data.state, "state"),
                 postal_code=_require_non_empty(data.postal_code, "postal_code"),
-                country_code=_require_non_empty(
-                    data.country_code, "country_code"
-                ).upper(),
+                country_code=_normalize_country_code(data.country_code),
                 formatted=_normalize_optional_text(data.formatted),
                 instructions=_normalize_optional_text(data.address_instructions),
                 is_default=data.is_default,
             )
         except AddressAssignmentNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from None
+        except AddressConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
         return to_saved_address_response(assignment)

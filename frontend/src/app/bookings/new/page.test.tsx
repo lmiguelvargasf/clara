@@ -259,6 +259,9 @@ test("uses the default saved address when the customer has one on file", async (
   expect(await screen.findByText("Gate code 1234")).toBeInTheDocument();
 
   const endTimeSelect = await screen.findByLabelText("End time");
+  await waitFor(() => {
+    expect(endTimeSelect).toHaveValue("10");
+  });
   fireEvent.change(endTimeSelect, {
     target: { value: "12" },
   });
@@ -414,6 +417,69 @@ test("lets the customer switch from a saved address to a new one", async () => {
       countryCode: "US",
     });
   });
+});
+
+test("skips saved address loading for non-customer sessions", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "77",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 77,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550124",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: null,
+  });
+  mockedRestGetBookableCleaners.mockResolvedValue([
+    {
+      cleaner_id: 7,
+      first_name: "Casey",
+      last_name: "Cleaner",
+      bio: "Reliable and detail-oriented.",
+      profile_picture_url: null,
+      hourly_rate_cents: 5000,
+      currency: "USD",
+    },
+  ]);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue({
+    cleaner_id: 7,
+    schedule: [
+      {
+        date: "2026-03-20",
+        day_name: "Friday",
+        is_working: true,
+        source: "weekly",
+        start_hour: 9,
+        end_hour: 13,
+        slots: [
+          { hour: 9, label: "9:00 AM" },
+          { hour: 10, label: "10:00 AM" },
+          { hour: 11, label: "11:00 AM" },
+          { hour: 12, label: "12:00 PM" },
+        ],
+      },
+    ],
+  });
+
+  render(<NewBookingPage />);
+
+  await screen.findByRole("heading", {
+    level: 2,
+    name: "Booking is only available to customers",
+  });
+
+  expect(mockedRestGetMySavedAddresses).not.toHaveBeenCalled();
+  expect(
+    screen.getByText(
+      "Cleaner accounts manage rates, Stripe onboarding, availability, and assigned jobs from the profile area instead.",
+    ),
+  ).toBeInTheDocument();
 });
 
 test("re-enables checkout if redirect to Stripe fails", async () => {

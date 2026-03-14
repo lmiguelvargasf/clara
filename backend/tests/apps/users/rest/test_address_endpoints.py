@@ -3,13 +3,15 @@ from litestar import Litestar
 from litestar.status_codes import (
     HTTP_200_OK,
     HTTP_201_CREATED,
+    HTTP_400_BAD_REQUEST,
     HTTP_403_FORBIDDEN,
     HTTP_404_NOT_FOUND,
+    HTTP_409_CONFLICT,
 )
 from litestar.testing import AsyncTestClient
 
 from backend.apps.addresses.models import AddressLabel
-from backend.apps.addresses.services import AddressService
+from backend.apps.addresses.services import AddressConflictError, AddressService
 from backend.apps.users.models import UserModel, UserType
 from backend.auth.jwt import jwt_auth
 
@@ -130,6 +132,71 @@ async def test_rest_create_my_saved_address_creates_default_first_address(
     }
 
 
+async def test_rest_create_my_saved_address_rejects_invalid_country_code(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+) -> None:
+    user = await create_user(email="create-address-invalid-country@example.com")
+    token = jwt_auth.create_token(identifier=str(user.id))
+
+    response = await rest_client.post(
+        "/api/addresses/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "label": "home",
+            "address_line1": "123 Main St",
+            "city": "New York",
+            "state": "NY",
+            "postal_code": "10001",
+            "country_code": "USA",
+        },
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "status_code": HTTP_400_BAD_REQUEST,
+        "detail": "country_code must be a two-letter ISO country code.",
+    }
+
+
+async def test_rest_create_my_saved_address_maps_address_conflicts_to_409(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+    monkeypatch,
+) -> None:
+    user = await create_user(email="create-address-conflict@example.com")
+    token = jwt_auth.create_token(identifier=str(user.id))
+
+    async def raise_conflict(*args, **kwargs):
+        _ = (args, kwargs)
+        raise AddressConflictError
+
+    monkeypatch.setattr(
+        AddressService,
+        "create_customer_profile_address",
+        raise_conflict,
+    )
+
+    response = await rest_client.post(
+        "/api/addresses/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "label": "home",
+            "address_line1": "123 Main St",
+            "city": "New York",
+            "state": "NY",
+            "postal_code": "10001",
+            "country_code": "US",
+        },
+    )
+
+    assert response.status_code == HTTP_409_CONFLICT
+    assert response.json() == {
+        "status_code": HTTP_409_CONFLICT,
+        "detail": "Saved address could not be saved because another change conflicted.",
+    }
+
+
 async def test_rest_update_my_saved_address_updates_existing_assignment(
     rest_client: AsyncTestClient[Litestar],
     db_sessionmaker,
@@ -213,6 +280,64 @@ async def test_rest_update_my_saved_address_updates_existing_assignment(
         (second_assignment.id, True),
         (first_assignment.id, False),
     ]
+
+
+async def test_rest_update_my_saved_address_maps_address_conflicts_to_409(
+    rest_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    create_user,
+    monkeypatch,
+) -> None:
+    user = await create_user(email="update-address-conflict@example.com")
+    token = jwt_auth.create_token(identifier=str(user.id))
+
+    async with db_sessionmaker() as session:
+        db_user = await session.get(UserModel, user.id)
+        assert db_user is not None
+        assert db_user.customer_profile is not None
+        assignment = await AddressService(session).create_customer_profile_address(
+            customer_profile_id=db_user.customer_profile.id,
+            label=AddressLabel.HOME,
+            line1="123 Main St",
+            line2=None,
+            city="New York",
+            state="NY",
+            postal_code="10001",
+            country_code="US",
+            formatted=None,
+            instructions=None,
+            is_default=True,
+        )
+
+    async def raise_conflict(*args, **kwargs):
+        _ = (args, kwargs)
+        raise AddressConflictError
+
+    monkeypatch.setattr(
+        AddressService,
+        "update_customer_profile_address",
+        raise_conflict,
+    )
+
+    response = await rest_client.patch(
+        f"/api/addresses/me/{assignment.id}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "label": "home",
+            "address_line1": "123 Main St",
+            "city": "New York",
+            "state": "NY",
+            "postal_code": "10001",
+            "country_code": "US",
+            "is_default": True,
+        },
+    )
+
+    assert response.status_code == HTTP_409_CONFLICT
+    assert response.json() == {
+        "status_code": HTTP_409_CONFLICT,
+        "detail": "Saved address could not be saved because another change conflicted.",
+    }
 
 
 async def test_rest_update_my_saved_address_hides_other_customer_assignment(

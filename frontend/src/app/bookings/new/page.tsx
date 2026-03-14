@@ -152,6 +152,7 @@ function getSavedAddressBadge(label: RestSavedAddress["label"]): string {
 
 export default function NewBookingPage() {
   const { isReady, userId, userType } = useAuthSession();
+  const canUseSavedAddresses = userType === "customer";
   const [user, setUser] = useState<User | null>(null);
   const [cleaners, setCleaners] = useState<RestBookableCleaner[]>([]);
   const [savedAddresses, setSavedAddresses] = useState<RestSavedAddress[]>([]);
@@ -205,22 +206,32 @@ export default function NewBookingPage() {
     setLoading(true);
     setPageError(null);
     setSavedAddressesError(null);
+    if (!canUseSavedAddresses) {
+      setSavedAddresses([]);
+      setAddressMode("new");
+      setSelectedSavedAddressId(null);
+    }
 
     Promise.all([
       restGetMe(),
       restGetBookableCleaners(),
-      restGetMySavedAddresses()
-        .then((addresses) => ({
-          addresses,
-          errorMessage: null as string | null,
-        }))
-        .catch((error: unknown) => ({
-          addresses: [] as RestSavedAddress[],
-          errorMessage:
-            error instanceof Error
-              ? error.message
-              : "Unable to load saved addresses.",
-        })),
+      canUseSavedAddresses
+        ? restGetMySavedAddresses()
+            .then((addresses) => ({
+              addresses,
+              errorMessage: null as string | null,
+            }))
+            .catch((error: unknown) => ({
+              addresses: [] as RestSavedAddress[],
+              errorMessage:
+                error instanceof Error
+                  ? error.message
+                  : "Unable to load saved addresses.",
+            }))
+        : Promise.resolve({
+            addresses: [] as RestSavedAddress[],
+            errorMessage: null as string | null,
+          }),
     ])
       .then(([currentUser, bookableCleaners, savedAddressesResult]) => {
         if (!active) {
@@ -271,7 +282,7 @@ export default function NewBookingPage() {
     return () => {
       active = false;
     };
-  }, [isReady, userId]);
+  }, [canUseSavedAddresses, isReady, userId]);
 
   useEffect(() => {
     if (!selectedCleanerId) {
@@ -391,7 +402,9 @@ export default function NewBookingPage() {
     Boolean(selectedSavedAddress?.state?.trim()) &&
     Boolean(selectedSavedAddress?.postal_code?.trim());
   const isUsingManualAddress =
-    addressMode === "new" || savedAddresses.length === 0;
+    !canUseSavedAddresses ||
+    addressMode === "new" ||
+    savedAddresses.length === 0;
   const getAddressPayload = () => {
     if (addressMode === "saved" && selectedSavedAddress) {
       return {
@@ -804,92 +817,94 @@ export default function NewBookingPage() {
                     </div>
                   ) : null}
 
-                  {savedAddresses.length > 0 ? (
-                    <div className="mt-8 space-y-3">
-                      {savedAddresses.map((address) => {
-                        const checked =
-                          addressMode === "saved" &&
-                          address.assignment_id === selectedSavedAddressId;
-                        return (
-                          <label
-                            key={address.assignment_id}
-                            className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
-                              checked
-                                ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                                : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="service-address"
-                              checked={checked}
-                              onChange={() => {
-                                setAddressMode("saved");
-                                setSelectedSavedAddressId(
-                                  address.assignment_id,
-                                );
-                                setSubmitError(null);
-                              }}
-                              className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
-                                  {getSavedAddressBadge(address.label)}
-                                </span>
-                                {address.is_default ? (
-                                  <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
-                                    Default
+                  {canUseSavedAddresses ? (
+                    savedAddresses.length > 0 ? (
+                      <div className="mt-8 space-y-3">
+                        {savedAddresses.map((address) => {
+                          const checked =
+                            addressMode === "saved" &&
+                            address.assignment_id === selectedSavedAddressId;
+                          return (
+                            <label
+                              key={address.assignment_id}
+                              className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                                checked
+                                  ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                                  : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="service-address"
+                                checked={checked}
+                                onChange={() => {
+                                  setAddressMode("saved");
+                                  setSelectedSavedAddressId(
+                                    address.assignment_id,
+                                  );
+                                  setSubmitError(null);
+                                }}
+                                className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
+                                    {getSavedAddressBadge(address.label)}
                                   </span>
+                                  {address.is_default ? (
+                                    <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
+                                      Default
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
+                                  {formatSavedAddress(address)}
+                                </p>
+                                {address.address_instructions ? (
+                                  <p className="mt-3 text-sm leading-6 text-slate-500">
+                                    {address.address_instructions}
+                                  </p>
                                 ) : null}
                               </div>
-                              <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
-                                {formatSavedAddress(address)}
-                              </p>
-                              {address.address_instructions ? (
-                                <p className="mt-3 text-sm leading-6 text-slate-500">
-                                  {address.address_instructions}
-                                </p>
-                              ) : null}
-                            </div>
-                          </label>
-                        );
-                      })}
+                            </label>
+                          );
+                        })}
 
-                      <label
-                        className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
-                          addressMode === "new"
-                            ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                            : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="service-address"
-                          checked={addressMode === "new"}
-                          onChange={() => {
-                            setAddressMode("new");
-                            setSelectedSavedAddressId(null);
-                            setSubmitError(null);
-                          }}
-                          className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
-                        />
-                        <div>
-                          <p className="text-sm font-semibold text-slate-950">
-                            Add a new address
-                          </p>
-                          <p className="mt-2 text-sm leading-6 text-slate-600">
-                            Use a one-off service address without changing your
-                            saved addresses first.
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-                  ) : (
-                    <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
-                      No saved addresses yet. Add one below for this booking.
-                    </div>
-                  )}
+                        <label
+                          className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                            addressMode === "new"
+                              ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                              : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="service-address"
+                            checked={addressMode === "new"}
+                            onChange={() => {
+                              setAddressMode("new");
+                              setSelectedSavedAddressId(null);
+                              setSubmitError(null);
+                            }}
+                            className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                          />
+                          <div>
+                            <p className="text-sm font-semibold text-slate-950">
+                              Add a new address
+                            </p>
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                              Use a one-off service address without changing
+                              your saved addresses first.
+                            </p>
+                          </div>
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
+                        No saved addresses yet. Add one below for this booking.
+                      </div>
+                    )
+                  ) : null}
 
                   {isUsingManualAddress ? (
                     <div className="mt-8 border-t border-stone-200 pt-8">
@@ -988,14 +1003,14 @@ export default function NewBookingPage() {
                         </label>
                       </div>
                     </div>
-                  ) : (
+                  ) : canUseSavedAddresses ? (
                     <div className="mt-8 rounded-[24px] border border-teal-100 bg-teal-50/60 px-5 py-5 text-sm leading-6 text-slate-700">
                       Using the selected saved address for this booking. Switch
                       to{" "}
                       <span className="font-semibold">Add a new address</span>{" "}
                       if you need a one-off location.
                     </div>
-                  )}
+                  ) : null}
 
                   <div className="mt-8 grid gap-5 border-t border-stone-200 pt-8">
                     <label className="block">

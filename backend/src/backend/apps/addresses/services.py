@@ -1,5 +1,6 @@
 from geoalchemy2.elements import WKBElement, WKTElement
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.addresses.models import (
@@ -35,6 +36,13 @@ class AddressOwnerNotFoundError(AddressError):
 class AddressAssignmentNotFoundError(AddressError):
     def __init__(self, *, assignment_id: int) -> None:
         super().__init__(f"Address assignment not found: {assignment_id}")
+
+
+class AddressConflictError(AddressError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Saved address could not be saved because another change conflicted."
+        )
 
 
 class AddressService:
@@ -175,31 +183,35 @@ class AddressService:
         instructions: str | None,
         is_default: bool,
     ) -> AddressAssignmentModel:
-        owner = await self.ensure_customer_profile_owner(
-            customer_profile_id=customer_profile_id
-        )
-        existing_assignments = await self.list_assignments_for_owner(
-            address_owner_id=owner.id
-        )
-        address = AddressModel(
-            line1=line1,
-            line2=line2,
-            city=city,
-            state=state,
-            postal_code=postal_code,
-            country_code=country_code,
-            formatted=formatted,
-        )
-        self.db_session.add(address)
-        await self.db_session.flush()
-        assignment = await self.add_assignment(
-            address_owner_id=owner.id,
-            address_id=address.id,
-            label=label,
-            is_default=is_default or not existing_assignments,
-            instructions=instructions,
-        )
-        await self.db_session.commit()
+        try:
+            owner = await self.ensure_customer_profile_owner(
+                customer_profile_id=customer_profile_id
+            )
+            existing_assignments = await self.list_assignments_for_owner(
+                address_owner_id=owner.id
+            )
+            address = AddressModel(
+                line1=line1,
+                line2=line2,
+                city=city,
+                state=state,
+                postal_code=postal_code,
+                country_code=country_code,
+                formatted=formatted,
+            )
+            self.db_session.add(address)
+            await self.db_session.flush()
+            assignment = await self.add_assignment(
+                address_owner_id=owner.id,
+                address_id=address.id,
+                label=label,
+                is_default=is_default or not existing_assignments,
+                instructions=instructions,
+            )
+            await self.db_session.commit()
+        except IntegrityError:
+            await self.db_session.rollback()
+            raise AddressConflictError from None
 
         created_assignment = await self.db_session.scalar(
             select(AddressAssignmentModel).where(
@@ -238,20 +250,24 @@ class AddressService:
                 address_owner_id=assignment.address_owner_id
             )
 
-        assignment.label = label
-        assignment.is_default = is_default
-        assignment.instructions = instructions
+        try:
+            assignment.label = label
+            assignment.is_default = is_default
+            assignment.instructions = instructions
 
-        address = assignment.address
-        address.line1 = line1
-        address.line2 = line2
-        address.city = city
-        address.state = state
-        address.postal_code = postal_code
-        address.country_code = country_code
-        address.formatted = formatted
+            address = assignment.address
+            address.line1 = line1
+            address.line2 = line2
+            address.city = city
+            address.state = state
+            address.postal_code = postal_code
+            address.country_code = country_code
+            address.formatted = formatted
 
-        await self.db_session.commit()
+            await self.db_session.commit()
+        except IntegrityError:
+            await self.db_session.rollback()
+            raise AddressConflictError from None
 
         updated_assignment = await self.get_customer_profile_assignment(
             customer_profile_id=customer_profile_id,
