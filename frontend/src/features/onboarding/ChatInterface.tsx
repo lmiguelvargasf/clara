@@ -60,8 +60,8 @@ export default function ChatInterface({
                     Tell Clara about your home
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    Share your name, contact info, and cleaning needs. Clara
-                    builds your profile as you talk.
+                    Just start talking — share your name and contact details and
+                    Clara will build your profile as you go.
                   </p>
                 </div>
               </motion.div>

@@ -123,11 +123,12 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
       startDate: expect.any(String),
     });
   });
-  await screen.findByLabelText("End time");
-
-  fireEvent.change(screen.getByLabelText("End time"), {
-    target: { value: "12" },
+  const endTimeSelect = await screen.findByLabelText("End time");
+  await waitFor(() => {
+    expect(endTimeSelect).toHaveValue("10");
   });
+
+  fireEvent.change(endTimeSelect, { target: { value: "12" } });
   fireEvent.change(screen.getByLabelText("Address line 1"), {
     target: { value: "123 Main St" },
   });
@@ -228,11 +229,12 @@ test("re-enables checkout if redirect to Stripe fails", async () => {
 
   render(<NewBookingPage />);
 
-  await screen.findByLabelText("End time");
-
-  fireEvent.change(screen.getByLabelText("End time"), {
-    target: { value: "12" },
+  const endTimeSelect2 = await screen.findByLabelText("End time");
+  await waitFor(() => {
+    expect(endTimeSelect2).toHaveValue("10");
   });
+
+  fireEvent.change(endTimeSelect2, { target: { value: "12" } });
   fireEvent.change(screen.getByLabelText("Address line 1"), {
     target: { value: "123 Main St" },
   });

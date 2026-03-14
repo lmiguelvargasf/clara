@@ -4,10 +4,7 @@ import Link from "next/link";
 import HeaderAuthActions from "@/features/auth/HeaderAuthActions.client";
 import ThemeToggle from "@/features/onboarding/ThemeToggle";
 
-const navLinks = [
-  { href: "/#experience", label: "Experience" },
-  { href: "/#how-it-works", label: "How it works" },
-] as const;
+const navLinks = [{ href: "/#why-clara", label: "Why Clara" }] as const;
 
 export default function Header() {
   return (
