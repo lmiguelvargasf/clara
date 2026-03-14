@@ -53,25 +53,35 @@ class StripeConnectAccountAdminView(CustomView):
     def _build_result_context(
         result: ConnectedAccountRemovalResult,
     ) -> dict[str, object]:
+        cleaner_profile_found = result.cleaner_profile_id is not None
         return {
-            "result_rows": [
-                {
-                    "label": "Stripe account id",
-                    "value": result.stripe_account_id,
-                },
-                {
-                    "label": "Cleaner profile",
-                    "value": (
-                        "No matching cleaner profile was linked in Clara."
-                        if result.cleaner_profile_id is None
-                        else str(result.cleaner_profile_id)
-                    ),
-                },
-                {
-                    "label": "Cleaner email",
-                    "value": result.cleaner_email or "Unavailable",
-                },
-            ]
+            "result_summary_title": "Connected account deleted in Stripe",
+            "result_summary_body": (
+                "Clara also cleared the linked payout fields for the matching "
+                "cleaner profile."
+                if cleaner_profile_found
+                else "Clara did not find any cleaner profile using this Stripe "
+                "account ID, so no local Clara record needed to be changed."
+            ),
+            "stripe_result": {
+                "status": "Deleted in Stripe",
+                "account_id": result.stripe_account_id,
+            },
+            "clara_result": {
+                "status": (
+                    "Cleaner profile cleared"
+                    if cleaner_profile_found
+                    else "No linked cleaner found"
+                ),
+                "detail": (
+                    "Cleared the Stripe account id plus payout-ready flags in Clara."
+                    if cleaner_profile_found
+                    else "No cleaner profile in Clara was using this Stripe "
+                    "account ID, so no local payout fields were changed."
+                ),
+                "cleaner_profile_id": result.cleaner_profile_id,
+                "cleaner_email": result.cleaner_email,
+            },
         }
 
     async def render(self, request: Request, templates: Jinja2Templates) -> Response:
@@ -95,7 +105,9 @@ class StripeConnectAccountAdminView(CustomView):
                     ).remove_connected_account_by_id(
                         stripe_account_id=context["form_values"]["stripe_account_id"]
                     )
-                    context["success_message"] = "Connected account removed."
+                    context["success_message"] = (
+                        f"Stripe deleted connected account {result.stripe_account_id}."
+                    )
                     context.update(self._build_result_context(result))
             except PaymentValidationError as exc:
                 context["error_message"] = str(exc)

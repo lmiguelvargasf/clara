@@ -454,7 +454,12 @@ async def test_admin_stripe_connect_cleanup_tool_deletes_account_and_clears_clea
     )
 
     assert response.status_code == 200
-    assert "Connected account removed." in response.text
+    assert "Stripe deleted connected account acct_tool_123." in response.text
+    assert "Connected account deleted in Stripe" in response.text
+    assert "Cleaner profile cleared" in response.text
+    assert "Cleared the Stripe account id plus payout-ready flags in Clara." in (
+        response.text
+    )
     assert "acct_tool_123" in response.text
     assert deleted_account_ids == ["acct_tool_123"]
 
@@ -464,6 +469,60 @@ async def test_admin_stripe_connect_cleanup_tool_deletes_account_and_clears_clea
         assert cleaner_profile.stripe_account_id is None
         assert cleaner_profile.stripe_charges_enabled is False
         assert cleaner_profile.stripe_payouts_enabled is False
+
+
+async def test_admin_stripe_connect_cleanup_tool_explains_when_no_cleaner_matches(
+    admin_test_client: AsyncTestClient[Litestar],
+    db_sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ph = PasswordHasher()
+    deleted_account_ids: list[str] = []
+    monkeypatch.setattr(
+        StripeService,
+        "deleted_account_ids",
+        deleted_account_ids,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        StripeService,
+        "delete_connected_account",
+        _fake_delete_connected_account,
+    )
+
+    async with db_sessionmaker() as session:
+        admin_user = UserModel(
+            email="admin@example.com",
+            password_hash=ph.hash("TestPassword123"),
+            first_name="Admin",
+            last_name="User",
+            user_type=UserType.ADMIN,
+            is_admin=True,
+            is_active=True,
+        )
+        session.add(admin_user)
+        await session.commit()
+
+    login_response = await admin_test_client.post(
+        "/admin/login",
+        data={"username": "admin@example.com", "password": "TestPassword123"},
+        follow_redirects=False,
+    )
+    assert login_response.status_code == 303
+
+    response = await admin_test_client.post(
+        "/admin/tools/stripe-connect-account",
+        data={"stripe_account_id": "acct_orphan_123"},
+    )
+
+    assert response.status_code == 200
+    assert "Stripe deleted connected account acct_orphan_123." in response.text
+    assert "No linked cleaner found" in response.text
+    assert (
+        "No cleaner profile in Clara was using this Stripe account ID, so no "
+        "local payout fields were changed."
+    ) in response.text
+    assert deleted_account_ids == ["acct_orphan_123"]
 
 
 async def test_admin_cleaner_detail_shows_identity_review_and_confirms_pending_cleaner(
