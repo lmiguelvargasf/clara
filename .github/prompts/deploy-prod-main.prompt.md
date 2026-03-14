@@ -18,7 +18,13 @@ Steps:
    git pull --ff-only
    ```
 
-2. Run the single-source deployment workflow:
+2. Activate mise (all tools including `terraform` are managed via mise):
+
+   ```bash
+   eval "$(mise activate bash)"
+   ```
+
+3. Run the single-source deployment workflow:
 
    ```bash
    task infra:deploy:main:prod
