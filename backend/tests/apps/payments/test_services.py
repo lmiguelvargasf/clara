@@ -2,6 +2,7 @@ import datetime
 from typing import cast
 
 import pytest
+import stripe
 from asyncpg.exceptions import UniqueViolationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +16,8 @@ from backend.apps.payments.services import (
     PaymentService,
     PaymentValidationError,
     StripeService,
+    _is_at_least_years_old,
+    _resolve_public_business_profile_url,
 )
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
@@ -95,6 +98,32 @@ class _StubConnectStripeService(StripeService):
             self.charges_enabled_from_retrieve,
             self.payouts_enabled_from_retrieve,
         )
+
+
+class _FakeAccountLinksResource:
+    def __init__(self) -> None:
+        self.last_params: dict[str, object] | None = None
+
+    def create(self, params: dict[str, object]) -> dict[str, object]:
+        self.last_params = params
+        return {"url": "https://connect.stripe.com/test-onboarding"}
+
+
+class _FakeStripeClient:
+    def __init__(self, account_links: _FakeAccountLinksResource) -> None:
+        self.v1 = type(
+            "_FakeV1",
+            (),
+            {"account_links": account_links},
+        )()
+
+
+class _StubAccountLinkStripeService(StripeService):
+    def __init__(self) -> None:
+        self.account_links = _FakeAccountLinksResource()
+
+    def _build_client(self) -> stripe.StripeClient:
+        return cast("stripe.StripeClient", _FakeStripeClient(self.account_links))
 
 
 def _future_service_date() -> datetime.date:
@@ -454,6 +483,36 @@ async def test_create_connect_onboarding_link_requires_initial_prefill_data(
 
 
 @pytest.mark.asyncio
+async def test_create_connect_onboarding_link_rejects_underage_date_of_birth(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            stripe_account_id=None,
+        )
+        service = PaymentService(session, stripe_service=_StubConnectStripeService())
+
+        with pytest.raises(PaymentValidationError, match="at least 13 years"):
+            await service.create_connect_onboarding_link(
+                user=cleaner,
+                data=ConnectOnboardingLinkRequest(
+                    return_path="/cleaner/onboarding",
+                    date_of_birth=(
+                        datetime.datetime.now(datetime.UTC).date()
+                        - datetime.timedelta(days=365 * 12)
+                    ).isoformat(),
+                    address_line1="123 Main St",
+                    city="San Francisco",
+                    state="CA",
+                    postal_code="94110",
+                    country_code="US",
+                ),
+            )
+
+
+@pytest.mark.asyncio
 async def test_create_connect_onboarding_link_prefills_connect_and_persists_account(
     db_sessionmaker,
 ) -> None:
@@ -524,3 +583,85 @@ async def test_refresh_connect_account_status_syncs_live_stripe_flags(
         await session.refresh(cleaner.cleaner_profile)
         assert cleaner.cleaner_profile.stripe_charges_enabled is True
         assert cleaner.cleaner_profile.stripe_payouts_enabled is True
+
+
+def test_build_connect_prefill_params_sets_cleaning_mcc() -> None:
+    user = UserModel(
+        email="cleaner@example.com",
+        password_hash="hash",
+        first_name="Casey",
+        last_name="Cleaner",
+        user_type=UserType.CLEANER,
+        is_admin=False,
+        is_active=True,
+    )
+    cleaner_profile = CleanerProfileModel(
+        phone_number="+15555550124",
+        background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+        identity_document_number="ID-123",
+        identity_document_picture_url="file:///tmp/identity.png",
+        background_check_consent=True,
+        bio="Reliable and detail-oriented.",
+        hourly_rate_cents=None,
+        currency="USD",
+    )
+
+    params = StripeService._build_connect_prefill_params(
+        cleaner_profile=cleaner_profile,
+        user=user,
+        prefill=None,
+    )
+
+    assert params["business_profile"] == {
+        "mcc": "7349",
+        "product_description": (
+            "Residential home cleaning services booked through Clara. "
+            "Customers discover cleaners on Clara and pay through the "
+            "platform. Payouts are sent to the cleaner after completed "
+            "bookings."
+        ),
+        "support_phone": "+15555550124",
+    }
+
+
+@pytest.mark.asyncio
+async def test_create_account_link_collects_only_currently_due_fields() -> None:
+    stripe_service = _StubAccountLinkStripeService()
+
+    url = await stripe_service.create_account_link(account_id="acct_test_123")
+
+    assert url == "https://connect.stripe.com/test-onboarding"
+    assert stripe_service.account_links.last_params is not None
+    assert stripe_service.account_links.last_params["collection_options"] == {
+        "fields": "currently_due"
+    }
+
+
+def test_resolve_public_business_profile_url_rejects_localhost() -> None:
+    assert _resolve_public_business_profile_url("http://localhost:3000") is None
+
+
+def test_resolve_public_business_profile_url_accepts_public_https_url() -> None:
+    assert (
+        _resolve_public_business_profile_url("https://clara.example.com/")
+        == "https://clara.example.com"
+    )
+
+
+def test_is_at_least_years_old_respects_birthdays() -> None:
+    assert (
+        _is_at_least_years_old(
+            datetime.date(2013, 3, 13),
+            minimum_age=13,
+            today=datetime.date(2026, 3, 13),
+        )
+        is True
+    )
+    assert (
+        _is_at_least_years_old(
+            datetime.date(2013, 3, 14),
+            minimum_age=13,
+            today=datetime.date(2026, 3, 13),
+        )
+        is False
+    )

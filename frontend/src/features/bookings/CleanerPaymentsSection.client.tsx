@@ -17,19 +17,54 @@ type CleanerPaymentsSectionProps = {
   cleanerProfile: RestCleanerProfileSummary;
 };
 
+type StripeSetupState = "not_started" | "in_progress" | "ready";
+
 const panelClasses =
   "rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8";
 
-function getStripeStatusCopy(
+function getStripeSetupState(
   cleanerProfile: RestCleanerProfileSummary,
-): string {
+): StripeSetupState {
   if (
     cleanerProfile.stripe_charges_enabled &&
     cleanerProfile.stripe_payouts_enabled
   ) {
+    return "ready";
+  }
+  if (cleanerProfile.stripe_account_id) {
+    return "in_progress";
+  }
+  return "not_started";
+}
+
+function getStripeStatusCopy(state: StripeSetupState): string {
+  if (state === "ready") {
     return "Stripe payouts ready";
   }
-  return "Stripe onboarding required";
+  if (state === "in_progress") {
+    return "Stripe setup in progress";
+  }
+  return "Stripe setup not started";
+}
+
+function getStripeActionLabel(state: StripeSetupState): string {
+  if (state === "ready") {
+    return "Review Stripe setup";
+  }
+  if (state === "in_progress") {
+    return "Continue Stripe setup";
+  }
+  return "Start Stripe setup";
+}
+
+function getStripeDetailCopy(state: StripeSetupState): string {
+  if (state === "ready") {
+    return "Stripe is ready, so Clara can route customer payments and release payouts after completed bookings.";
+  }
+  if (state === "in_progress") {
+    return "Your Stripe account already exists, but payouts are still pending. Reopen Stripe to finish or fix any required details.";
+  }
+  return "Start Stripe Connect so Clara can route customer payments and release your payouts after completed bookings.";
 }
 
 export default function CleanerPaymentsSection({
@@ -45,6 +80,7 @@ export default function CleanerPaymentsSection({
     null,
   );
   const canStartConnect = cleanerProfile.background_check_status === "verified";
+  const stripeSetupState = getStripeSetupState(cleanerProfile);
 
   useEffect(() => {
     if (cleanerProfile.background_check_status !== "verified") {
@@ -96,7 +132,9 @@ export default function CleanerPaymentsSection({
     setConnectError(null);
 
     try {
-      const result = await restCreateConnectOnboardingLink();
+      const result = await restCreateConnectOnboardingLink({
+        returnPath: "/profile",
+      });
       redirectToUrl(result.url);
     } catch (error: unknown) {
       const message =
@@ -142,13 +180,12 @@ export default function CleanerPaymentsSection({
             Stripe onboarding and payouts
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-            Connect Stripe so Clara can route customer payments and release your
-            payouts after completed bookings.
+            {getStripeDetailCopy(stripeSetupState)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800">
-            {getStripeStatusCopy(cleanerProfile)}
+            {getStripeStatusCopy(stripeSetupState)}
           </span>
           <button
             type="button"
@@ -156,7 +193,9 @@ export default function CleanerPaymentsSection({
             disabled={connectLoading || !canStartConnect}
             className="inline-flex justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {connectLoading ? "Opening Stripe..." : "Connect Stripe"}
+            {connectLoading
+              ? "Opening Stripe..."
+              : getStripeActionLabel(stripeSetupState)}
           </button>
         </div>
       </div>
@@ -165,6 +204,15 @@ export default function CleanerPaymentsSection({
         <div className="mt-8 rounded-[28px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-5 text-sm leading-6 text-slate-700">
           Clara only enables Stripe setup and booking payouts after the cleaner
           profile is verified.
+        </div>
+      ) : null}
+
+      {cleanerProfile.background_check_status === "verified" &&
+      stripeSetupState !== "ready" ? (
+        <div className="mt-8 rounded-[28px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-5 text-sm leading-6 text-slate-700">
+          Your profile stays available while Stripe is pending, but Clara will
+          not list you for new bookings or release payouts until Stripe marks
+          the account ready.
         </div>
       ) : null}
 

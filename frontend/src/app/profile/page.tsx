@@ -19,7 +19,7 @@ import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.c
 import { formatCurrency } from "@/lib/formatters";
 import {
   clearStoredAuth,
-  hasCompletedCleanerOnboarding,
+  hasUnlockedCleanerProfile,
   restGetMe,
   restSoftDeleteMe,
   restUpdateMe,
@@ -139,6 +139,20 @@ function getCleanerStatusCopy(user: User | null): string | null {
   return null;
 }
 
+function getCleanerStripeStatusCopy(user: User): string {
+  const cleanerProfile = user.cleaner_profile;
+  if (
+    cleanerProfile?.stripe_charges_enabled &&
+    cleanerProfile.stripe_payouts_enabled
+  ) {
+    return "Ready";
+  }
+  if (cleanerProfile?.stripe_account_id) {
+    return "Setup in progress";
+  }
+  return "Not started";
+}
+
 function getSummaryFields(
   user: User | null,
   formState: FormState,
@@ -175,11 +189,7 @@ function getSummaryFields(
     }
     baseFields.push({
       label: "Stripe payouts",
-      value:
-        user.cleaner_profile?.stripe_charges_enabled &&
-        user.cleaner_profile?.stripe_payouts_enabled
-          ? "Ready"
-          : "Onboarding required",
+      value: getCleanerStripeStatusCopy(user),
     });
     if (formState.bio.trim()) {
       baseFields.push({
@@ -216,6 +226,18 @@ function getRecommendedItems(
     !formState.hourlyRateDollars.trim()
   ) {
     items.push("an hourly rate");
+  }
+  if (
+    user.user_type === "cleaner" &&
+    user.cleaner_profile?.background_check_status === "verified" &&
+    (!user.cleaner_profile?.stripe_charges_enabled ||
+      !user.cleaner_profile?.stripe_payouts_enabled)
+  ) {
+    items.push(
+      user.cleaner_profile?.stripe_account_id
+        ? "finishing Stripe payouts"
+        : "starting Stripe payouts",
+    );
   }
 
   return items;
@@ -324,7 +346,7 @@ export default function ProfilePage() {
       !loading &&
       user?.user_type === "cleaner" &&
       user.cleaner_profile?.background_check_status === "verified" &&
-      !hasCompletedCleanerOnboarding(user)
+      !hasUnlockedCleanerProfile(user)
     ) {
       router.replace("/cleaner/onboarding");
     }
@@ -473,7 +495,7 @@ export default function ProfilePage() {
     !loading &&
     user?.user_type === "cleaner" &&
     user.cleaner_profile?.background_check_status === "verified" &&
-    !hasCompletedCleanerOnboarding(user);
+    !hasUnlockedCleanerProfile(user);
   const showPrimaryAccountAction =
     user?.user_type !== "cleaner" ||
     user.cleaner_profile?.background_check_status !== "verified";

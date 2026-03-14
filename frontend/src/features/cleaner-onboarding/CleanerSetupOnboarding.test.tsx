@@ -110,6 +110,8 @@ test("redirects fully onboarded cleaners to the profile", async () => {
 });
 
 test("saves the hourly rate and starts Stripe onboarding for verified cleaners", async () => {
+  let resolveConnectOnboarding: ((value: { url: string }) => void) | undefined;
+
   mockedRestGetMe.mockResolvedValue({
     id: 42,
     email: "cleaner@example.com",
@@ -144,9 +146,11 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
       stripe_payouts_enabled: false,
     },
   });
-  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
-    url: "https://connect.stripe.com/test-onboarding",
-  });
+  mockedRestCreateConnectOnboardingLink.mockReturnValue(
+    new Promise((resolve) => {
+      resolveConnectOnboarding = resolve;
+    }),
+  );
 
   render(<CleanerSetupOnboarding />);
 
@@ -155,7 +159,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
   fireEvent.change(screen.getByRole("spinbutton", { name: /Hourly rate/i }), {
     target: { value: "65" },
   });
-  fireEvent.change(screen.getByLabelText("Date of birth"), {
+  fireEvent.change(screen.getByLabelText(/Date of birth/i), {
     target: { value: "1992-04-18" },
   });
   fireEvent.change(screen.getByLabelText("Address line 1"), {
@@ -186,7 +190,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
     });
   });
   expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalledWith({
-    returnPath: "/cleaner/onboarding",
+    returnPath: "/profile",
     dateOfBirth: "1992-04-18",
     addressLine1: "123 Main St",
     city: "San Francisco",
@@ -194,12 +198,188 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
     postalCode: "94110",
     countryCode: "US",
   });
-  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
-    "https://connect.stripe.com/test-onboarding",
-  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Redirecting you to Stripe" }),
+  ).toBeInTheDocument();
+  expect(replaceMock).not.toHaveBeenCalledWith("/profile");
+  expect(
+    screen.queryByRole("button", { name: "Save and continue to Stripe" }),
+  ).not.toBeInTheDocument();
+
+  resolveConnectOnboarding?.({
+    url: "https://connect.stripe.com/test-onboarding",
+  });
+
+  await waitFor(() => {
+    expect(mockedRedirectToUrl).toHaveBeenCalledWith(
+      "https://connect.stripe.com/test-onboarding",
+    );
+  });
 });
 
-test("restarts Stripe onboarding without asking for prefill again once the account exists", async () => {
+test("shows inline hourly-rate validation and focuses the rate field", async () => {
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
+    },
+  });
+
+  render(<CleanerSetupOnboarding />);
+
+  await screen.findByRole("heading", { name: "Finish your cleaner setup" });
+
+  fireEvent.change(screen.getByLabelText(/Date of birth/i), {
+    target: { value: "1992-04-18" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 1"), {
+    target: { value: "123 Main St" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "San Francisco" },
+  });
+  fireEvent.change(screen.getByLabelText("State"), {
+    target: { value: "CA" },
+  });
+  fireEvent.change(screen.getByLabelText("Postal code"), {
+    target: { value: "94110" },
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save and continue to Stripe" }),
+  );
+
+  const hourlyRateInput = screen.getByRole("spinbutton", {
+    name: /Hourly rate/i,
+  });
+  expect(hourlyRateInput).toHaveFocus();
+  expect(hourlyRateInput).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await screen.findByText(
+      "Fix the highlighted rate field before continuing.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText("Hourly rate is required.")).toHaveLength(2);
+  expect(mockedRestUpdateMe).not.toHaveBeenCalled();
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
+});
+
+test("shows inline Stripe field validation and focuses the first missing payout field", async () => {
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
+    },
+  });
+
+  render(<CleanerSetupOnboarding />);
+
+  await screen.findByRole("heading", { name: "Finish your cleaner setup" });
+
+  fireEvent.change(screen.getByRole("spinbutton", { name: /Hourly rate/i }), {
+    target: { value: "65" },
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save and continue to Stripe" }),
+  );
+
+  const dateOfBirthInput = screen.getByLabelText(/Date of birth/i);
+  expect(dateOfBirthInput).toHaveFocus();
+  expect(dateOfBirthInput).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await screen.findByText(
+      "Add the missing payout details below to continue to Stripe.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText("Date of birth is required.")).toHaveLength(2);
+  expect(screen.getAllByText("Address line 1 is required.")).toHaveLength(2);
+  expect(screen.getAllByText("City is required.")).toHaveLength(2);
+  expect(screen.getAllByText("State is required.")).toHaveLength(2);
+  expect(screen.getAllByText("Postal code is required.")).toHaveLength(2);
+  expect(mockedRestUpdateMe).not.toHaveBeenCalled();
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
+});
+
+test("blocks underage date of birth before calling Stripe onboarding", async () => {
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 42,
+      background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
+    },
+  });
+
+  render(<CleanerSetupOnboarding />);
+
+  await screen.findByRole("heading", { name: "Finish your cleaner setup" });
+
+  fireEvent.change(screen.getByRole("spinbutton", { name: /Hourly rate/i }), {
+    target: { value: "65" },
+  });
+  fireEvent.change(screen.getByLabelText(/Date of birth/i), {
+    target: { value: "2016-04-18" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 1"), {
+    target: { value: "123 Main St" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "San Francisco" },
+  });
+  fireEvent.change(screen.getByLabelText("State"), {
+    target: { value: "CA" },
+  });
+  fireEvent.change(screen.getByLabelText("Postal code"), {
+    target: { value: "94110" },
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save and continue to Stripe" }),
+  );
+
+  expect(
+    await screen.findAllByText(
+      /at least 13 years old to set up Stripe payouts/i,
+    ),
+  ).toHaveLength(2);
+  expect(mockedRestUpdateMe).not.toHaveBeenCalled();
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
+});
+
+test("redirects cleaners with a saved rate back to the profile even if Stripe is still pending", async () => {
   mockedRestGetMe.mockResolvedValue({
     id: 42,
     email: "cleaner@example.com",
@@ -223,54 +403,19 @@ test("restarts Stripe onboarding without asking for prefill again once the accou
     charges_enabled: false,
     payouts_enabled: false,
   });
-  mockedRestUpdateMe.mockResolvedValue({
-    id: 42,
-    email: "cleaner@example.com",
-    first_name: "Casey",
-    last_name: "Cleaner",
-    user_type: "cleaner",
-    phone_number: "+15555550188",
-    profile_picture_url: null,
-    bio: "Reliable and detail-oriented.",
-    cleaner_profile: {
-      id: 42,
-      background_check_status: "verified",
-      hourly_rate_cents: 6500,
-      stripe_account_id: "acct_123",
-      stripe_charges_enabled: false,
-      stripe_payouts_enabled: false,
-    },
-  });
-  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
-    url: "https://connect.stripe.com/test-onboarding",
-  });
 
   render(<CleanerSetupOnboarding />);
 
-  await screen.findByRole("heading", { name: "Finish your cleaner setup" });
-
-  expect(screen.queryByLabelText("Date of birth")).not.toBeInTheDocument();
-
-  fireEvent.click(
-    screen.getByRole("button", { name: "Save and continue to Stripe" }),
-  );
-
   await waitFor(() => {
-    expect(mockedRestUpdateMe).toHaveBeenCalledWith({
-      email: "cleaner@example.com",
-      firstName: "Casey",
-      lastName: "Cleaner",
-      phoneNumber: "+15555550188",
-      bio: "Reliable and detail-oriented.",
-      hourlyRateCents: 6500,
-    });
+    expect(replaceMock).toHaveBeenCalledWith("/profile");
   });
-  expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalledWith({
-    returnPath: "/cleaner/onboarding",
+  await waitFor(() => {
+    expect(mockedRestRefreshConnectAccountStatus).toHaveBeenCalledTimes(1);
   });
-  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
-    "https://connect.stripe.com/test-onboarding",
-  );
+  expect(screen.queryByLabelText("Date of birth")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Save and continue to Stripe" }),
+  ).not.toBeInTheDocument();
 });
 
 test("refreshes Stripe status and redirects to the profile once payouts are ready", async () => {

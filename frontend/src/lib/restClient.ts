@@ -852,12 +852,22 @@ export function hasCompletedCleanerOnboarding(
   );
 }
 
+export function hasUnlockedCleanerProfile(
+  user: Pick<User, "user_type" | "cleaner_profile">,
+): boolean {
+  if (user.user_type !== "cleaner") {
+    return false;
+  }
+
+  return Boolean(user.cleaner_profile?.hourly_rate_cents);
+}
+
 export function getPostAuthRedirect(
   user: Pick<User, "user_type" | "cleaner_profile">,
 ): string {
   if (user.user_type === "cleaner") {
     return getCleanerApprovalStatus(user) === "verified"
-      ? hasCompletedCleanerOnboarding(user)
+      ? hasUnlockedCleanerProfile(user)
         ? "/profile"
         : "/cleaner/onboarding"
       : "/cleaner/application-status";

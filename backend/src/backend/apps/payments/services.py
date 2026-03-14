@@ -1,9 +1,11 @@
 import asyncio
 import datetime
+import ipaddress
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
+from urllib.parse import urlparse
 
 import stripe
 from asyncpg.exceptions import UniqueViolationError
@@ -27,7 +29,13 @@ from backend.apps.users.models import (
 from backend.config.base import settings
 
 _CHECKOUT_EXPIRATION_MINUTES = 30
-_DEFAULT_CONNECT_PRODUCT_DESCRIPTION = "Residential cleaning services via Clara."
+_DEFAULT_CONNECT_MCC = "7349"
+_MINIMUM_STRIPE_CONNECT_AGE = 13
+_DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
+    "Residential home cleaning services booked through Clara. Customers "
+    "discover cleaners on Clara and pay through the platform. Payouts are "
+    "sent to the cleaner after completed bookings."
+)
 _ALLOWED_CONNECT_RETURN_PATHS = {"/profile", "/cleaner/onboarding"}
 logger = logging.getLogger(__name__)
 
@@ -72,6 +80,10 @@ class PaymentValidationError(PaymentError):
     @classmethod
     def date_of_birth_in_future(cls) -> PaymentValidationError:
         return cls("date_of_birth must not be in the future.")
+
+    @classmethod
+    def date_of_birth_too_young(cls) -> PaymentValidationError:
+        return cls("date_of_birth must be at least 13 years in the past.")
 
     @classmethod
     def invalid_return_path(cls) -> PaymentValidationError:
@@ -126,6 +138,53 @@ def _normalize_optional_text(value: str | None) -> str | None:
     return cleaned or None
 
 
+def _is_at_least_years_old(
+    date_of_birth: datetime.date,
+    *,
+    minimum_age: int,
+    today: datetime.date | None = None,
+) -> bool:
+    reference_date = today or datetime.datetime.now(datetime.UTC).date()
+    age = reference_date.year - date_of_birth.year
+    if (reference_date.month, reference_date.day) < (
+        date_of_birth.month,
+        date_of_birth.day,
+    ):
+        age -= 1
+    return age >= minimum_age
+
+
+def _resolve_public_business_profile_url(base_url: str) -> str | None:
+    normalized_url = base_url.strip().rstrip("/")
+    if not normalized_url:
+        return None
+
+    parsed_url = urlparse(normalized_url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+        return None
+
+    hostname = parsed_url.hostname
+    if hostname is None or hostname == "localhost":
+        return None
+
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return normalized_url
+
+    if (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    ):
+        return None
+
+    return normalized_url
+
+
 @dataclass(frozen=True, slots=True)
 class ConnectOnboardingPrefill:
     date_of_birth: datetime.date | None = None
@@ -177,13 +236,14 @@ class StripeService:
         prefill: ConnectOnboardingPrefill | None,
     ) -> dict[str, object]:
         business_profile: dict[str, object] = {
-            "product_description": (
-                cleaner_profile.bio.strip()
-                if cleaner_profile.bio and cleaner_profile.bio.strip()
-                else _DEFAULT_CONNECT_PRODUCT_DESCRIPTION
-            ),
+            "mcc": _DEFAULT_CONNECT_MCC,
+            "product_description": _DEFAULT_CONNECT_PRODUCT_DESCRIPTION,
             "support_phone": cleaner_profile.phone_number,
         }
+        if business_profile_url := _resolve_public_business_profile_url(
+            settings.frontend_base_url
+        ):
+            business_profile["url"] = business_profile_url
         individual: dict[str, object] = {
             "first_name": user.first_name,
             "last_name": user.last_name,
@@ -363,7 +423,7 @@ class StripeService:
                     "return_url": return_url,
                     "refresh_url": refresh_url,
                     "collection_options": {
-                        "fields": "eventually_due",
+                        "fields": "currently_due",
                     },
                 },
             )
@@ -538,6 +598,11 @@ class PaymentService:
                 raise PaymentValidationError.invalid_date_of_birth() from None
             if date_of_birth > datetime.datetime.now(datetime.UTC).date():
                 raise PaymentValidationError.date_of_birth_in_future()
+            if not _is_at_least_years_old(
+                date_of_birth,
+                minimum_age=_MINIMUM_STRIPE_CONNECT_AGE,
+            ):
+                raise PaymentValidationError.date_of_birth_too_young()
 
         prefill = ConnectOnboardingPrefill(
             date_of_birth=date_of_birth,
