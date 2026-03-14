@@ -1,8 +1,7 @@
-import Image from "next/image";
 import Link from "next/link";
 
 import LoginForm from "@/features/auth/LoginForm";
-import ThemeToggle from "@/features/onboarding/ThemeToggle";
+import MinimalHeader from "@/features/onboarding/MinimalHeader";
 
 export default function LoginPage() {
   return (
@@ -13,24 +12,7 @@ export default function LoginPage() {
         <div className="absolute right-1/4 top-2/3 h-40 w-40 rounded-full bg-amber-500/5 blur-3xl" />
       </div>
 
-      <header className="relative z-10 flex items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="h-9 w-9 overflow-hidden rounded-xl ring-1 ring-border">
-            <Image
-              src="/favicon.svg"
-              alt=""
-              aria-hidden="true"
-              width={36}
-              height={36}
-              className="h-full w-full"
-            />
-          </div>
-          <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
-            Clara
-          </p>
-        </Link>
-        <ThemeToggle />
-      </header>
+      <MinimalHeader />
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16 sm:px-6">
         <div className="w-full max-w-[440px]">

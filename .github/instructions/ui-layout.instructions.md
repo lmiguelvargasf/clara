@@ -4,45 +4,47 @@ applyTo: "frontend/src/app/**/page.tsx, frontend/src/features/**/Header.tsx, fro
 
 # UI layout conventions
 
-## Page types
+## Page types and headers
 
-Clara has two page categories. Every page MUST include `ThemeToggle`.
+Every user-facing page MUST have a header bar with `ThemeToggle`.
+Clara provides two header components to keep placement uniform.
 
 ### Navigation pages (home, profile, bookings)
 
-Use the shared `Header` component (`@/features/onboarding/Header`).
-`ThemeToggle` is already inside `Header` — never add a second instance.
+Use `Header` (`@/features/onboarding/Header`). It includes the
+Clara logo with tagline, nav links, `ThemeToggle`, and auth
+actions. Never add a second `ThemeToggle` on these pages.
 
-### Standalone flow pages (login, cleaner application, cleaner status, onboarding)
+### Standalone flow pages (login, cleaner application, onboarding)
 
-Render a minimal top bar. Do not use the full `Header`.
+Use `MinimalHeader` (`@/features/onboarding/MinimalHeader`). It
+renders the same sticky bar (border, backdrop-blur, height) as
+`Header` but shows only the Clara logo and `ThemeToggle`. Do not
+use the full `Header` and do not add a loose `ThemeToggle`.
 
-```tsx
-<header className="relative z-10 flex items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-  {/* Left: Clara logo link OR contextual eyebrow label */}
-  <ThemeToggle />
-</header>
+Both headers share identical visual treatment:
+
+```text
+sticky top-0 z-30 border-b border-border bg-background/80
+backdrop-blur-xl  ·  min-h-16  ·  max-w-7xl
 ```
-
-When `ThemeToggle` sits next to other action buttons (e.g. logout), group
-them: `<div className="flex items-center gap-2">`.
 
 ## Auth / login pages
 
-Auth pages are focused utility screens. Credentials must be visible without
-scrolling on mobile.
+Auth pages are focused utility screens. Credentials must be
+visible without scrolling on mobile.
 
-- **No product descriptions, subtitles, or marketing copy.** Returning users
-  already know what the app does.
-- **Allowed text:** an eyebrow (e.g. "WELCOME BACK"), a headline
-  (e.g. "Sign in to Clara."), and navigation links (sign up, apply, switch
-  role).
-- **Desktop:** center the form card, max-width ~440 px, generous whitespace.
+- **No product descriptions, subtitles, or marketing copy.**
+  Returning users already know what the app does.
+- **Allowed text:** an eyebrow (e.g. "WELCOME BACK"), a
+  headline (e.g. "Sign in to Clara."), and navigation links.
+- **Desktop:** center the form card, max-width ~440 px.
 
 ## Styling tokens
 
-Always use semantic CSS variables for automatic dark-mode support. Never
-hardcode `stone-*`, `slate-*`, or raw hex for surfaces, text, or borders.
+Always use semantic CSS variables for automatic dark-mode
+support. Never hardcode `stone-*`, `slate-*`, or raw hex for
+surfaces, text, or borders.
 
 | Element | Pattern |
 | ------- | ------- |

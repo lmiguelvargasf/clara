@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import ThemeToggle from "@/features/onboarding/ThemeToggle";
+import MinimalHeader from "@/features/onboarding/MinimalHeader";
 import {
   getPostAuthRedirect,
   getStoredUserType,
@@ -631,7 +631,7 @@ export default function CleanerApplicationFlow() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-background text-foreground">
       {/* Background glow orbs */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
         <div className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-glow/20 blur-[120px]" />
@@ -639,9 +639,11 @@ export default function CleanerApplicationFlow() {
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
+      <MinimalHeader />
+
+      <div className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-8 sm:px-6 sm:py-12">
         <motion.div
-          className="flex w-full items-center justify-between"
+          className="w-full text-center"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
@@ -649,7 +651,6 @@ export default function CleanerApplicationFlow() {
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
             Cleaner application
           </p>
-          <ThemeToggle />
         </motion.div>
 
         {/* Page heading */}
