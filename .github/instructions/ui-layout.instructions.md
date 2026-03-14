@@ -4,33 +4,32 @@ applyTo: "frontend/src/app/**/page.tsx, frontend/src/features/**/Header.tsx, fro
 
 # UI layout conventions
 
-## Page types and headers
+## Page types and ThemeToggle
 
 Every user-facing page MUST include a `ThemeToggle`.
+Clara uses two placement patterns.
 
 ### Navigation pages (home, profile, bookings)
 
 Use `Header` (`@/features/onboarding/Header`). It includes the
 Clara logo with tagline, nav links, `ThemeToggle`, and auth
-actions. Never add a second `ThemeToggle` on these pages.
+actions in a sticky bordered bar.
 
-### Multi-step flow pages (cleaner application, status, onboarding)
+### Focused flow pages (login, cleaner application, status, onboarding)
 
-Use `MinimalHeader` (`@/features/onboarding/MinimalHeader`).
-Same sticky bar as `Header` (border, backdrop-blur, height) but
-shows only Clara logo + tagline + `ThemeToggle`.
+No header bar. `ThemeToggle` is positioned absolutely in the
+top-right corner of the viewport. Brand identity (logo, "Clara",
+tagline) is either centered above the main card (login) or
+omitted when an eyebrow label provides context (cleaner flows).
 
-### Single-purpose utility pages (login)
+```tsx
+<div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+  <ThemeToggle />
+</div>
+```
 
-No header bar. Full-viewport centered layout with the logo and
-brand above the form card. `ThemeToggle` is positioned
-absolutely in the top-right corner. This matches best-in-class
-SaaS patterns (Vercel, Supabase, Linear, Stripe).
-
-`Header` uses a bordered bar (`border-b border-border
-bg-background/80 min-h-16`). `MinimalHeader` uses a lighter,
-borderless bar (`bg-background/60 min-h-14`) for a smoother
-transition from login to multi-step flows.
+This matches top-tier SaaS patterns (Vercel, Supabase, Linear,
+Stripe) where focused flows are bar-less and immersive.
 
 ## Auth / login pages
 

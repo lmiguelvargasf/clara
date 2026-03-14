@@ -6,7 +6,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
-import MinimalHeader from "@/features/onboarding/MinimalHeader";
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 import { redirectToUrl } from "@/lib/browserRedirect";
 import {
   getPostAuthRedirect,
@@ -583,9 +583,11 @@ export default function CleanerSetupOnboarding() {
         className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
       />
 
-      <MinimalHeader />
+      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
 
-      <main className="relative mx-auto max-w-5xl flex-1 space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className="relative mx-auto max-w-5xl flex-1 space-y-4 px-4 py-8 sm:space-y-6 sm:px-6 sm:py-10 lg:px-8">
         <section className="rounded-[28px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-5 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:rounded-[36px] sm:p-8">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
             Cleaner onboarding

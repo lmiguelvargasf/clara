@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import MinimalHeader from "@/features/onboarding/MinimalHeader";
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 import {
   getPostAuthRedirect,
   getStoredUserType,
@@ -639,9 +639,11 @@ export default function CleanerApplicationFlow() {
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
-      <MinimalHeader />
+      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
 
-      <div className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-8 sm:px-6 sm:py-12">
+      <div className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-14">
         <motion.div
           className="w-full text-center"
           initial={{ opacity: 0, y: -10 }}
