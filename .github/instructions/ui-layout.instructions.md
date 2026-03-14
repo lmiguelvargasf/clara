@@ -17,16 +17,22 @@ actions in a sticky bordered bar.
 
 ### Focused flow pages (login, cleaner application, status, onboarding)
 
-No header bar. `ThemeToggle` is positioned absolutely in the
-top-right corner of the viewport. Brand identity (logo, "Clara",
-tagline) is either centered above the main card (login) or
-omitted when an eyebrow label provides context (cleaner flows).
+No header bar. Two sub-patterns:
+
+**Login** (single-screen): Logo centered above the card,
+`ThemeToggle` absolute top-right. Entire layout is vertically
+centered.
+
+**Multi-step flows** (cleaner application, status, onboarding):
+A transparent flex row at the top of the document flow (not
+sticky, no border, no background). Logo link left, ThemeToggle
+right:
 
 ```tsx
-<Link href="/" className="absolute left-4 top-4 z-20 …">
-  <Image … /> <span>Clara</span>
-</Link>
-<div className="absolute right-4 top-4 z-20 …">
+<div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
+  <Link href="/" className="flex items-center gap-2">
+    <Image … /> <span>Clara</span>
+  </Link>
   <ThemeToggle />
 </div>
 ```

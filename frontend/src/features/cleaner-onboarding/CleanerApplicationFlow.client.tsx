@@ -640,30 +640,30 @@ export default function CleanerApplicationFlow() {
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
-      <Link
-        href="/"
-        className="absolute left-4 top-4 z-20 flex items-center gap-2 sm:left-6 sm:top-6"
-        aria-label="Back to home"
-      >
-        <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
-          <Image
-            src="/favicon.svg"
-            alt=""
-            aria-hidden="true"
-            width={32}
-            height={32}
-            className="h-full w-full"
-          />
-        </div>
-        <span className="hidden text-sm font-semibold text-foreground sm:inline">
-          Clara
-        </span>
-      </Link>
-      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+      <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
+        <Link
+          href="/"
+          className="flex items-center gap-2"
+          aria-label="Back to home"
+        >
+          <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+            <Image
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              width={32}
+              height={32}
+              className="h-full w-full"
+            />
+          </div>
+          <span className="hidden text-sm font-semibold text-foreground sm:inline">
+            Clara
+          </span>
+        </Link>
         <ThemeToggle />
       </div>
 
-      <div className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-14">
+      <div className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-8 sm:px-6 sm:py-12">
         <motion.div
           className="w-full text-center"
           initial={{ opacity: 0, y: -10 }}
