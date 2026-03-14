@@ -536,7 +536,7 @@ export default function ProfilePage() {
   );
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+    <div className="relative min-h-screen overflow-x-hidden px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       {toastMessage ? <Toast message={toastMessage} tone="success" /> : null}
       {confirmDialog}
       {cameraCaptureDialog}
@@ -546,15 +546,15 @@ export default function ProfilePage() {
         className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
       />
 
-      <main className="relative mx-auto max-w-7xl space-y-6">
-        <section className="rounded-[36px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-6 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:p-8">
+      <main className="relative mx-auto max-w-7xl space-y-4 sm:space-y-6">
+        <section className="rounded-[28px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-5 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:rounded-[36px] sm:p-8">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
             Account
           </p>
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+          <h1 className="mt-3 font-display text-[2.35rem] font-semibold leading-none tracking-tight text-slate-950 sm:mt-4 sm:text-5xl">
             Your Clara profile
           </h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 sm:mt-4 sm:text-base sm:leading-7">
             {user
               ? `Signed in as ${user.email}. Update the essentials here so Clara always has the right account details.`
               : "Profile, booking, and cleaner status all live behind this account surface."}
@@ -568,10 +568,10 @@ export default function ProfilePage() {
           ) : null}
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="space-y-6">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-6">
+          <div className="min-w-0 space-y-4 sm:space-y-6">
             {!isReady || loading ? (
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+              <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
                 <p className="text-sm text-slate-600">
                   Loading your account...
                 </p>
@@ -579,7 +579,7 @@ export default function ProfilePage() {
             ) : null}
 
             {isReady && !userId ? (
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+              <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
                   Sign in to manage your account
                 </h2>
@@ -592,13 +592,13 @@ export default function ProfilePage() {
             ) : null}
 
             {errorMessage ? (
-              <section className="rounded-[32px] border border-rose-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+              <section className="rounded-[28px] border border-rose-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
                 <ErrorMessage message={errorMessage} />
               </section>
             ) : null}
 
             {shouldRedirectToCleanerOnboarding ? (
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+              <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
                 <p className="text-sm text-slate-600">
                   Opening cleaner onboarding...
                 </p>
@@ -612,12 +612,12 @@ export default function ProfilePage() {
             !shouldRedirectToCleanerOnboarding ? (
               <>
                 <form onSubmit={handleSubmit} className="space-y-6">
-                  <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+                  <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8">
                     <div className="space-y-3">
                       <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
                         Profile details
                       </p>
-                      <h2 className="text-3xl font-semibold tracking-tight text-slate-950">
+                      <h2 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                         Keep the essentials current
                       </h2>
                       <p className="max-w-2xl text-sm leading-6 text-slate-600">
@@ -755,15 +755,15 @@ export default function ProfilePage() {
                       </div>
                     ) : null}
 
-                    <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-stone-200 pt-8">
+                    <div className="mt-8 flex flex-col gap-3 border-t border-stone-200 pt-8 sm:flex-row sm:items-center sm:flex-wrap">
                       <button
                         type="submit"
                         disabled={saving}
-                        className="inline-flex min-w-[14rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
                       >
                         {saving ? "Saving..." : "Save account changes"}
                       </button>
-                      <p className="text-sm text-slate-500">
+                      <p className="min-w-0 text-sm leading-6 text-slate-500">
                         Changes here update the profile Clara uses across the
                         signed-in experience.
                       </p>
@@ -782,7 +782,7 @@ export default function ProfilePage() {
                   </>
                 ) : null}
 
-                <section className="rounded-[32px] border border-red-200 bg-[linear-gradient(180deg,_#fff8f7_0%,_#fff4f2_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+                <section className="rounded-[28px] border border-red-200 bg-[linear-gradient(180deg,_#fff8f7_0%,_#fff4f2_100%)] p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8">
                   <p className="text-xs font-semibold uppercase tracking-[0.22em] text-red-500">
                     Danger zone
                   </p>
@@ -812,10 +812,10 @@ export default function ProfilePage() {
             ) : null}
           </div>
 
-          <aside className="space-y-6">
+          <aside className="min-w-0 space-y-4 sm:space-y-6">
             {user ? (
-              <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-                <div className="flex items-start gap-4">
+              <section className="rounded-[28px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-5 shadow-[0_22px_60px_rgba(15,34,39,0.08)] sm:rounded-[30px] sm:p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
                   {profilePictureSrc ? (
                     <Image
                       src={profilePictureSrc}
@@ -830,18 +830,18 @@ export default function ProfilePage() {
                       {getMonogram(formState.email ? formState : user)}
                     </div>
                   )}
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
                       Account summary
                     </p>
                     <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
                       {displayName || user.email}
                     </h2>
-                    <p className="mt-2 truncate text-sm text-slate-600">
+                    <p className="mt-2 break-all text-sm text-slate-600 sm:truncate">
                       {formState.email || user.email}
                     </p>
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      <label className="inline-flex cursor-pointer items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition hover:-translate-y-0.5">
+                    <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                      <label className="inline-flex w-full cursor-pointer items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition hover:-translate-y-0.5 sm:w-auto">
                         {profilePhotoUploading
                           ? "Uploading..."
                           : "Upload photo"}
@@ -856,7 +856,7 @@ export default function ProfilePage() {
                         type="button"
                         onClick={handleTakePhotoClick}
                         disabled={profilePhotoUploading}
-                        className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
                         Take photo
                       </button>
@@ -910,7 +910,7 @@ export default function ProfilePage() {
             ) : null}
 
             {user && recommendedItems.length > 0 ? (
-              <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+              <section className="rounded-[28px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-5 shadow-[0_22px_60px_rgba(15,34,39,0.08)] sm:rounded-[30px] sm:p-6">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
                   Nice to add
                 </p>

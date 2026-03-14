@@ -399,6 +399,14 @@ export default function CleanerSetupOnboarding() {
     };
   }, [hasAttemptedStripeStatusRefresh, stripeRedirectState, user]);
 
+  useEffect(() => {
+    if (stripeRedirectState !== "redirecting") {
+      return;
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [stripeRedirectState]);
+
   const focusFirstInvalidField = (errors: FieldErrors) => {
     const firstInvalidField = FIELD_ORDER.find((field) => errors[field]);
     if (!firstInvalidField) {
@@ -554,6 +562,7 @@ export default function CleanerSetupOnboarding() {
     !hasUnlockedCleanerProfile(user);
   const showStripeRedirectCard = stripeRedirectState === "redirecting";
   const showOnboardingForm =
+    stripeRedirectState !== "redirecting" &&
     user?.user_type === "cleaner" &&
     (shouldStayOnOnboarding || stripeRedirectState === "error");
   const maximumStripeEligibleDate = getMaximumStripeEligibleDate();
@@ -567,21 +576,21 @@ export default function CleanerSetupOnboarding() {
   );
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+    <div className="relative min-h-screen overflow-x-hidden px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       <div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
       />
 
-      <main className="relative mx-auto max-w-5xl space-y-6">
-        <section className="rounded-[36px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-6 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:p-8">
+      <main className="relative mx-auto max-w-5xl space-y-4 sm:space-y-6">
+        <section className="rounded-[28px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-5 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:rounded-[36px] sm:p-8">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
             Cleaner onboarding
           </p>
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+          <h1 className="mt-3 font-display text-[2.35rem] font-semibold leading-none tracking-tight text-slate-950 sm:mt-4 sm:text-5xl">
             Finish your cleaner setup
           </h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:mt-4 sm:text-base sm:leading-7">
             Clara verified your cleaner profile. Set your hourly rate and start
             Stripe payouts here. If Stripe needs more steps later, you can
             finish them from your profile.
@@ -589,7 +598,7 @@ export default function CleanerSetupOnboarding() {
         </section>
 
         {loading ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+          <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
             <p className="text-sm text-slate-600">
               Loading cleaner onboarding...
             </p>
@@ -597,13 +606,13 @@ export default function CleanerSetupOnboarding() {
         ) : null}
 
         {!loading && errorMessage ? (
-          <section className="rounded-[32px] border border-rose-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+          <section className="rounded-[28px] border border-rose-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
             <ErrorMessage message={errorMessage} />
           </section>
         ) : null}
 
         {!loading && refreshingStripeStatus ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+          <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
             <p className="text-sm text-slate-600">
               Refreshing Stripe payout status...
             </p>
@@ -611,7 +620,7 @@ export default function CleanerSetupOnboarding() {
         ) : null}
 
         {!loading && hasReturnNotice ? (
-          <section className="rounded-[32px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+          <section className="rounded-[28px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
             <p className="text-sm leading-6 text-slate-700">
               Stripe sent you back here. If Clara still shows payouts as
               incomplete, continue Stripe onboarding again and finish any
@@ -621,7 +630,7 @@ export default function CleanerSetupOnboarding() {
         ) : null}
 
         {!loading && user?.user_type !== "cleaner" ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+          <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
             <p className="text-sm font-semibold text-slate-900">
               This area is reserved for cleaner onboarding.
             </p>
@@ -637,9 +646,9 @@ export default function CleanerSetupOnboarding() {
         ) : null}
 
         {!loading && showStripeRedirectCard ? (
-          <section className="rounded-[32px] border border-teal-200 bg-[linear-gradient(180deg,_#f1fcfa_0%,_#fbfffe_100%)] p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full border border-teal-200 bg-white shadow-[0_12px_30px_rgba(15,118,110,0.12)]">
+          <section className="rounded-[28px] border border-teal-200 bg-[linear-gradient(180deg,_#f1fcfa_0%,_#fbfffe_100%)] p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-teal-200 bg-white shadow-[0_12px_30px_rgba(15,118,110,0.12)] sm:h-14 sm:w-14">
                 <span
                   aria-hidden="true"
                   className="h-7 w-7 animate-spin rounded-full border-2 border-teal-700 border-t-transparent"
@@ -650,7 +659,7 @@ export default function CleanerSetupOnboarding() {
                   Stripe Connect
                 </p>
                 <h2
-                  className="text-3xl font-semibold tracking-tight text-slate-950"
+                  className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl"
                   aria-live="polite"
                 >
                   Redirecting you to Stripe
@@ -667,12 +676,12 @@ export default function CleanerSetupOnboarding() {
 
         {!loading && showOnboardingForm ? (
           <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-            <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+            <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
                   Step 1
                 </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                   Set your hourly rate
                 </h2>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
@@ -694,7 +703,7 @@ export default function CleanerSetupOnboarding() {
                   </div>
                 ) : null}
 
-                <label className="mt-6 block max-w-lg">
+                <label className="mt-6 block w-full max-w-sm sm:max-w-md">
                   <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                     Hourly rate (USD)
                   </span>
@@ -729,11 +738,11 @@ export default function CleanerSetupOnboarding() {
             </section>
 
             {needsStripeSetup ? (
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+              <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8">
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
                   Step 2
                 </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                   Prepare Stripe payouts
                 </h2>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
@@ -761,7 +770,7 @@ export default function CleanerSetupOnboarding() {
                 ) : null}
 
                 {needsInitialStripePrefill ? (
-                  <div className="mt-8 grid gap-5 sm:grid-cols-2">
+                  <div className="mt-6 grid gap-4 sm:mt-8 sm:grid-cols-2 sm:gap-5">
                     <label className="block">
                       <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                         Date of birth
@@ -795,14 +804,12 @@ export default function CleanerSetupOnboarding() {
                         </p>
                       ) : (
                         <p className="mt-2 text-sm leading-6 text-slate-500">
-                          Stripe only allows payout accounts for people 13 or
-                          older, so dates after{" "}
+                          Stripe requires payout accounts to belong to someone
+                          13 or older, so dates after{" "}
                           <span className="font-medium text-slate-700">
                             {maximumStripeEligibleDateLabel}
                           </span>{" "}
-                          are unavailable. If the cleaner is under 18, Stripe
-                          can ask for an adult representative or legal guardian
-                          during onboarding.
+                          are unavailable.
                         </p>
                       )}
                     </label>
@@ -934,7 +941,7 @@ export default function CleanerSetupOnboarding() {
                     </label>
                   </div>
                 ) : (
-                  <div className="mt-8 rounded-[24px] border border-stone-200 bg-stone-50/70 px-5 py-4">
+                  <div className="mt-6 rounded-[24px] border border-stone-200 bg-stone-50/70 px-5 py-4 sm:mt-8">
                     <p className="text-sm leading-6 text-slate-700">
                       Clara will reopen Stripe so the cleaner can complete any
                       outstanding verification or payout details there.
@@ -944,9 +951,9 @@ export default function CleanerSetupOnboarding() {
               </section>
             ) : null}
 
-            <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm leading-6 text-slate-600">
+            <section className="rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="max-w-2xl text-sm leading-6 text-slate-600">
                   Clara opens your profile as soon as the hourly rate is saved.
                   If Stripe still needs more information afterward, you can
                   continue the payout setup from the profile payments section.
@@ -954,7 +961,7 @@ export default function CleanerSetupOnboarding() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-w-[16rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[16rem]"
                 >
                   {submitting
                     ? "Continuing..."

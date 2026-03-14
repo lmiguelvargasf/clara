@@ -438,6 +438,20 @@ tasks:
     cmds:
       - "{{.FRONTEND_TASK}} storybook:dev"
 
+  git:branches:clean:local:
+    desc: Force-delete all local branches except main
+    cmds:
+      - |
+        git switch main
+        branches="$(git for-each-ref --format='%(refname:short)' refs/heads | grep -v '^main$' || true)"
+        if [ -z "$branches" ]; then
+          echo "No local branches to delete."
+          exit 0
+        fi
+        printf '%s\n' "$branches" | while IFS= read -r branch; do
+          git branch -D "$branch"
+        done
+
   pr:create:
     desc: Create a pull request to main using /tmp/prbody.md (requires PR_TITLE; defaults branch to current)
     cmds:
