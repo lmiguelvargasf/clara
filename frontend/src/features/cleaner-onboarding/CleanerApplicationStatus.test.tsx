@@ -59,7 +59,7 @@ test("renders the pending cleaner application state with logout access", async (
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        name: "Your cleaner profile is waiting for approval",
+        name: "We\u2019re reviewing your profile",
       }),
     ).toBeInTheDocument();
   });
