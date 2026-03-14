@@ -47,6 +47,12 @@ const mockedRestRefreshConnectAccountStatus = vi.mocked(
   restRefreshConnectAccountStatus,
 );
 const mockedRestUpdateMe = vi.mocked(restUpdateMe);
+const scrollToMock = vi.fn();
+
+Object.defineProperty(window, "scrollTo", {
+  value: scrollToMock,
+  writable: true,
+});
 
 beforeEach(() => {
   replaceMock.mockReset();
@@ -55,6 +61,7 @@ beforeEach(() => {
   mockedRestGetMe.mockReset();
   mockedRestRefreshConnectAccountStatus.mockReset();
   mockedRestUpdateMe.mockReset();
+  scrollToMock.mockReset();
 });
 
 test("redirects pending cleaners back to application status", async () => {
@@ -202,6 +209,10 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
   expect(
     await screen.findByRole("heading", { name: "Redirecting you to Stripe" }),
   ).toBeInTheDocument();
+  expect(scrollToMock).toHaveBeenCalledWith({
+    top: 0,
+    behavior: "smooth",
+  });
   expect(replaceMock).not.toHaveBeenCalledWith("/profile");
   expect(
     screen.queryByRole("button", { name: "Save and continue to Stripe" }),
