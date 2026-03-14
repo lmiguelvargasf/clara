@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
@@ -583,6 +584,25 @@ export default function CleanerSetupOnboarding() {
         className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
       />
 
+      <Link
+        href="/"
+        className="absolute left-4 top-4 z-20 flex items-center gap-2 sm:left-6 sm:top-6"
+        aria-label="Back to home"
+      >
+        <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+          <Image
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            width={32}
+            height={32}
+            className="h-full w-full"
+          />
+        </div>
+        <span className="hidden text-sm font-semibold text-foreground sm:inline">
+          Clara
+        </span>
+      </Link>
       <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>

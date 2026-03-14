@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
@@ -126,6 +127,25 @@ export default function CleanerApplicationStatus() {
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
+      <Link
+        href="/"
+        className="absolute left-4 top-4 z-20 flex items-center gap-2 sm:left-6 sm:top-6"
+        aria-label="Back to home"
+      >
+        <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+          <Image
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            width={32}
+            height={32}
+            className="h-full w-full"
+          />
+        </div>
+        <span className="hidden text-sm font-semibold text-foreground sm:inline">
+          Clara
+        </span>
+      </Link>
       <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>

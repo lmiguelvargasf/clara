@@ -23,7 +23,10 @@ tagline) is either centered above the main card (login) or
 omitted when an eyebrow label provides context (cleaner flows).
 
 ```tsx
-<div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+<Link href="/" className="absolute left-4 top-4 z-20 …">
+  <Image … /> <span>Clara</span>
+</Link>
+<div className="absolute right-4 top-4 z-20 …">
   <ThemeToggle />
 </div>
 ```
