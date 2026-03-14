@@ -18,9 +18,14 @@ export default function MinimalHeader() {
               className="h-full w-full"
             />
           </div>
-          <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
-            Clara
-          </p>
+          <div>
+            <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
+              Clara
+            </p>
+            <p className="text-[11px] font-medium tracking-wide text-muted">
+              Every home has context
+            </p>
+          </div>
         </Link>
         <div className="ml-auto">
           <ThemeToggle />

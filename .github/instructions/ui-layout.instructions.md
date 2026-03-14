@@ -6,8 +6,7 @@ applyTo: "frontend/src/app/**/page.tsx, frontend/src/features/**/Header.tsx, fro
 
 ## Page types and headers
 
-Every user-facing page MUST have a header bar with `ThemeToggle`.
-Clara provides two header components to keep placement uniform.
+Every user-facing page MUST include a `ThemeToggle`.
 
 ### Navigation pages (home, profile, bookings)
 
@@ -15,14 +14,20 @@ Use `Header` (`@/features/onboarding/Header`). It includes the
 Clara logo with tagline, nav links, `ThemeToggle`, and auth
 actions. Never add a second `ThemeToggle` on these pages.
 
-### Standalone flow pages (login, cleaner application, onboarding)
+### Multi-step flow pages (cleaner application, status, onboarding)
 
-Use `MinimalHeader` (`@/features/onboarding/MinimalHeader`). It
-renders the same sticky bar (border, backdrop-blur, height) as
-`Header` but shows only the Clara logo and `ThemeToggle`. Do not
-use the full `Header` and do not add a loose `ThemeToggle`.
+Use `MinimalHeader` (`@/features/onboarding/MinimalHeader`).
+Same sticky bar as `Header` (border, backdrop-blur, height) but
+shows only Clara logo + tagline + `ThemeToggle`.
 
-Both headers share identical visual treatment:
+### Single-purpose utility pages (login)
+
+No header bar. Full-viewport centered layout with the logo and
+brand above the form card. `ThemeToggle` is positioned
+absolutely in the top-right corner. This matches best-in-class
+SaaS patterns (Vercel, Supabase, Linear, Stripe).
+
+Both `Header` and `MinimalHeader` share identical bar styling:
 
 ```text
 sticky top-0 z-30 border-b border-border bg-background/80
@@ -34,11 +39,12 @@ backdrop-blur-xl  ·  min-h-16  ·  max-w-7xl
 Auth pages are focused utility screens. Credentials must be
 visible without scrolling on mobile.
 
-- **No product descriptions, subtitles, or marketing copy.**
-  Returning users already know what the app does.
-- **Allowed text:** an eyebrow (e.g. "WELCOME BACK"), a
-  headline (e.g. "Sign in to Clara."), and navigation links.
-- **Desktop:** center the form card, max-width ~440 px.
+- **No header bar, no product copy.** Logo + tagline live
+  above the card; ThemeToggle floats top-right.
+- **Centered card:** max-width ~400 px, glass effect
+  (`bg-surface/60 backdrop-blur-xl border-border/60`).
+- **Inside card:** heading + subtitle + form only.
+- **Below card:** navigation links (create account, apply).
 
 ## Styling tokens
 
@@ -48,11 +54,11 @@ surfaces, text, or borders.
 
 | Element | Pattern |
 | ------- | ------- |
-| Surface | `bg-surface`, `bg-surface/80` |
+| Surface | `bg-surface`, `bg-surface/60` |
 | Text | `text-foreground`, `text-muted` |
-| Border | `border-border`, `border-border-subtle` |
+| Border | `border-border`, `border-border/60` |
 | Teal | `text-teal`, `from-teal-light to-teal-bright` |
-| Card | `rounded-[28px] border border-border bg-surface/80` |
-| Input | `rounded-2xl border border-border bg-surface-alt` |
-| Button | `rounded-full bg-linear-to-r from-teal-light …` |
+| Card | `rounded-3xl bg-surface/60 backdrop-blur-xl` |
+| Input | `rounded-xl border-border bg-surface-alt/80` |
+| Button | `rounded-xl bg-linear-to-r from-teal-light …` |
 | Eyebrow | `text-xs font-semibold uppercase text-teal` |

@@ -48,11 +48,11 @@ export default function LoginForm({ footer, submitLabel }: LoginFormProps) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="email"
-            className="block text-xs font-semibold uppercase tracking-[0.16em] text-muted"
+            className="block text-[13px] font-medium text-muted"
           >
             Email
           </label>
@@ -63,13 +63,14 @@ export default function LoginForm({ footer, submitLabel }: LoginFormProps) {
             onChange={(e) => setEmail(e.target.value)}
             required
             autoComplete="email"
-            className="mt-2 block w-full rounded-2xl border border-border bg-surface-alt px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal-light focus:bg-surface focus:ring-1 focus:ring-teal-light/30"
+            placeholder="you@example.com"
+            className="mt-1.5 block w-full rounded-xl border border-border bg-surface-alt/80 px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition duration-200 focus:border-teal-light focus:bg-surface focus:ring-2 focus:ring-teal-light/20"
           />
         </div>
         <div>
           <label
             htmlFor="password"
-            className="block text-xs font-semibold uppercase tracking-[0.16em] text-muted"
+            className="block text-[13px] font-medium text-muted"
           >
             Password
           </label>
@@ -80,14 +81,14 @@ export default function LoginForm({ footer, submitLabel }: LoginFormProps) {
             onChange={(e) => setPassword(e.target.value)}
             required
             autoComplete="current-password"
-            className="mt-2 block w-full rounded-2xl border border-border bg-surface-alt px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal-light focus:bg-surface focus:ring-1 focus:ring-teal-light/30"
+            className="mt-1.5 block w-full rounded-xl border border-border bg-surface-alt/80 px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition duration-200 focus:border-teal-light focus:bg-surface focus:ring-2 focus:ring-teal-light/20"
           />
         </div>
         {errorMessage ? <ErrorMessage message={errorMessage} /> : null}
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full justify-center rounded-full bg-linear-to-r from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-2 flex w-full justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(15,118,110,0.3)] transition duration-200 hover:shadow-[0_8px_24px_rgba(15,118,110,0.35)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? "Signing in..." : submitLabel}
         </button>
