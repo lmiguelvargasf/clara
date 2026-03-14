@@ -811,9 +811,7 @@ export function getPostAuthRedirect(
   user: Pick<User, "user_type" | "cleaner_profile">,
 ): string {
   if (user.user_type === "cleaner") {
-    return getCleanerApprovalStatus(user) === "verified"
-      ? "/profile"
-      : "/cleaner/application-status";
+    return "/profile";
   }
   return "/bookings/new";
 }

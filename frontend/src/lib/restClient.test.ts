@@ -65,7 +65,7 @@ test("getPostAuthRedirect routes by signed-in account access", () => {
         background_check_status: "pending",
       },
     }),
-  ).toBe("/cleaner/application-status");
+  ).toBe("/profile");
   expect(
     getPostAuthRedirect({
       user_type: "cleaner",

@@ -66,8 +66,8 @@ test("renders the pending cleaner application state with profile and logout acce
   expect(screen.getAllByText("Application received")).toHaveLength(1);
   expect(screen.getByText("cleaner@example.com")).toBeInTheDocument();
   expect(
-    screen.queryByRole("link", { name: "Profile" }),
-  ).not.toBeInTheDocument();
+    screen.getByRole("link", { name: "Continue profile setup" }),
+  ).toHaveAttribute("href", "/profile");
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Log out" }),
