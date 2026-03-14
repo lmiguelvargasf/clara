@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
@@ -119,14 +120,33 @@ export default function CleanerApplicationStatus() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-background text-foreground">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
         <div className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-glow/20 blur-[120px]" />
         <div className="absolute right-[10%] top-[15%] h-32 w-32 rounded-full bg-teal/10 blur-[80px]" />
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
-      <main className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
+      <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
+        <Link href="/" className="flex items-center gap-2">
+          <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+            <Image
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              width={32}
+              height={32}
+              className="h-full w-full"
+            />
+          </div>
+          <span className="hidden text-sm font-semibold text-foreground sm:inline">
+            Clara
+          </span>
+        </Link>
+        <ThemeToggle />
+      </div>
+
+      <main className="relative z-10 mx-auto flex flex-1 max-w-xl flex-col items-center px-4 py-8 sm:px-6 sm:py-12">
         <motion.div
           className="flex w-full items-center justify-between"
           initial={{ opacity: 0, y: -10 }}
@@ -136,18 +156,15 @@ export default function CleanerApplicationStatus() {
           <h1 className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
             Application status
           </h1>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            {shouldShowLogout ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="rounded-full border border-border bg-surface/80 px-4 py-2 text-xs font-semibold text-muted transition hover:border-teal/40 hover:text-foreground"
-              >
-                Log out
-              </button>
-            ) : null}
-          </div>
+          {shouldShowLogout ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-full border border-border bg-surface/80 px-4 py-2 text-xs font-semibold text-muted transition hover:border-teal/40 hover:text-foreground"
+            >
+              Log out
+            </button>
+          ) : null}
         </motion.div>
 
         <div className="mt-10 w-full space-y-6 sm:mt-14">

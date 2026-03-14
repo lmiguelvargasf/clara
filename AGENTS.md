@@ -32,9 +32,10 @@
   and
   [`.github/instructions/python.instructions.md`](.github/instructions/python.instructions.md).
 - `frontend/`: apply
-  [`.github/instructions/frontend.instructions.md`](.github/instructions/frontend.instructions.md)
+  [`.github/instructions/frontend.instructions.md`](.github/instructions/frontend.instructions.md),
+  [`.github/instructions/typescript.instructions.md`](.github/instructions/typescript.instructions.md),
   and
-  [`.github/instructions/typescript.instructions.md`](.github/instructions/typescript.instructions.md).
+  [`.github/instructions/ui-layout.instructions.md`](.github/instructions/ui-layout.instructions.md).
 
 ## Precedence and Conflicts
 
