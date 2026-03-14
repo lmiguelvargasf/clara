@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { formatDateLabel, formatHour } from "@/lib/formatters";
@@ -40,7 +40,7 @@ type OverrideFormState = {
 };
 
 const panelClasses =
-  "rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8";
+  "rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8";
 const labelClasses =
   "text-xs font-semibold uppercase tracking-[0.16em] text-slate-500";
 const selectClasses = [
@@ -401,11 +401,11 @@ export default function CleanerAvailabilitySection({
               the merged week before customers see it.
             </p>
           </div>
-          <div className="inline-flex rounded-full border border-stone-200 bg-stone-50 p-1">
+          <div className="grid w-full grid-cols-1 gap-2 rounded-[24px] border border-stone-200 bg-stone-50 p-2 sm:inline-flex sm:w-auto sm:grid-cols-none sm:flex-row sm:gap-0 sm:rounded-full sm:p-1">
             <button
               type="button"
               onClick={() => setActiveTab("weekly")}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+              className={`w-full rounded-full px-4 py-2 text-sm font-semibold transition sm:w-auto ${
                 activeTab === "weekly"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
@@ -416,7 +416,7 @@ export default function CleanerAvailabilitySection({
             <button
               type="button"
               onClick={() => setActiveTab("overrides")}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+              className={`w-full rounded-full px-4 py-2 text-sm font-semibold transition sm:w-auto ${
                 activeTab === "overrides"
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
@@ -458,7 +458,7 @@ export default function CleanerAvailabilitySection({
                   type="button"
                   onClick={handleCopyToAllDays}
                   disabled={!canCopyToAllDays || weeklySaving}
-                  className="inline-flex justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50 md:w-auto"
                 >
                   Copy to all days
                 </button>
@@ -556,16 +556,16 @@ export default function CleanerAvailabilitySection({
                 </div>
               ) : null}
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                 <button
                   type="button"
                   onClick={handleWeeklySave}
                   disabled={weeklySaving}
-                  className="inline-flex min-w-[14rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
                 >
                   {weeklySaving ? "Saving..." : "Save weekly schedule"}
                 </button>
-                <p className="text-sm text-slate-500">
+                <p className="min-w-0 text-sm leading-6 text-slate-500">
                   Whole-hour blocks only. Turning a day off clears its saved
                   hours.
                 </p>
@@ -684,7 +684,7 @@ export default function CleanerAvailabilitySection({
                   type="button"
                   onClick={handleOverrideSubmit}
                   disabled={overrideSaving}
-                  className="mt-6 inline-flex min-w-[14rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-6 inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
                 >
                   {overrideSaving ? "Saving..." : "Save exception"}
                 </button>
@@ -738,13 +738,13 @@ export default function CleanerAvailabilitySection({
             </div>
           )}
 
-          <div className="mt-8 rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+          <div className="mt-8 rounded-[28px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-5 shadow-[0_22px_60px_rgba(15,34,39,0.08)] sm:rounded-[30px] sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
                   Weekly heatmap
                 </p>
-                <h3 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+                <h3 className="mt-2 text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
                   See the merged week
                 </h3>
               </div>
@@ -760,18 +760,16 @@ export default function CleanerAvailabilitySection({
               </div>
             </div>
 
-            <div className="mt-6 overflow-x-auto">
+            <div className="mt-6 -mx-2 overflow-x-auto pb-1 sm:mx-0">
               <div
-                className="grid min-w-[44rem] gap-2"
-                style={{
-                  gridTemplateColumns: `88px repeat(${displayDays.length}, minmax(76px, 1fr))`,
-                }}
+                className="grid min-w-[34rem] gap-1.5 px-2 [grid-template-columns:72px_repeat(var(--day-count),minmax(56px,1fr))] sm:min-w-[44rem] sm:gap-2 sm:px-0 sm:[grid-template-columns:88px_repeat(var(--day-count),minmax(76px,1fr))]"
+                style={{ "--day-count": displayDays.length } as CSSProperties}
               >
                 <div />
                 {displayDays.map((day) => (
                   <div
                     key={day.date}
-                    className="rounded-2xl bg-stone-50 px-3 py-3 text-center"
+                    className="rounded-2xl bg-stone-50 px-2 py-3 text-center sm:px-3"
                   >
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                       {day.day_name.slice(0, 3)}
@@ -784,7 +782,7 @@ export default function CleanerAvailabilitySection({
 
                 {heatmapHours.map((hour) => (
                   <div key={hour} className="contents">
-                    <div className="flex items-center justify-end pr-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                    <div className="flex items-center justify-end pr-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:pr-3 sm:text-xs">
                       {formatHour(hour)}
                     </div>
                     {displayDays.map((day) => {
@@ -799,7 +797,7 @@ export default function CleanerAvailabilitySection({
                       return (
                         <div
                           key={`${day.date}-${hour}`}
-                          className={`min-h-11 rounded-2xl border ${toneClasses}`}
+                          className={`min-h-10 rounded-2xl border sm:min-h-11 ${toneClasses}`}
                           title={`${day.day_name} ${day.date} ${formatHour(hour)}`}
                         />
                       );

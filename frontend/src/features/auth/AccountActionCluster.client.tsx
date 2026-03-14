@@ -107,12 +107,12 @@ export default function AccountActionCluster({
       ) : null}
 
       <div
-        className={`${resolvedDescription ? "mt-6" : "mt-4"} flex flex-wrap gap-3`}
+        className={`${resolvedDescription ? "mt-6" : "mt-4"} flex flex-col gap-3 sm:flex-row sm:flex-wrap`}
       >
         {showPrimaryLink ? (
           <Link
             href={primaryLink.href}
-            className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105"
+            className="inline-flex w-full items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 sm:w-auto"
           >
             {primaryLink.label}
           </Link>
@@ -120,7 +120,7 @@ export default function AccountActionCluster({
         {showProfileLink ? (
           <Link
             href="/profile"
-            className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+            className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 sm:w-auto"
           >
             Profile
           </Link>
@@ -128,7 +128,7 @@ export default function AccountActionCluster({
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center rounded-full border border-transparent px-2 py-2 text-sm font-semibold text-slate-600 transition hover:text-slate-950"
+          className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-stone-50 hover:text-slate-950 sm:w-auto sm:border-transparent sm:bg-transparent sm:px-2"
         >
           Log out
         </button>

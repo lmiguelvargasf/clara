@@ -20,7 +20,7 @@ type CleanerPaymentsSectionProps = {
 type StripeSetupState = "not_started" | "in_progress" | "ready";
 
 const panelClasses =
-  "rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8";
+  "rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8";
 
 function getStripeSetupState(
   cleanerProfile: RestCleanerProfileSummary,
@@ -176,27 +176,27 @@ export default function CleanerPaymentsSection({
 
   return (
     <section className={panelClasses}>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
             Cleaner payments
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
             Stripe onboarding and payouts
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
             {getStripeDetailCopy(stripeSetupState)}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end">
+          <span className="inline-flex w-full justify-center rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800 sm:w-auto">
             {getStripeStatusCopy(stripeSetupState)}
           </span>
           <button
             type="button"
             onClick={handleConnectStripe}
             disabled={connectLoading || !canStartConnect}
-            className="inline-flex justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {connectLoading
               ? "Opening Stripe..."
@@ -280,7 +280,7 @@ export default function CleanerPaymentsSection({
                   </p>
                 </div>
 
-                <div className="min-w-[18rem] rounded-[24px] border border-stone-200 bg-white p-4">
+                <div className="w-full rounded-[24px] border border-stone-200 bg-white p-4 lg:min-w-[18rem] lg:max-w-[18rem]">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                     Payout
                   </p>
