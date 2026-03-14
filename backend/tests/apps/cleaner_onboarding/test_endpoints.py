@@ -243,6 +243,19 @@ async def test_check_email_is_case_insensitive(
 
 
 @pytest.mark.asyncio
+async def test_check_email_rejects_empty_email(
+    rest_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await rest_client.get(
+        "/api/cleaner-onboarding/check-email",
+        params={"email": "   "},
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.json()["detail"] == "Email is required."
+
+
+@pytest.mark.asyncio
 async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     rest_client: AsyncTestClient[Litestar],
     db_sessionmaker,

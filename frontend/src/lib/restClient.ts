@@ -382,6 +382,16 @@ function parseOptionalIntegerHeader(value: string | null): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+export class RestRequestError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RestRequestError";
+    this.status = status;
+  }
+}
+
 export class CleaningEstimateRequestError extends Error {
   backendStatusCode: number;
   geminiStatusCode: number | null;
@@ -429,7 +439,7 @@ async function restRequest<T>(
         ? (payload as { detail?: unknown }).detail
         : null;
     const message = typeof detail === "string" ? detail : "Request failed.";
-    throw new Error(message);
+    throw new RestRequestError(message, response.status);
   }
 
   return payload as T;

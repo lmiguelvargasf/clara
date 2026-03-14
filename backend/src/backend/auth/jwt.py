@@ -33,6 +33,7 @@ jwt_auth = JWTAuth[UserModel](
         "/api/auth/login",
         "/api/auth/register",
         "/api/cleaner-onboarding/apply",
+        "/api/cleaner-onboarding/check-email",
         "/api/estimate-cleaning",
         "/api/onboarding/live",
         "/api/payments/webhook",

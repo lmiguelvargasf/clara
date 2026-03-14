@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPostAuthRedirect,
   getStoredUserType,
+  RestRequestError,
   restApplyCleaner,
   restCheckEmailAvailability,
   restGetMe,
@@ -400,6 +401,7 @@ export default function CleanerApplicationFlow() {
   const formTopRef = useRef<HTMLDivElement>(null);
   const isSubmitPendingRef = useRef(false);
   const emailCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const emailCheckAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") return;
@@ -461,14 +463,25 @@ export default function CleanerApplicationFlow() {
   const checkEmailAvailability = useCallback((email: string) => {
     if (emailCheckTimerRef.current) {
       clearTimeout(emailCheckTimerRef.current);
+      emailCheckTimerRef.current = null;
     }
-    const trimmed = email.trim();
-    if (!trimmed || !trimmed.includes("@")) return;
+    emailCheckAbortRef.current?.abort();
+    emailCheckAbortRef.current = null;
 
-    setEmailChecking(true);
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setEmailChecking(false);
+      return;
+    }
+
     emailCheckTimerRef.current = setTimeout(() => {
+      const controller = new AbortController();
+      emailCheckAbortRef.current = controller;
+      setEmailChecking(true);
+
       restCheckEmailAvailability(trimmed)
         .then((result) => {
+          if (controller.signal.aborted) return;
           if (!result.available) {
             setFieldErrors((prev) => ({
               ...prev,
@@ -477,7 +490,11 @@ export default function CleanerApplicationFlow() {
           }
         })
         .catch(() => {})
-        .finally(() => setEmailChecking(false));
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setEmailChecking(false);
+          }
+        });
     }, DEBOUNCE_MS);
   }, []);
 
@@ -576,12 +593,8 @@ export default function CleanerApplicationFlow() {
     } catch (error: unknown) {
       isSubmitPendingRef.current = false;
       setIsSubmitting(false);
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to submit your application.";
 
-      if (message === "User already exists.") {
+      if (error instanceof RestRequestError && error.status === 409) {
         setFieldErrors({ email: EMAIL_TAKEN_MESSAGE });
         setDirection(-1);
         setCurrentStepIndex(0);
@@ -592,6 +605,10 @@ export default function CleanerApplicationFlow() {
         return;
       }
 
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your application.";
       setErrorMessage(message);
     }
   };

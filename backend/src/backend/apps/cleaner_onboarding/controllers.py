@@ -48,15 +48,21 @@ class CleanerOnboardingController(Controller):
     def _build_identity_verifier() -> CleanerIdentityVerificationService:
         return CleanerIdentityVerificationService()
 
-    @get(path="/check-email", exclude_from_auth=True)
+    @get(path="/check-email")
     async def check_email(
         self,
         db_session: AsyncSession,
         email: str = Parameter(query="email"),
     ) -> EmailAvailabilityResponse:
+        normalized = UserService.normalize_email(email)
+        if not normalized:
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail="Email is required.",
+            )
         user_service = UserService(db_session)
         try:
-            await user_service.ensure_email_available(email=email.strip().lower())
+            await user_service.ensure_email_available(email=normalized)
         except UserAlreadyExistsError:
             return EmailAvailabilityResponse(available=False)
         return EmailAvailabilityResponse(available=True)
