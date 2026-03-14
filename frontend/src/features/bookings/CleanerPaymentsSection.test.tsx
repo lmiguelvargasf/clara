@@ -134,11 +134,35 @@ test("loads assigned bookings and marks a confirmed booking completed", async ()
   expect(screen.getByText("Booking status: completed")).toBeInTheDocument();
 }, 10000);
 
-test("starts Stripe Connect onboarding for a cleaner", async () => {
-  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
-    url: "https://connect.stripe.com/test-onboarding",
-  });
+test("routes verified cleaners without a Stripe account back to onboarding", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
 
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "verified",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Stripe setup not started")).toBeInTheDocument();
+  expect(
+    screen.getByText(/profile stays available while Stripe is pending/i),
+  ).toBeInTheDocument();
+  await screen.findByText("No confirmed bookings are assigned to you yet.");
+
+  fireEvent.click(screen.getByRole("button", { name: "Start Stripe setup" }));
+
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
+  expect(mockedRedirectToUrl).toHaveBeenCalledWith("/cleaner/onboarding");
+});
+
+test("keeps Stripe onboarding disabled until the cleaner is verified", async () => {
   render(
     <CleanerPaymentsSection
       cleanerProfile={{
@@ -152,17 +176,15 @@ test("starts Stripe Connect onboarding for a cleaner", async () => {
     />,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect Stripe" }));
-
-  await waitFor(() => {
-    expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalled();
+  const connectButton = screen.getByRole("button", {
+    name: "Start Stripe setup",
   });
-  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
-    "https://connect.stripe.com/test-onboarding",
-  );
+  expect(connectButton).toBeDisabled();
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
 });
 
 test("re-enables Stripe onboarding if redirect fails", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
   mockedRestCreateConnectOnboardingLink.mockResolvedValue({
     url: "https://connect.stripe.com/test-onboarding",
   });
@@ -174,20 +196,83 @@ test("re-enables Stripe onboarding if redirect fails", async () => {
     <CleanerPaymentsSection
       cleanerProfile={{
         id: 7,
-        background_check_status: "pending",
+        background_check_status: "verified",
         hourly_rate_cents: 5000,
         currency: "USD",
+        stripe_account_id: "acct_123",
         stripe_charges_enabled: false,
         stripe_payouts_enabled: false,
       }}
     />,
   );
 
-  const connectButton = screen.getByRole("button", { name: "Connect Stripe" });
+  const connectButton = screen.getByRole("button", {
+    name: "Continue Stripe setup",
+  });
+  await screen.findByText("No confirmed bookings are assigned to you yet.");
   fireEvent.click(connectButton);
 
   await screen.findByText(/Navigation blocked/);
   await waitFor(() => {
     expect(connectButton).not.toBeDisabled();
   });
+});
+
+test("shows a continuation state when the Stripe account already exists", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
+
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "verified",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_account_id: "acct_123",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  await screen.findByText("No confirmed bookings are assigned to you yet.");
+  expect(screen.getByText("Stripe setup in progress")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Continue Stripe setup" }),
+  ).toBeInTheDocument();
+});
+
+test("continues Stripe onboarding from the profile when the Stripe account already exists", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
+  mockedRestCreateConnectOnboardingLink.mockResolvedValue({
+    url: "https://connect.stripe.com/test-onboarding",
+  });
+
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "verified",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_account_id: "acct_123",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  await screen.findByText("No confirmed bookings are assigned to you yet.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue Stripe setup" }),
+  );
+
+  await waitFor(() => {
+    expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalledWith({
+      returnPath: "/profile",
+    });
+  });
+  expect(mockedRedirectToUrl).toHaveBeenCalledWith(
+    "https://connect.stripe.com/test-onboarding",
+  );
 });

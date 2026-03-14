@@ -5,6 +5,8 @@ import {
   getStoredAuthToken,
   getStoredUserId,
   getStoredUserType,
+  hasCompletedCleanerOnboarding,
+  hasUnlockedCleanerProfile,
   restEstimateCleaning,
   storeAuthSession,
 } from "@/lib/restClient";
@@ -72,9 +74,92 @@ test("getPostAuthRedirect routes by signed-in account access", () => {
       cleaner_profile: {
         id: 42,
         background_check_status: "verified",
+        hourly_rate_cents: null,
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      },
+    }),
+  ).toBe("/cleaner/onboarding");
+  expect(
+    getPostAuthRedirect({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_account_id: "acct_123",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
       },
     }),
   ).toBe("/profile");
+  expect(
+    getPostAuthRedirect({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe("/profile");
+});
+
+test("hasUnlockedCleanerProfile only requires the saved hourly rate", () => {
+  expect(
+    hasUnlockedCleanerProfile({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_account_id: "acct_123",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      },
+    }),
+  ).toBe(true);
+  expect(
+    hasUnlockedCleanerProfile({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: null,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe(false);
+});
+
+test("hasCompletedCleanerOnboarding requires hourly rate and Stripe readiness", () => {
+  expect(
+    hasCompletedCleanerOnboarding({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe(true);
+  expect(
+    hasCompletedCleanerOnboarding({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: null,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe(false);
 });
 
 test("restEstimateCleaning rejects successful non-json responses", async () => {

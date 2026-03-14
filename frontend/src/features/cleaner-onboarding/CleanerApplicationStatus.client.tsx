@@ -9,6 +9,7 @@ import type { User } from "@/lib/restClient";
 import {
   clearStoredAuth,
   getCleanerApprovalStatus,
+  getPostAuthRedirect,
   restGetMe,
 } from "@/lib/restClient";
 
@@ -88,8 +89,12 @@ export default function CleanerApplicationStatus() {
       return;
     }
 
-    router.replace("/profile");
-  }, [isApprovedCleaner, router]);
+    if (!user) {
+      return;
+    }
+
+    router.replace(getPostAuthRedirect(user));
+  }, [isApprovedCleaner, router, user]);
 
   const selectedCopy =
     cleanerStatus && cleanerStatus !== "verified"

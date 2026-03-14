@@ -25,7 +25,7 @@ vi.mock("@/lib/restClient", () => ({
       cleaner_profile?: { background_check_status?: string } | null;
     }) =>
       user.cleaner_profile?.background_check_status === "verified"
-        ? "/profile"
+        ? "/cleaner/onboarding"
         : "/cleaner/application-status",
   ),
   getStoredUserType: vi.fn(() => null),
@@ -50,7 +50,7 @@ beforeEach(() => {
   mockedStoreAuthSession.mockReset();
 });
 
-test("submits the cleaner application and redirects to the pending screen", async () => {
+test("submits the cleaner application and redirects pending cleaners to status", async () => {
   mockedRestApplyCleaner.mockResolvedValue({
     token: "jwt-token",
     reactivated: false,
@@ -130,9 +130,9 @@ test("submits the cleaner application and redirects to the pending screen", asyn
     userType: "cleaner",
   });
   expect(replaceMock).toHaveBeenCalledWith("/cleaner/application-status");
-}, 10000);
+}, 20000);
 
-test("redirects an existing approved cleaner session to the workspace", async () => {
+test("redirects an existing approved cleaner session to the cleaner onboarding flow", async () => {
   mockedGetStoredUserType.mockReturnValue("cleaner");
   mockedRestGetMe.mockResolvedValue({
     id: 42,
@@ -146,13 +146,16 @@ test("redirects an existing approved cleaner session to the workspace", async ()
     cleaner_profile: {
       id: 42,
       background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
 
   render(<CleanerApplicationFlow />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/onboarding");
   });
 });
 

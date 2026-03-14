@@ -1,0 +1,154 @@
+{% extends "layout.html" %}
+
+{% block header %}
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1>{{ title }}</h1>
+            <div class="text-muted">
+                Delete a connected Stripe account by ID and clear the linked payout fields in Clara.
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block content %}
+    <div class="col-12 col-xl-5">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Connected Account</h3>
+            </div>
+            <div class="card-body">
+                {% if success_message %}
+                    <div class="alert alert-success" role="alert">
+                        <div class="fw-semibold">{{ success_message }}</div>
+                        {% if result_summary_body %}
+                            <div class="text-muted mt-2">{{ result_summary_body }}</div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                {% if error_message %}
+                    <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+                {% endif %}
+                <form method="post" class="space-y-3" id="stripe-connect-account-form">
+                    <div class="mb-3">
+                        <label class="form-label" for="stripe_account_id">Stripe account id</label>
+                        <input
+                                id="stripe_account_id"
+                                name="stripe_account_id"
+                                type="text"
+                                class="form-control"
+                                value="{{ form_values.stripe_account_id }}"
+                                placeholder="acct_123"
+                                required
+                        />
+                        <div class="form-hint mt-2">
+                            This permanently deletes the connected account in Stripe. If Clara finds a cleaner profile using the same account id, it also clears the payout fields locally.
+                        </div>
+                    </div>
+                    <div id="stripe-connect-account-loading" class="alert alert-info d-none" role="status" aria-live="polite">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="spinner-border spinner-border-sm text-info" aria-hidden="true"></div>
+                            <div>
+                                <div class="fw-semibold">Removing connected account...</div>
+                                <div class="text-muted">
+                                    Clara is deleting the account in Stripe and checking whether any cleaner profile needs to be cleared locally.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4 d-flex gap-2">
+                        <button
+                                type="submit"
+                                class="btn btn-danger"
+                                id="stripe-connect-account-submit"
+                        >
+                            <span id="stripe-connect-account-submit-label">Delete connected account</span>
+                            <span
+                                    id="stripe-connect-account-submit-spinner"
+                                    class="spinner-border spinner-border-sm ms-2 d-none"
+                                    aria-hidden="true"
+                            ></span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-7">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Result</h3>
+            </div>
+            <div class="card-body">
+                {% if stripe_result and clara_result %}
+                    <div class="alert alert-success" role="alert">
+                        <div class="fw-semibold">{{ result_summary_title }}</div>
+                        <div class="text-muted mt-2">{{ result_summary_body }}</div>
+                    </div>
+
+                    <div class="border rounded p-3 mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="fw-semibold">Stripe</div>
+                            <span class="badge bg-success-lt text-success">{{ stripe_result.status }}</span>
+                        </div>
+                        <div class="text-muted text-uppercase small fw-semibold">Connected account</div>
+                        <div class="mt-1 fs-4">{{ stripe_result.account_id }}</div>
+                    </div>
+
+                    <div class="border rounded p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="fw-semibold">Clara</div>
+                            <span class="badge {% if clara_result.cleaner_profile_id %}bg-success-lt text-success{% else %}bg-secondary-lt text-secondary{% endif %}">
+                                {{ clara_result.status }}
+                            </span>
+                        </div>
+                        <div class="text-muted">{{ clara_result.detail }}</div>
+                        {% if clara_result.cleaner_profile_id %}
+                            <div class="mt-4">
+                                <div class="text-muted text-uppercase small fw-semibold">Cleaner profile</div>
+                                <div class="mt-1">#{{ clara_result.cleaner_profile_id }}</div>
+                            </div>
+                            {% if clara_result.cleaner_email %}
+                                <div class="mt-3">
+                                    <div class="text-muted text-uppercase small fw-semibold">Cleaner email</div>
+                                    <div class="mt-1">{{ clara_result.cleaner_email }}</div>
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div class="text-muted">
+                        Submit a Stripe account id to remove the connected account and reset Clara's payout link.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block script %}
+    {{ super() }}
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const form = document.getElementById("stripe-connect-account-form");
+            const submitButton = document.getElementById("stripe-connect-account-submit");
+            const submitLabel = document.getElementById("stripe-connect-account-submit-label");
+            const submitSpinner = document.getElementById("stripe-connect-account-submit-spinner");
+            const loadingState = document.getElementById("stripe-connect-account-loading");
+            const accountInput = document.getElementById("stripe_account_id");
+
+            if (!form || !submitButton || !submitLabel || !submitSpinner || !loadingState || !accountInput) {
+                return;
+            }
+
+            form.addEventListener("submit", function () {
+                submitButton.setAttribute("disabled", "disabled");
+                accountInput.setAttribute("readonly", "readonly");
+                submitLabel.textContent = "Removing connected account...";
+                submitSpinner.classList.remove("d-none");
+                loadingState.classList.remove("d-none");
+            });
+        });
+    </script>
+{% endblock %}

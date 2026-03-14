@@ -3,6 +3,8 @@ from litestar.exceptions import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.apps.payments.schemas import (
+    ConnectAccountStatusResponse,
+    ConnectOnboardingLinkRequest,
     ConnectOnboardingLinkResponse,
     PaymentWebhookResponse,
 )
@@ -11,6 +13,7 @@ from backend.apps.payments.services import (
     PaymentConfigurationError,
     PaymentOperationError,
     PaymentService,
+    PaymentValidationError,
     PaymentWebhookVerificationError,
     StripeService,
 )
@@ -48,6 +51,7 @@ class PaymentController(Controller):
         self,
         request: Request,
         db_session: AsyncSession,
+        data: ConnectOnboardingLinkRequest,
     ) -> ConnectOnboardingLinkResponse:
         users_service = UserService(db_session)
         db_user = await _require_authenticated_user(request, users_service)
@@ -57,7 +61,42 @@ class PaymentController(Controller):
         )
         try:
             return ConnectOnboardingLinkResponse(
-                url=await payment_service.create_connect_onboarding_link(user=db_user)
+                url=await payment_service.create_connect_onboarding_link(
+                    user=db_user,
+                    data=data,
+                )
+            )
+        except PaymentAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from None
+        except PaymentValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except PaymentConfigurationError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        except PaymentOperationError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from None
+
+    @post(path="/connect/status", status_code=200)
+    async def refresh_connect_account_status(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+    ) -> ConnectAccountStatusResponse:
+        users_service = UserService(db_session)
+        db_user = await _require_authenticated_user(request, users_service)
+        payment_service = PaymentService(
+            db_session,
+            stripe_service=self._build_stripe_service(),
+        )
+        try:
+            (
+                stripe_account_id,
+                charges_enabled,
+                payouts_enabled,
+            ) = await payment_service.refresh_connect_account_status(user=db_user)
+            return ConnectAccountStatusResponse(
+                stripe_account_id=stripe_account_id,
+                charges_enabled=charges_enabled,
+                payouts_enabled=payouts_enabled,
             )
         except PaymentAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from None

@@ -4,13 +4,19 @@ from typing import cast
 
 import pytest
 from starlette.requests import Request
+from starlette_admin.contrib.sqla import ModelView
 
 from backend.admin.views._cleaner_identity_fields import (
     _MAX_INLINE_IDENTITY_DOCUMENT_PREVIEW_BYTES,
     CleanerIdentityDocumentPreviewField,
 )
 from backend.admin.views.cleaner_profile import view
+from backend.apps.users.models import CleanerBackgroundCheckStatus
 from backend.config.base import settings
+
+_UNEXPECTED_DELETE_PROFILE_LOOKUP = (
+    "Cleaner profile lookup should not run for delete action"
+)
 
 
 def test_cleaner_profile_admin_view_exposes_automated_review_fields() -> None:
@@ -111,6 +117,95 @@ def test_cleaner_profile_admin_view_delete_actions_warn_about_user_deletion() ->
         "cleaner profile and its associated user."
     )
     assert delete_action["submit_btn_text"] == "Delete user and profile"
+
+
+def test_cleaner_profile_admin_view_exposes_remove_stripe_account_row_action() -> None:
+    remove_row_action = view._row_actions["remove_stripe_connect_account"]
+
+    assert remove_row_action["text"] == "Remove Stripe Account"
+    assert (
+        remove_row_action["confirmation"]
+        == "Remove this cleaner's Stripe connected account? This deletes the "
+        "connected account in Stripe and clears the payout fields in Clara."
+    )
+    assert remove_row_action["submit_btn_text"] == "Remove Stripe account"
+    assert remove_row_action["action_btn_class"] == "btn-danger"
+    assert remove_row_action["exclude_from_list"] is True
+
+
+@pytest.mark.asyncio
+async def test_cleaner_profile_admin_view_skips_profile_lookup_for_unrelated_actions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [],
+            "query_string": b"",
+        }
+    )
+
+    async def allow_action(
+        self: ModelView,
+        request: Request,
+        name: str,  # pragma: no cover - signature shim
+    ) -> bool:
+        return True
+
+    async def fail_if_called(request: Request) -> None:
+        raise AssertionError(_UNEXPECTED_DELETE_PROFILE_LOOKUP)
+
+    monkeypatch.setattr(ModelView, "is_row_action_allowed", allow_action)
+    monkeypatch.setattr(view, "_get_cleaner_profile_for_request", fail_if_called)
+
+    allowed = await view.is_row_action_allowed(request, "delete")
+
+    assert allowed is True
+
+
+@pytest.mark.asyncio
+async def test_cleaner_profile_admin_view_checks_profile_for_relevant_actions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [],
+            "query_string": b"",
+        }
+    )
+    lookup_calls = 0
+
+    async def allow_action(
+        self: ModelView,
+        request: Request,
+        name: str,  # pragma: no cover - signature shim
+    ) -> bool:
+        return True
+
+    async def lookup_profile(request: Request) -> SimpleNamespace:
+        nonlocal lookup_calls
+        lookup_calls += 1
+        return SimpleNamespace(
+            background_check_status=CleanerBackgroundCheckStatus.PENDING,
+            stripe_account_id="acct_123",
+        )
+
+    monkeypatch.setattr(ModelView, "is_row_action_allowed", allow_action)
+    monkeypatch.setattr(view, "_get_cleaner_profile_for_request", lookup_profile)
+
+    confirm_allowed = await view.is_row_action_allowed(request, "confirm_identity")
+    remove_allowed = await view.is_row_action_allowed(
+        request, "remove_stripe_connect_account"
+    )
+
+    assert confirm_allowed is True
+    assert remove_allowed is True
+    assert lookup_calls == 2
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,13 @@ from litestar.security.jwt import Token
 
 from backend.config.base import settings
 
-_EXCLUDED_PATHS = {"/health", "/schema", "/admin"}
+_EXCLUDED_PATHS = {
+    "/health",
+    "/schema",
+    "/admin",
+    "/api/payments/webhook",
+    "/api/payments/connect-webhook",
+}
 
 
 def _get_cached_subject(request: Request) -> str | None:

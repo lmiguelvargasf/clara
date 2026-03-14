@@ -1,8 +1,11 @@
 import asyncio
 import datetime
+import ipaddress
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import cast
+from urllib.parse import urlparse
 
 import stripe
 from asyncpg.exceptions import UniqueViolationError
@@ -16,10 +19,24 @@ from backend.apps.payments.models import (
     PaymentStatus,
     StripeEventModel,
 )
-from backend.apps.users.models import CleanerProfileModel, UserModel, UserType
+from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
+from backend.apps.users.models import (
+    CleanerBackgroundCheckStatus,
+    CleanerProfileModel,
+    UserModel,
+    UserType,
+)
 from backend.config.base import settings
 
 _CHECKOUT_EXPIRATION_MINUTES = 30
+_DEFAULT_CONNECT_MCC = "7349"
+_MINIMUM_STRIPE_CONNECT_AGE = 13
+_DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
+    "Residential home cleaning services booked through Clara. Customers "
+    "discover cleaners on Clara and pay through the platform. Payouts are "
+    "sent to the cleaner after completed bookings."
+)
+_ALLOWED_CONNECT_RETURN_PATHS = {"/profile", "/cleaner/onboarding"}
 logger = logging.getLogger(__name__)
 
 
@@ -45,6 +62,32 @@ class PaymentAccessError(PaymentError):
     @classmethod
     def cleaner_profile_required(cls) -> PaymentAccessError:
         return cls("Stripe Connect onboarding is only available for cleaners.")
+
+    @classmethod
+    def cleaner_verification_required(cls) -> PaymentAccessError:
+        return cls("Stripe Connect onboarding is only available for verified cleaners.")
+
+
+class PaymentValidationError(PaymentError):
+    @classmethod
+    def field_required(cls, *, field_name: str) -> PaymentValidationError:
+        return cls(f"{field_name} is required.")
+
+    @classmethod
+    def invalid_date_of_birth(cls) -> PaymentValidationError:
+        return cls("date_of_birth must be a valid ISO date.")
+
+    @classmethod
+    def date_of_birth_in_future(cls) -> PaymentValidationError:
+        return cls("date_of_birth must not be in the future.")
+
+    @classmethod
+    def date_of_birth_too_young(cls) -> PaymentValidationError:
+        return cls("date_of_birth must be at least 13 years in the past.")
+
+    @classmethod
+    def invalid_return_path(cls) -> PaymentValidationError:
+        return cls("return_path is not allowed for Stripe onboarding.")
 
 
 class PaymentWebhookVerificationError(PaymentError):
@@ -88,6 +131,78 @@ def _optional_bool(mapping: Mapping[str, object], key: str) -> bool | None:
     return None
 
 
+def _normalize_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _is_at_least_years_old(
+    date_of_birth: datetime.date,
+    *,
+    minimum_age: int,
+    today: datetime.date | None = None,
+) -> bool:
+    reference_date = today or datetime.datetime.now(datetime.UTC).date()
+    age = reference_date.year - date_of_birth.year
+    if (reference_date.month, reference_date.day) < (
+        date_of_birth.month,
+        date_of_birth.day,
+    ):
+        age -= 1
+    return age >= minimum_age
+
+
+def _resolve_public_business_profile_url(base_url: str) -> str | None:
+    normalized_url = base_url.strip().rstrip("/")
+    if not normalized_url:
+        return None
+
+    parsed_url = urlparse(normalized_url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+        return None
+
+    hostname = parsed_url.hostname
+    if hostname is None or hostname == "localhost":
+        return None
+
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return normalized_url
+
+    if (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    ):
+        return None
+
+    return normalized_url
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectOnboardingPrefill:
+    date_of_birth: datetime.date | None = None
+    address_line1: str | None = None
+    address_line2: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
+    country_code: str = "US"
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedAccountRemovalResult:
+    stripe_account_id: str
+    cleaner_profile_id: int | None = None
+    cleaner_email: str | None = None
+
+
 class StripeService:
     def __init__(self, *, api_key: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else settings.stripe_secret_key
@@ -107,13 +222,68 @@ class StripeService:
         )
 
     @staticmethod
-    def _build_profile_urls() -> tuple[str, str]:
+    def _build_connect_return_urls(
+        *, return_path: str | None = None
+    ) -> tuple[str, str]:
         base_url = settings.frontend_base_url.rstrip("/")
-        profile_url = f"{base_url}/profile"
+        resolved_path = "/profile" if return_path is None else return_path
+        if resolved_path not in _ALLOWED_CONNECT_RETURN_PATHS:
+            raise PaymentValidationError.invalid_return_path()
+        destination_url = f"{base_url}{resolved_path}"
         return (
-            f"{profile_url}?stripe=return",
-            f"{profile_url}?stripe=refresh",
+            f"{destination_url}?stripe=return",
+            f"{destination_url}?stripe=refresh",
         )
+
+    @staticmethod
+    def _build_connect_prefill_params(
+        *,
+        cleaner_profile: CleanerProfileModel,
+        user: UserModel,
+        prefill: ConnectOnboardingPrefill | None,
+    ) -> dict[str, object]:
+        business_profile: dict[str, object] = {
+            "mcc": _DEFAULT_CONNECT_MCC,
+            "product_description": _DEFAULT_CONNECT_PRODUCT_DESCRIPTION,
+            "support_phone": cleaner_profile.phone_number,
+        }
+        if business_profile_url := _resolve_public_business_profile_url(
+            settings.frontend_base_url
+        ):
+            business_profile["url"] = business_profile_url
+        individual: dict[str, object] = {
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "email": user.email,
+            "phone": cleaner_profile.phone_number,
+        }
+        if prefill is not None and prefill.date_of_birth is not None:
+            individual["dob"] = {
+                "day": prefill.date_of_birth.day,
+                "month": prefill.date_of_birth.month,
+                "year": prefill.date_of_birth.year,
+            }
+        if (
+            prefill is not None
+            and prefill.address_line1 is not None
+            and prefill.city is not None
+            and prefill.state is not None
+            and prefill.postal_code is not None
+        ):
+            address: dict[str, object] = {
+                "line1": prefill.address_line1,
+                "city": prefill.city,
+                "state": prefill.state,
+                "postal_code": prefill.postal_code,
+                "country": prefill.country_code,
+            }
+            if prefill.address_line2 is not None:
+                address["line2"] = prefill.address_line2
+            individual["address"] = address
+        return {
+            "business_profile": business_profile,
+            "individual": individual,
+        }
 
     async def create_customer(
         self,
@@ -149,30 +319,64 @@ class StripeService:
         *,
         cleaner_profile: CleanerProfileModel,
         user: UserModel,
+        prefill: ConnectOnboardingPrefill | None = None,
     ) -> tuple[str, bool, bool]:
-        if cleaner_profile.stripe_account_id:
-            return (
-                cleaner_profile.stripe_account_id,
-                cleaner_profile.stripe_charges_enabled,
-                cleaner_profile.stripe_payouts_enabled,
-            )
         client = self._build_client()
+        if cleaner_profile.stripe_account_id:
+            account_id = cleaner_profile.stripe_account_id
+            if prefill is None:
+                (
+                    charges_enabled,
+                    payouts_enabled,
+                ) = await self.retrieve_connected_account_status(account_id=account_id)
+                return (
+                    account_id,
+                    charges_enabled,
+                    payouts_enabled,
+                )
+            account_params = self._build_connect_prefill_params(
+                cleaner_profile=cleaner_profile,
+                user=user,
+                prefill=prefill,
+            )
+            try:
+                account = await asyncio.to_thread(
+                    client.v1.accounts.update,
+                    account_id,
+                    account_params,
+                )
+            except stripe.StripeError as exc:
+                raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
+            payload = _as_mapping(account)
+            return (
+                account_id,
+                bool(_optional_bool(payload, "charges_enabled")),
+                bool(_optional_bool(payload, "payouts_enabled")),
+            )
         try:
+            account_params: dict[str, object] = {
+                "type": "express",
+                "country": "US",
+                "email": user.email,
+                "business_type": "individual",
+                "capabilities": {
+                    "card_payments": {"requested": True},
+                    "transfers": {"requested": True},
+                },
+                "metadata": {
+                    "cleaner_profile_id": str(cleaner_profile.id),
+                },
+            }
+            account_params.update(
+                self._build_connect_prefill_params(
+                    cleaner_profile=cleaner_profile,
+                    user=user,
+                    prefill=prefill,
+                )
+            )
             account = await asyncio.to_thread(
                 client.v1.accounts.create,
-                {
-                    "type": "express",
-                    "country": "US",
-                    "email": user.email,
-                    "business_type": "individual",
-                    "capabilities": {
-                        "card_payments": {"requested": True},
-                        "transfers": {"requested": True},
-                    },
-                    "metadata": {
-                        "cleaner_profile_id": str(cleaner_profile.id),
-                    },
-                },
+                account_params,
             )
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
@@ -188,9 +392,54 @@ class StripeService:
             bool(_optional_bool(payload, "payouts_enabled")),
         )
 
-    async def create_account_link(self, *, account_id: str) -> str:
+    async def retrieve_connected_account_status(
+        self,
+        *,
+        account_id: str,
+    ) -> tuple[bool, bool]:
         client = self._build_client()
-        return_url, refresh_url = self._build_profile_urls()
+        try:
+            account = await asyncio.to_thread(
+                client.v1.accounts.retrieve,
+                account_id,
+            )
+        except stripe.StripeError as exc:
+            raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
+        payload = _as_mapping(account)
+        return (
+            bool(_optional_bool(payload, "charges_enabled")),
+            bool(_optional_bool(payload, "payouts_enabled")),
+        )
+
+    async def delete_connected_account(
+        self,
+        *,
+        account_id: str,
+    ) -> None:
+        client = self._build_client()
+        try:
+            deleted_account = await asyncio.to_thread(
+                client.v1.accounts.delete,
+                account_id,
+            )
+        except stripe.StripeError as exc:
+            raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
+        payload = _as_mapping(deleted_account)
+        if not _optional_bool(payload, "deleted"):
+            raise PaymentOperationError.stripe_error(
+                detail="Stripe did not confirm connected account deletion."
+            )
+
+    async def create_account_link(
+        self,
+        *,
+        account_id: str,
+        return_path: str | None = None,
+    ) -> str:
+        client = self._build_client()
+        return_url, refresh_url = self._build_connect_return_urls(
+            return_path=return_path
+        )
         try:
             account_link = await asyncio.to_thread(
                 client.v1.account_links.create,
@@ -199,6 +448,9 @@ class StripeService:
                     "type": "account_onboarding",
                     "return_url": return_url,
                     "refresh_url": refresh_url,
+                    "collection_options": {
+                        "fields": "currently_due",
+                    },
                 },
             )
         except stripe.StripeError as exc:
@@ -360,10 +612,90 @@ class PaymentService:
         self.db_session = db_session
         self.stripe_service = stripe_service or StripeService()
 
-    async def create_connect_onboarding_link(self, *, user: UserModel) -> str:
+    @staticmethod
+    def _build_connect_onboarding_prefill(
+        data: ConnectOnboardingLinkRequest,
+    ) -> ConnectOnboardingPrefill | None:
+        date_of_birth: datetime.date | None = None
+        if data.date_of_birth is not None and data.date_of_birth.strip():
+            try:
+                date_of_birth = datetime.date.fromisoformat(data.date_of_birth.strip())
+            except ValueError:
+                raise PaymentValidationError.invalid_date_of_birth() from None
+            if date_of_birth > datetime.datetime.now(datetime.UTC).date():
+                raise PaymentValidationError.date_of_birth_in_future()
+            if not _is_at_least_years_old(
+                date_of_birth,
+                minimum_age=_MINIMUM_STRIPE_CONNECT_AGE,
+            ):
+                raise PaymentValidationError.date_of_birth_too_young()
+
+        prefill = ConnectOnboardingPrefill(
+            date_of_birth=date_of_birth,
+            address_line1=_normalize_optional_text(data.address_line1),
+            address_line2=_normalize_optional_text(data.address_line2),
+            city=_normalize_optional_text(data.city),
+            state=_normalize_optional_text(data.state),
+            postal_code=_normalize_optional_text(data.postal_code),
+            country_code=(
+                (_normalize_optional_text(data.country_code) or "US").upper()
+            ),
+        )
+        if (
+            prefill.date_of_birth is None
+            and prefill.address_line1 is None
+            and prefill.address_line2 is None
+            and prefill.city is None
+            and prefill.state is None
+            and prefill.postal_code is None
+            and prefill.country_code == "US"
+        ):
+            return None
+        return prefill
+
+    @staticmethod
+    def _require_initial_connect_prefill(
+        prefill: ConnectOnboardingPrefill | None,
+    ) -> ConnectOnboardingPrefill:
+        if prefill is None:
+            raise PaymentValidationError.field_required(field_name="date_of_birth")
+        required_fields: tuple[tuple[str, object | None], ...] = (
+            ("date_of_birth", prefill.date_of_birth),
+            ("address_line1", prefill.address_line1),
+            ("city", prefill.city),
+            ("state", prefill.state),
+            ("postal_code", prefill.postal_code),
+        )
+        for field_name, value in required_fields:
+            if value is None:
+                raise PaymentValidationError.field_required(field_name=field_name)
+        return prefill
+
+    @staticmethod
+    def _clear_cleaner_profile_connect_state(
+        cleaner_profile: CleanerProfileModel,
+    ) -> None:
+        cleaner_profile.stripe_account_id = None
+        cleaner_profile.stripe_charges_enabled = False
+        cleaner_profile.stripe_payouts_enabled = False
+
+    async def create_connect_onboarding_link(
+        self,
+        *,
+        user: UserModel,
+        data: ConnectOnboardingLinkRequest,
+    ) -> str:
         if user.user_type is not UserType.CLEANER or user.cleaner_profile is None:
             raise PaymentAccessError.cleaner_profile_required()
         cleaner_profile = user.cleaner_profile
+        if (
+            cleaner_profile.background_check_status
+            is not CleanerBackgroundCheckStatus.VERIFIED
+        ):
+            raise PaymentAccessError.cleaner_verification_required()
+        prefill = self._build_connect_onboarding_prefill(data)
+        if cleaner_profile.stripe_account_id is None:
+            prefill = self._require_initial_connect_prefill(prefill)
         (
             account_id,
             charges_enabled,
@@ -371,12 +703,82 @@ class PaymentService:
         ) = await self.stripe_service.ensure_connected_account(
             cleaner_profile=cleaner_profile,
             user=user,
+            prefill=prefill,
         )
         cleaner_profile.stripe_account_id = account_id
         cleaner_profile.stripe_charges_enabled = charges_enabled
         cleaner_profile.stripe_payouts_enabled = payouts_enabled
         await self.db_session.commit()
-        return await self.stripe_service.create_account_link(account_id=account_id)
+        return await self.stripe_service.create_account_link(
+            account_id=account_id,
+            return_path=data.return_path,
+        )
+
+    async def refresh_connect_account_status(
+        self,
+        *,
+        user: UserModel,
+    ) -> tuple[str | None, bool, bool]:
+        if user.user_type is not UserType.CLEANER or user.cleaner_profile is None:
+            raise PaymentAccessError.cleaner_profile_required()
+        cleaner_profile = user.cleaner_profile
+        if cleaner_profile.stripe_account_id is None:
+            return (
+                None,
+                cleaner_profile.stripe_charges_enabled,
+                cleaner_profile.stripe_payouts_enabled,
+            )
+        (
+            charges_enabled,
+            payouts_enabled,
+        ) = await self.stripe_service.retrieve_connected_account_status(
+            account_id=cleaner_profile.stripe_account_id
+        )
+        cleaner_profile.stripe_charges_enabled = charges_enabled
+        cleaner_profile.stripe_payouts_enabled = payouts_enabled
+        await self.db_session.commit()
+        return (
+            cleaner_profile.stripe_account_id,
+            charges_enabled,
+            payouts_enabled,
+        )
+
+    async def remove_connected_account_by_id(
+        self,
+        *,
+        stripe_account_id: str,
+    ) -> ConnectedAccountRemovalResult:
+        normalized_account_id = _normalize_optional_text(stripe_account_id)
+        if normalized_account_id is None:
+            raise PaymentValidationError.field_required(field_name="stripe_account_id")
+
+        cleaner_profile = await self.db_session.scalar(
+            select(CleanerProfileModel).where(
+                CleanerProfileModel.stripe_account_id == normalized_account_id
+            )
+        )
+
+        await self.stripe_service.delete_connected_account(
+            account_id=normalized_account_id
+        )
+
+        if cleaner_profile is None:
+            await self.db_session.commit()
+            return ConnectedAccountRemovalResult(
+                stripe_account_id=normalized_account_id
+            )
+
+        cleaner_email = None
+        if cleaner_profile.user is not None:
+            cleaner_email = cleaner_profile.user.email
+        result = ConnectedAccountRemovalResult(
+            stripe_account_id=normalized_account_id,
+            cleaner_profile_id=cleaner_profile.id,
+            cleaner_email=cleaner_email,
+        )
+        self._clear_cleaner_profile_connect_state(cleaner_profile)
+        await self.db_session.commit()
+        return result
 
     @staticmethod
     def _is_stripe_event_unique_violation(exc: IntegrityError) -> bool:

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -18,6 +19,7 @@ import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.c
 import { formatCurrency } from "@/lib/formatters";
 import {
   clearStoredAuth,
+  hasUnlockedCleanerProfile,
   restGetMe,
   restSoftDeleteMe,
   restUpdateMe,
@@ -137,6 +139,20 @@ function getCleanerStatusCopy(user: User | null): string | null {
   return null;
 }
 
+function getCleanerStripeStatusCopy(user: User): string {
+  const cleanerProfile = user.cleaner_profile;
+  if (
+    cleanerProfile?.stripe_charges_enabled &&
+    cleanerProfile.stripe_payouts_enabled
+  ) {
+    return "Ready";
+  }
+  if (cleanerProfile?.stripe_account_id) {
+    return "Setup in progress";
+  }
+  return "Not started";
+}
+
 function getSummaryFields(
   user: User | null,
   formState: FormState,
@@ -173,11 +189,7 @@ function getSummaryFields(
     }
     baseFields.push({
       label: "Stripe payouts",
-      value:
-        user.cleaner_profile?.stripe_charges_enabled &&
-        user.cleaner_profile?.stripe_payouts_enabled
-          ? "Ready"
-          : "Onboarding required",
+      value: getCleanerStripeStatusCopy(user),
     });
     if (formState.bio.trim()) {
       baseFields.push({
@@ -215,6 +227,18 @@ function getRecommendedItems(
   ) {
     items.push("an hourly rate");
   }
+  if (
+    user.user_type === "cleaner" &&
+    user.cleaner_profile?.background_check_status === "verified" &&
+    (!user.cleaner_profile?.stripe_charges_enabled ||
+      !user.cleaner_profile?.stripe_payouts_enabled)
+  ) {
+    items.push(
+      user.cleaner_profile?.stripe_account_id
+        ? "finishing Stripe payouts"
+        : "starting Stripe payouts",
+    );
+  }
 
   return items;
 }
@@ -248,6 +272,7 @@ function useToastState() {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const { isReady, userId } = useAuthSession();
   const takePhotoFallbackInputRef = useRef<HTMLInputElement>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -315,6 +340,17 @@ export default function ProfilePage() {
       active = false;
     };
   }, [isReady, userId]);
+
+  useEffect(() => {
+    if (
+      !loading &&
+      user?.user_type === "cleaner" &&
+      user.cleaner_profile?.background_check_status === "verified" &&
+      !hasUnlockedCleanerProfile(user)
+    ) {
+      router.replace("/cleaner/onboarding");
+    }
+  }, [loading, router, user]);
 
   const handleInputChange =
     (field: keyof FormState) =>
@@ -455,6 +491,11 @@ export default function ProfilePage() {
   };
 
   const cleanerStatusCopy = getCleanerStatusCopy(user);
+  const shouldRedirectToCleanerOnboarding =
+    !loading &&
+    user?.user_type === "cleaner" &&
+    user.cleaner_profile?.background_check_status === "verified" &&
+    !hasUnlockedCleanerProfile(user);
   const showPrimaryAccountAction =
     user?.user_type !== "cleaner" ||
     user.cleaner_profile?.background_check_status !== "verified";
@@ -556,7 +597,19 @@ export default function ProfilePage() {
               </section>
             ) : null}
 
-            {isReady && user && !loading && !errorMessage ? (
+            {shouldRedirectToCleanerOnboarding ? (
+              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+                <p className="text-sm text-slate-600">
+                  Opening cleaner onboarding...
+                </p>
+              </section>
+            ) : null}
+
+            {isReady &&
+            user &&
+            !loading &&
+            !errorMessage &&
+            !shouldRedirectToCleanerOnboarding ? (
               <>
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">

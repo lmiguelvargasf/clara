@@ -403,9 +403,9 @@ export default function CleanerApplicationFlow() {
             Apply to join Clara
           </h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Finish this application once. We will log you in immediately, and
-            only keep you on the status screen if your profile still needs
-            review.
+            Finish this application once. We will log you in immediately so you
+            can track review status, and verified cleaners move into one last
+            onboarding step before the full profile opens.
           </p>
 
           <div className="mt-8 space-y-3">
@@ -460,8 +460,8 @@ export default function CleanerApplicationFlow() {
                 the status screen.
               </li>
               <li>
-                3. Approved accounts go straight into the cleaner workspace with
-                the same login.
+                3. Once verified, Clara collects your hourly rate and payout
+                setup before opening the profile.
               </li>
             </ol>
           </div>
@@ -707,9 +707,10 @@ export default function CleanerApplicationFlow() {
                 <div className="rounded-[30px] bg-slate-950 px-6 py-6 text-sm leading-6 text-slate-200">
                   <p className="font-semibold text-white">After submission</p>
                   <p className="mt-2">
-                    You will be logged in immediately as a cleaner applicant and
-                    taken to a waiting screen while the team reviews your
-                    profile.
+                    You will be logged in immediately. If review is still
+                    pending, Clara keeps you on the application status screen.
+                    Verified cleaners move into the payout and hourly-rate
+                    onboarding step next.
                   </p>
                 </div>
               </div>

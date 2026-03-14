@@ -1,7 +1,11 @@
 import pytest
 from advanced_alchemy.extensions.litestar import SQLAlchemyAsyncConfig
 from argon2 import PasswordHasher
-from litestar.status_codes import HTTP_200_OK
+from litestar.status_codes import (
+    HTTP_200_OK,
+    HTTP_400_BAD_REQUEST,
+    HTTP_503_SERVICE_UNAVAILABLE,
+)
 from litestar.testing import AsyncTestClient
 
 from backend.application import create_app
@@ -52,3 +56,36 @@ async def test_jwt_auth_allows_me_endpoint(
 
     assert response.status_code == HTTP_200_OK
     assert response.json()["email"] == "jwt@example.com"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/payments/webhook",
+        "/api/payments/connect-webhook",
+    ],
+)
+async def test_jwt_auth_excludes_payment_webhooks(
+    db_schema: None,
+    test_db_name: str,
+    path: str,
+) -> None:
+    config = SQLAlchemyAsyncConfig(
+        connection_string=build_connection_string(db_name=test_db_name),
+        session_config=session_config,
+        metadata=app_models.metadata,
+        create_all=False,
+    )
+    test_app = create_app(
+        use_sqlalchemy_plugin=True,
+        enable_admin=False,
+        alchemy_config_override=config,
+    )
+    async with AsyncTestClient(app=test_app) as client:
+        response = await client.post(path, content=b"{}")
+
+    assert response.status_code in {
+        HTTP_400_BAD_REQUEST,
+        HTTP_503_SERVICE_UNAVAILABLE,
+    }

@@ -15,6 +15,7 @@ const { pushMock } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
+    replace: pushMock,
   }),
 }));
 
@@ -305,4 +306,76 @@ test("hides the application-status shortcut once a cleaner is approved", async (
   expect(
     screen.queryByRole("link", { name: "Application status" }),
   ).not.toBeInTheDocument();
+});
+
+test("redirects verified cleaners with incomplete setup into cleaner onboarding", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "7",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 7,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 7,
+      background_check_status: "verified",
+      hourly_rate_cents: null,
+      currency: "USD",
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
+    },
+  });
+
+  render(<ProfilePage />);
+
+  await waitFor(() => {
+    expect(pushMock).toHaveBeenCalledWith("/cleaner/onboarding");
+  });
+  expect(screen.getByText("Opening cleaner onboarding...")).toBeInTheDocument();
+});
+
+test("keeps verified cleaners on the profile while Stripe setup is still pending", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "7",
+    userType: "cleaner",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 7,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner",
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: {
+      id: 7,
+      background_check_status: "verified",
+      hourly_rate_cents: 6500,
+      currency: "USD",
+      stripe_account_id: "acct_123",
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
+    },
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Your Clara profile",
+  });
+
+  expect(pushMock).not.toHaveBeenCalledWith("/cleaner/onboarding");
+  expect(screen.getByTestId("cleaner-payments-section")).toHaveTextContent(
+    "Cleaner payments 7",
+  );
 });

@@ -8,6 +8,7 @@ class CleanerProfileSummary(Struct):
     background_check_status: CleanerBackgroundCheckStatus
     hourly_rate_cents: int | None = None
     currency: str = "USD"
+    stripe_account_id: str | None = None
     stripe_charges_enabled: bool = False
     stripe_payouts_enabled: bool = False
 
