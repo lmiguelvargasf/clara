@@ -1,5 +1,7 @@
-from litestar import Controller, Request, post
+import msgspec
+from litestar import Controller, Request, get, post
 from litestar.exceptions import HTTPException
+from litestar.params import Parameter
 from litestar.status_codes import (
     HTTP_201_CREATED,
     HTTP_400_BAD_REQUEST,
@@ -20,8 +22,12 @@ from backend.apps.cleaner_onboarding.services import (
     LocalCleanerOnboardingStorage,
 )
 from backend.apps.users.schemas import LoginResponse
-from backend.apps.users.services import UserService
+from backend.apps.users.services import UserAlreadyExistsError, UserService
 from backend.config.base import settings
+
+
+class EmailAvailabilityResponse(msgspec.Struct):
+    available: bool
 
 
 class CleanerOnboardingController(Controller):
@@ -41,6 +47,25 @@ class CleanerOnboardingController(Controller):
     @staticmethod
     def _build_identity_verifier() -> CleanerIdentityVerificationService:
         return CleanerIdentityVerificationService()
+
+    @get(path="/check-email")
+    async def check_email(
+        self,
+        db_session: AsyncSession,
+        email: str = Parameter(query="email"),
+    ) -> EmailAvailabilityResponse:
+        normalized = UserService.normalize_email(email)
+        if not normalized:
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail="Email is required.",
+            )
+        user_service = UserService(db_session)
+        try:
+            await user_service.ensure_email_available(email=normalized)
+        except UserAlreadyExistsError:
+            return EmailAvailabilityResponse(available=False)
+        return EmailAvailabilityResponse(available=True)
 
     @post(path="/apply", status_code=HTTP_201_CREATED)
     async def apply(

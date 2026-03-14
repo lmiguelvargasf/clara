@@ -3,13 +3,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ErrorMessage } from "@/components/ui";
 import {
   getPostAuthRedirect,
   getStoredUserType,
+  RestRequestError,
   restApplyCleaner,
+  restCheckEmailAvailability,
   restGetMe,
   storeAuthSession,
 } from "@/lib/restClient";
@@ -225,11 +226,32 @@ function buildReviewRows(form: FormState): ReviewRow[] {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function FieldError({ id, message }: { id?: string; message?: string }) {
+function FieldError({
+  id,
+  message,
+  linkHref,
+  linkLabel,
+}: {
+  id?: string;
+  message?: string;
+  linkHref?: string;
+  linkLabel?: string;
+}) {
   if (!message) return null;
   return (
     <p id={id} className="mt-2 text-sm text-rose-500 dark:text-rose-400">
       {message}
+      {linkHref && linkLabel ? (
+        <>
+          {" "}
+          <Link
+            href={linkHref}
+            className="font-semibold underline decoration-rose-400/40 underline-offset-2 transition hover:decoration-rose-500"
+          >
+            {linkLabel}
+          </Link>
+        </>
+      ) : null}
     </p>
   );
 }
@@ -346,8 +368,20 @@ const slideVariants = {
   }),
 };
 
-const INPUT_CLASS =
-  "mt-2 block w-full rounded-xl border border-border bg-surface-alt px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-teal-light focus:bg-surface focus:ring-1 focus:ring-teal-light/30";
+const INPUT_BASE =
+  "mt-2 block w-full rounded-xl border px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground";
+
+function inputClass(hasError?: boolean): string {
+  if (hasError) {
+    return `${INPUT_BASE} border-rose-400 bg-rose-50/40 focus:border-rose-500 focus:ring-1 focus:ring-rose-400/30 dark:border-rose-500 dark:bg-rose-950/20 dark:focus:border-rose-400`;
+  }
+  return `${INPUT_BASE} border-border bg-surface-alt focus:border-teal-light focus:bg-surface focus:ring-1 focus:ring-teal-light/30`;
+}
+
+const EMAIL_TAKEN_MESSAGE =
+  "An account with this email already exists. Please sign in or use a different email.";
+
+const DEBOUNCE_MS = 400;
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -363,8 +397,11 @@ export default function CleanerApplicationFlow() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const [emailChecking, setEmailChecking] = useState(false);
   const formTopRef = useRef<HTMLDivElement>(null);
   const isSubmitPendingRef = useRef(false);
+  const emailCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const emailCheckAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") return;
@@ -422,6 +459,56 @@ export default function CleanerApplicationFlow() {
     });
     setErrorMessage(null);
   };
+
+  const checkEmailAvailability = useCallback((email: string) => {
+    if (emailCheckTimerRef.current) {
+      clearTimeout(emailCheckTimerRef.current);
+      emailCheckTimerRef.current = null;
+    }
+    emailCheckAbortRef.current?.abort();
+    emailCheckAbortRef.current = null;
+
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setEmailChecking(false);
+      return;
+    }
+
+    emailCheckTimerRef.current = setTimeout(() => {
+      const controller = new AbortController();
+      emailCheckAbortRef.current = controller;
+      setEmailChecking(true);
+
+      restCheckEmailAvailability(trimmed)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          if (!result.available) {
+            setFieldErrors((prev) => ({
+              ...prev,
+              email: EMAIL_TAKEN_MESSAGE,
+            }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setEmailChecking(false);
+          }
+        });
+    }, DEBOUNCE_MS);
+  }, []);
+
+  const handlePasswordConfirmationBlur = useCallback(() => {
+    const password = normalizePassword(form.password);
+    const confirmation = normalizePassword(form.passwordConfirmation);
+    if (!confirmation) return;
+    if (confirmation !== password) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        passwordConfirmation: "Passwords do not match.",
+      }));
+    }
+  }, [form.password, form.passwordConfirmation]);
 
   const goToNextStep = () => {
     const errors =
@@ -506,6 +593,18 @@ export default function CleanerApplicationFlow() {
     } catch (error: unknown) {
       isSubmitPendingRef.current = false;
       setIsSubmitting(false);
+
+      if (error instanceof RestRequestError && error.status === 409) {
+        setFieldErrors({ email: EMAIL_TAKEN_MESSAGE });
+        setDirection(-1);
+        setCurrentStepIndex(0);
+        formTopRef.current?.scrollIntoView?.({
+          behavior: "smooth",
+          block: "start",
+        });
+        return;
+      }
+
       const message =
         error instanceof Error
           ? error.message
@@ -608,10 +707,11 @@ export default function CleanerApplicationFlow() {
                       <input
                         value={form.firstName}
                         onChange={(e) => setValue("firstName", e.target.value)}
+                        aria-invalid={!!fieldErrors.firstName}
                         aria-describedby={
                           fieldErrors.firstName ? "err-firstName" : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(!!fieldErrors.firstName)}
                       />
                       <FieldError
                         id="err-firstName"
@@ -623,10 +723,11 @@ export default function CleanerApplicationFlow() {
                       <input
                         value={form.lastName}
                         onChange={(e) => setValue("lastName", e.target.value)}
+                        aria-invalid={!!fieldErrors.lastName}
                         aria-describedby={
                           fieldErrors.lastName ? "err-lastName" : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(!!fieldErrors.lastName)}
                       />
                       <FieldError
                         id="err-lastName"
@@ -639,12 +740,32 @@ export default function CleanerApplicationFlow() {
                         type="email"
                         value={form.email}
                         onChange={(e) => setValue("email", e.target.value)}
+                        onBlur={() => checkEmailAvailability(form.email)}
+                        aria-invalid={!!fieldErrors.email}
                         aria-describedby={
                           fieldErrors.email ? "err-email" : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(!!fieldErrors.email)}
                       />
-                      <FieldError id="err-email" message={fieldErrors.email} />
+                      {emailChecking ? (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Checking availability&hellip;
+                        </p>
+                      ) : null}
+                      <FieldError
+                        id="err-email"
+                        message={fieldErrors.email}
+                        linkHref={
+                          fieldErrors.email === EMAIL_TAKEN_MESSAGE
+                            ? "/login"
+                            : undefined
+                        }
+                        linkLabel={
+                          fieldErrors.email === EMAIL_TAKEN_MESSAGE
+                            ? "Sign in instead"
+                            : undefined
+                        }
+                      />
                     </label>
                     <label className="block sm:col-span-2">
                       <span className="text-sm font-medium">Phone number</span>
@@ -654,12 +775,13 @@ export default function CleanerApplicationFlow() {
                         onChange={(e) =>
                           setValue("phoneNumber", e.target.value)
                         }
+                        aria-invalid={!!fieldErrors.phoneNumber}
                         aria-describedby={
                           fieldErrors.phoneNumber
                             ? "err-phoneNumber"
                             : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(!!fieldErrors.phoneNumber)}
                       />
                       <FieldError
                         id="err-phoneNumber"
@@ -674,8 +796,9 @@ export default function CleanerApplicationFlow() {
                         onChange={(e) => setValue("password", e.target.value)}
                         onFocus={() => setPasswordFocused(true)}
                         onBlur={() => setPasswordFocused(false)}
+                        aria-invalid={!!fieldErrors.password}
                         aria-describedby={passwordDescribedBy}
-                        className={INPUT_CLASS}
+                        className={inputClass(!!fieldErrors.password)}
                       />
                       <FieldError
                         id="err-password"
@@ -697,12 +820,16 @@ export default function CleanerApplicationFlow() {
                         onChange={(e) =>
                           setValue("passwordConfirmation", e.target.value)
                         }
+                        onBlur={handlePasswordConfirmationBlur}
+                        aria-invalid={!!fieldErrors.passwordConfirmation}
                         aria-describedby={
                           fieldErrors.passwordConfirmation
                             ? "err-passwordConfirmation"
                             : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(
+                          !!fieldErrors.passwordConfirmation,
+                        )}
                       />
                       <FieldError
                         id="err-passwordConfirmation"
@@ -724,12 +851,15 @@ export default function CleanerApplicationFlow() {
                         onChange={(e) =>
                           setValue("identityDocumentNumber", e.target.value)
                         }
+                        aria-invalid={!!fieldErrors.identityDocumentNumber}
                         aria-describedby={
                           fieldErrors.identityDocumentNumber
                             ? "err-identityDocumentNumber"
                             : undefined
                         }
-                        className={INPUT_CLASS}
+                        className={inputClass(
+                          !!fieldErrors.identityDocumentNumber,
+                        )}
                       />
                       <FieldError
                         id="err-identityDocumentNumber"
@@ -850,8 +980,16 @@ export default function CleanerApplicationFlow() {
             </AnimatePresence>
 
             {errorMessage ? (
-              <div className="mt-6">
-                <ErrorMessage message={errorMessage} />
+              <div
+                role="alert"
+                className="mt-6 rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3 dark:border-rose-800/40 dark:bg-rose-950/30"
+              >
+                <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                  Something went wrong
+                </p>
+                <p className="mt-1 text-sm text-rose-500 dark:text-rose-400/80">
+                  {errorMessage}
+                </p>
               </div>
             ) : null}
           </div>
