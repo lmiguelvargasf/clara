@@ -24,23 +24,23 @@ export default function HeaderAuthActions() {
     const primaryLink = getPrimarySessionLink(userType);
 
     return (
-      <div className="ml-auto flex items-center gap-3 lg:ml-0">
+      <div className="flex items-center gap-2">
         <Link
           href={primaryLink.href}
-          className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(15,118,110,0.2)] transition hover:-translate-y-0.5 hover:brightness-105"
+          className="inline-flex items-center rounded-full bg-gradient-to-r from-teal-light to-teal-bright px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
         >
           {primaryLink.label}
         </Link>
         <Link
           href="/profile"
-          className="rounded-full border border-stone-300 bg-white/85 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-white"
+          className="rounded-full border border-border bg-surface/80 px-4 py-2 text-sm font-medium text-foreground transition hover:bg-surface"
         >
           Profile
         </Link>
         <button
           type="button"
           onClick={handleLogout}
-          className="rounded-full border border-transparent px-2 py-2 text-sm font-medium text-slate-600 transition hover:text-slate-950"
+          className="rounded-full px-2 py-2 text-sm font-medium text-muted transition hover:text-foreground"
         >
           Log out
         </button>
@@ -49,16 +49,16 @@ export default function HeaderAuthActions() {
   }
 
   return (
-    <div className="ml-auto flex items-center gap-3 lg:ml-0">
+    <div className="flex items-center gap-2">
       <Link
         href="/cleaners/apply"
-        className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800 transition hover:border-teal-300 hover:bg-teal-100"
+        className="inline-flex items-center rounded-full border border-teal/30 bg-teal/10 px-4 py-2 text-sm font-semibold text-teal dark:text-teal-bright transition hover:bg-teal/15"
       >
         Apply as Cleaner
       </Link>
       <Link
         href="/login"
-        className="rounded-full border border-transparent px-2 py-2 text-sm font-medium text-slate-600 transition hover:text-slate-950"
+        className="rounded-full px-3 py-2 text-sm font-medium text-muted transition hover:text-foreground"
       >
         Login
       </Link>

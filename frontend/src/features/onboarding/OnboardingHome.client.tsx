@@ -1,14 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
+import VoiceOrb from "@/features/onboarding/VoiceOrb";
 import {
   getPostAuthRedirect,
   getStoredUserType,
@@ -17,39 +18,27 @@ import {
 
 type MobileTab = "chat" | "profile";
 
-const heroCards = [
-  {
-    eyebrow: "Account first",
-    title: "Clara sets up the account in conversation",
-    description:
-      "Customers can start naturally, and Clara turns that exchange into the account details needed to get them into the product.",
-  },
-  {
-    eyebrow: "Next step ready",
-    title: "Cleaning details come after sign-up",
-    description:
-      "Once the account is created, Clara can continue into scheduling, priorities, and the rest of the booking flow.",
-  },
-] as const;
-
 const processSteps = [
   {
     step: "01",
-    title: "Share the basics Clara needs for the account",
+    title: "Talk to Clara",
     description:
-      "Use voice or chat to give Clara the contact details needed to prepare the account.",
+      "Share the basics in your own words. Voice is the fastest way to get started.",
+    icon: MicStepIcon,
   },
   {
     step: "02",
-    title: "Review the account details and set the password",
+    title: "Watch it fill in",
     description:
-      "Clara fills the fields on the right so customers can confirm them and finish secure account creation.",
+      "Clara extracts account details from the conversation and fills the form live.",
+    icon: FormStepIcon,
   },
   {
     step: "03",
-    title: "Continue into the cleaning request",
+    title: "Set password & go",
     description:
-      "After sign-up, the next step moves into the actual service requirements and booking details.",
+      "Confirm the details, set a password, and continue into your cleaning request.",
+    icon: RocketStepIcon,
   },
 ] as const;
 
@@ -57,6 +46,8 @@ export default function OnboardingHome() {
   const router = useRouter();
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const experienceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") {
@@ -68,17 +59,11 @@ export default function OnboardingHome() {
 
     restGetMe()
       .then((user) => {
-        if (!active) {
-          return;
-        }
-
+        if (!active) return;
         router.replace(getPostAuthRedirect(user));
       })
       .catch(() => {
-        if (!active) {
-          return;
-        }
-
+        if (!active) return;
         setRedirectingCleaner(false);
       });
 
@@ -90,6 +75,7 @@ export default function OnboardingHome() {
   const handleAccountCreated = () => {
     router.push("/bookings/new");
   };
+
   const {
     messages,
     profile,
@@ -106,125 +92,188 @@ export default function OnboardingHome() {
     onAccountCreated: handleAccountCreated,
   });
 
+  const handleHeroVoiceClick = useCallback(() => {
+    toggleVoice();
+    if (!hasStarted) {
+      setHasStarted(true);
+      setTimeout(() => {
+        experienceRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 300);
+    }
+  }, [toggleVoice, hasStarted]);
+
+  const handleHeroTypeClick = useCallback(() => {
+    if (!hasStarted) setHasStarted(true);
+    setTimeout(() => {
+      experienceRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 200);
+  }, [hasStarted]);
+
   const shouldShowProfileDot =
     mobileTab !== "profile" && status !== "connecting";
 
   if (redirectingCleaner) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-slate-600">
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
         Checking your cleaner access...
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden text-slate-900">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[34rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.18),_transparent_44%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.14),_transparent_34%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute right-0 top-[32rem] h-72 w-72 rounded-full bg-teal-100/50 blur-3xl"
-      />
+    <div className="relative min-h-screen overflow-x-hidden text-foreground">
       <Header />
 
       <main className="relative">
-        <section className="px-4 pb-16 pt-8 sm:px-6 lg:px-8 lg:pb-20 lg:pt-12">
-          <div className="mx-auto max-w-7xl">
-            <div className="max-w-4xl space-y-8">
-              <div className="space-y-5">
-                <p className="text-sm font-semibold text-teal-800">
-                  Understanding comes first
-                </p>
-                <h1 className="font-display text-5xl font-semibold leading-[0.95] tracking-tight text-slate-950 sm:text-6xl xl:text-7xl">
-                  A better clean starts with understanding the home.
-                </h1>
-                <p className="max-w-2xl text-lg leading-8 text-slate-700 sm:text-xl">
-                  Clara uses the first conversation to create the customer
-                  account naturally. Customers can speak or type, Clara fills
-                  the account details live, and the service requirements come
-                  after sign-up.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-3">
-                <Link
-                  href="/#experience"
-                  className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-6 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.28)] transition hover:-translate-y-0.5 hover:brightness-105"
-                >
-                  Start onboarding
-                </Link>
-                <Link
-                  href="/cleaners/apply"
-                  className="inline-flex items-center rounded-full border border-stone-300 bg-white/90 px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-stone-400 hover:bg-white"
-                >
-                  Apply as Cleaner
-                </Link>
-              </div>
-            </div>
-
-            <div className="mt-10 grid gap-3 sm:grid-cols-2">
-              {heroCards.map((heroCard) => (
-                <article
-                  key={heroCard.title}
-                  className="rounded-[28px] border border-white/80 bg-white/78 p-5 shadow-[0_20px_50px_rgba(15,34,39,0.07)] backdrop-blur"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    {heroCard.eyebrow}
-                  </p>
-                  <h2 className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
-                    {heroCard.title}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                    {heroCard.description}
-                  </p>
-                </article>
-              ))}
-            </div>
+        {/* ── Hero: Voice-first CTA ── */}
+        <section className="relative flex min-h-[calc(100dvh-4rem)] flex-col items-center justify-center px-4 sm:px-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div className="absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-glow/30 blur-[120px]" />
+            <div className="absolute right-[15%] top-[20%] h-40 w-40 rounded-full bg-teal/10 blur-[80px]" />
+            <div className="absolute bottom-[20%] left-[10%] h-32 w-32 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
           </div>
+
+          <motion.div
+            className="relative z-10 flex flex-col items-center gap-8 text-center"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, ease: "easeOut" }}
+          >
+            <motion.p
+              className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+            >
+              AI-powered onboarding
+            </motion.p>
+
+            <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+              Just talk to{" "}
+              <span className="bg-gradient-to-r from-teal-light to-teal-bright bg-clip-text text-transparent">
+                Clara
+              </span>
+            </h1>
+
+            <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
+              Create your cleaning account in a natural conversation. No forms
+              to fill — Clara listens, understands, and sets everything up.
+            </p>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.5, type: "spring", stiffness: 200 }}
+            >
+              <VoiceOrb
+                isActive={isVoiceActive}
+                onClick={handleHeroVoiceClick}
+              />
+            </motion.div>
+
+            <motion.p
+              className="text-sm font-medium text-muted-foreground"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.8 }}
+            >
+              {isVoiceActive ? (
+                "Listening..."
+              ) : (
+                <>
+                  Tap the orb to start with voice, or{" "}
+                  <button
+                    type="button"
+                    onClick={handleHeroTypeClick}
+                    className="font-semibold text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal"
+                  >
+                    type instead
+                  </button>
+                </>
+              )}
+            </motion.p>
+          </motion.div>
+
+          <motion.div
+            className="absolute bottom-8 flex flex-col items-center gap-1 text-muted-foreground"
+            animate={{ y: [0, 6, 0] }}
+            transition={{ duration: 2, repeat: Number.POSITIVE_INFINITY }}
+          >
+            <span className="text-xs tracking-wide">Scroll to explore</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              className="h-4 w-4"
+            >
+              <path
+                fillRule="evenodd"
+                d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                clipRule="evenodd"
+              />
+            </svg>
+          </motion.div>
         </section>
 
+        {/* ── Interactive Experience ── */}
         <section
           id="experience"
-          className="px-4 pb-16 pt-2 sm:px-6 lg:px-8 lg:pb-20"
+          ref={experienceRef}
+          className="px-4 pb-16 pt-8 sm:px-6 lg:px-8 lg:pb-20"
         >
           <div className="mx-auto max-w-7xl space-y-6">
-            <div className="max-w-3xl">
-              <p className="text-sm font-semibold text-teal-800">
-                Customer onboarding
+            <motion.div
+              className="max-w-3xl"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-100px" }}
+              transition={{ duration: 0.6 }}
+            >
+              <p className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
+                Live experience
               </p>
-              <h2 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                Start by creating the account.
+              <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+                Create your account with Clara
               </h2>
-              <p className="mt-4 text-lg leading-8 text-slate-600">
-                Voice is the fastest path, because Clara can fill the account
-                details while the customer speaks. Cleaning requirements and
-                scheduling come in the next step after the account exists.
+              <p className="mt-3 text-base leading-7 text-muted">
+                Voice is the fastest path — Clara fills the account details
+                while you speak. Or type if you prefer.
               </p>
-            </div>
+            </motion.div>
 
-            <div className="overflow-hidden rounded-[36px] border border-white/90 bg-white/94 shadow-[0_26px_80px_rgba(15,34,39,0.1)]">
-              <div className="border-b border-stone-200 bg-[rgba(248,244,238,0.78)] px-5 py-4 sm:px-6">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
-                  Account setup first
-                </p>
-                <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-                  This first exchange prepares the account on the right.
-                  Cleaning requirements and booking details come immediately
-                  after sign-up.
-                </p>
+            <motion.div
+              className="overflow-hidden rounded-3xl border border-border bg-surface/80 shadow-[0_20px_60px_rgba(0,0,0,0.08)] backdrop-blur dark:shadow-[0_20px_60px_rgba(0,0,0,0.3)]"
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-50px" }}
+              transition={{ duration: 0.7, delay: 0.1 }}
+            >
+              <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-teal animate-pulse" />
+                    <p className="text-xs font-semibold tracking-[0.16em] uppercase text-teal dark:text-teal-bright">
+                      Account setup
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted">
+                    {status}
+                  </span>
+                </div>
               </div>
 
-              <div className="border-b border-stone-200/80 bg-stone-50/80 px-4 py-4 lg:hidden">
-                <div className="grid grid-cols-2 rounded-full border border-stone-200 bg-white p-1">
+              <div className="border-b border-border bg-surface-alt/60 px-4 py-3 lg:hidden">
+                <div className="grid grid-cols-2 rounded-full border border-border bg-surface p-1">
                   <button
                     type="button"
                     onClick={() => setMobileTab("chat")}
-                    className={`relative rounded-full px-4 py-3 text-sm font-medium transition ${
+                    className={`relative rounded-full px-4 py-2.5 text-sm font-medium transition ${
                       mobileTab === "chat"
-                        ? "bg-teal-700 text-white shadow-sm"
-                        : "text-slate-500"
+                        ? "bg-gradient-to-r from-teal-light to-teal-bright text-white shadow-sm"
+                        : "text-muted"
                     }`}
                   >
                     Chat
@@ -232,30 +281,27 @@ export default function OnboardingHome() {
                   <button
                     type="button"
                     onClick={() => setMobileTab("profile")}
-                    className={`relative rounded-full px-4 py-3 text-sm font-medium transition ${
+                    className={`relative rounded-full px-4 py-2.5 text-sm font-medium transition ${
                       mobileTab === "profile"
-                        ? "bg-teal-700 text-white shadow-sm"
-                        : "text-slate-500"
+                        ? "bg-gradient-to-r from-teal-light to-teal-bright text-white shadow-sm"
+                        : "text-muted"
                     }`}
                   >
                     Profile
                     {shouldShowProfileDot ? (
-                      <span className="absolute right-4 top-3 inline-block h-2 w-2 rounded-full bg-amber-400" />
+                      <span className="absolute right-3 top-2 inline-block h-2 w-2 rounded-full bg-amber-400" />
                     ) : null}
                   </button>
                 </div>
               </div>
 
               {errorMessage ? (
-                <div className="border-b border-rose-200 bg-rose-50 px-4 py-3">
+                <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
                   <ErrorMessage message={errorMessage} />
                   <button
                     type="button"
                     onClick={clearError}
-                    className={[
-                      "mt-2 text-xs font-semibold uppercase tracking-[0.12em]",
-                      "text-slate-500 hover:text-slate-700",
-                    ].join(" ")}
+                    className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
                   >
                     Dismiss
                   </button>
@@ -263,7 +309,7 @@ export default function OnboardingHome() {
               ) : null}
 
               {!microphoneSupported ? (
-                <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700">
+                <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
                   Voice streaming is unavailable in this browser. Text chat
                   remains fully supported.
                 </div>
@@ -285,7 +331,7 @@ export default function OnboardingHome() {
                 </main>
 
                 <div
-                  className={`min-h-0 w-full border-t border-stone-200 lg:w-[420px] lg:border-l lg:border-t-0 xl:w-[480px] ${
+                  className={`min-h-0 w-full border-t border-border lg:w-[420px] lg:border-l lg:border-t-0 xl:w-[480px] ${
                     mobileTab === "profile" ? "block" : "hidden lg:block"
                   }`}
                 >
@@ -296,72 +342,102 @@ export default function OnboardingHome() {
                   />
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
 
-        <section
-          id="how-it-works"
-          className="px-4 pb-24 pt-10 sm:px-6 lg:px-8 lg:pt-14"
-        >
-          <div className="mx-auto grid max-w-7xl gap-6 xl:grid-cols-[0.7fr_0.3fr]">
-            <div className="rounded-[38px] border border-stone-200 bg-[rgba(255,252,247,0.88)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.07)] sm:p-8 lg:p-10">
-              <div className="max-w-3xl">
-                <p className="text-sm font-semibold uppercase tracking-[0.3em] text-teal-800">
-                  How it works
-                </p>
-                <h2 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                  Booking begins with context, not intake.
-                </h2>
-                <p className="mt-4 text-lg leading-8 text-slate-600">
-                  Customers create the account without a rigid sign-up form,
-                  then continue directly into the actual cleaning request in the
-                  same flow.
-                </p>
-              </div>
-
-              <div className="mt-10 grid gap-4 lg:grid-cols-3">
-                {processSteps.map((processStep) => (
-                  <article
-                    key={processStep.step}
-                    className="rounded-[28px] border border-stone-200 bg-white p-6"
-                  >
-                    <p className="text-sm font-semibold tracking-[0.24em] text-teal-800">
-                      {processStep.step}
-                    </p>
-                    <h3 className="mt-4 text-2xl font-semibold tracking-tight text-slate-950">
-                      {processStep.title}
-                    </h3>
-                    <p className="mt-3 text-sm leading-6 text-slate-600">
-                      {processStep.description}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            </div>
-
-            <article className="rounded-[34px] border border-stone-200 bg-[#102a2f] p-8 text-white shadow-[0_24px_60px_rgba(16,42,47,0.18)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-100">
-                For cleaners
+        {/* ── How it works ── */}
+        <section id="how-it-works" className="px-4 pb-24 pt-8 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-5xl">
+            <motion.div
+              className="text-center"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.6 }}
+            >
+              <p className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
+                How it works
               </p>
-              <h2 className="mt-4 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                Cleaner applications remain easy to find.
+              <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+                Three steps, one conversation
               </h2>
-              <p className="mt-4 text-base leading-7 text-slate-200">
-                The customer path leads the page, while the cleaner application
-                route stays available in the header and here for anyone ready to
-                apply.
-              </p>
-              <Link
-                href="/cleaners/apply"
-                className="mt-6 inline-flex items-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-stone-100"
-              >
-                Apply as Cleaner
-              </Link>
-            </article>
+            </motion.div>
+
+            <div className="mt-12 grid gap-6 sm:grid-cols-3">
+              {processSteps.map((step, i) => (
+                <motion.article
+                  key={step.step}
+                  className="group relative rounded-2xl border border-border bg-surface/60 p-6 backdrop-blur transition hover:border-teal/30 hover:shadow-[0_8px_30px_var(--teal-glow)]"
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5, delay: i * 0.15 }}
+                >
+                  <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-teal/10 text-teal dark:text-teal-bright">
+                    <step.icon />
+                  </div>
+                  <p className="text-xs font-semibold tracking-[0.2em] text-teal dark:text-teal-bright">
+                    {step.step}
+                  </p>
+                  <h3 className="mt-2 text-lg font-semibold tracking-tight">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {step.description}
+                  </p>
+                </motion.article>
+              ))}
+            </div>
           </div>
         </section>
       </main>
     </div>
+  );
+}
+
+function MicStepIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-5 w-5"
+    >
+      <rect x="7" y="2" width="6" height="10" rx="3" />
+      <path d="M4 9a6 6 0 0012 0h-1.5a4.5 4.5 0 01-9 0H4z" />
+      <rect x="9.25" y="15" width="1.5" height="3" rx="0.75" />
+      <rect x="6" y="17.5" width="8" height="1.5" rx="0.75" />
+    </svg>
+  );
+}
+
+function FormStepIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-5 w-5"
+    >
+      <path
+        fillRule="evenodd"
+        d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm3 1h6v1H7V5zm6 3H7v1h6V8zm-6 3h4v1H7v-1z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+function RocketStepIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-5 w-5"
+    >
+      <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+    </svg>
   );
 }

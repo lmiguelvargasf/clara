@@ -24,6 +24,24 @@ const makeStorage = (): Storage => {
   };
 };
 
+// Mock IntersectionObserver for framer-motion's whileInView
+class MockIntersectionObserver implements IntersectionObserver {
+  readonly root: Element | null = null;
+  readonly rootMargin: string = "";
+  readonly thresholds: ReadonlyArray<number> = [];
+  disconnect() {}
+  observe() {}
+  unobserve() {}
+  takeRecords(): IntersectionObserverEntry[] {
+    return [];
+  }
+}
+
+Object.defineProperty(globalThis, "IntersectionObserver", {
+  configurable: true,
+  value: MockIntersectionObserver,
+});
+
 Object.defineProperty(globalThis, "localStorage", {
   configurable: true,
   value: makeStorage(),

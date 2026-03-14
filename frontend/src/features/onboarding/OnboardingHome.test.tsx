@@ -84,15 +84,15 @@ test("renders onboarding layout and supports mobile tab switching", () => {
   const chatTab = screen.getByRole("button", { name: "Chat" });
   const profileTab = screen.getByRole("button", { name: "Profile" });
 
-  expect(chatTab.className).toContain("bg-teal-700");
+  expect(chatTab.className).toContain("from-teal-light");
   fireEvent.click(profileTab);
-  expect(profileTab.className).toContain("bg-teal-700");
+  expect(profileTab.className).toContain("from-teal-light");
   expect(
     screen.getByRole("heading", { name: /Create account/i }),
   ).toBeInTheDocument();
 }, 10000);
 
-test("renders profile values and keeps create button disabled until required fields are complete", () => {
+test("renders profile values and keeps create button disabled until required fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
     buildUseOnboardingLiveState({
       profile: {
@@ -104,14 +104,16 @@ test("renders profile values and keeps create button disabled until required fie
 
   render(<OnboardingHome />);
 
-  expect(screen.getByDisplayValue("Jane")).toBeInTheDocument();
-  expect(screen.getByDisplayValue("jane@example.com")).toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.getByDisplayValue("Jane")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("jane@example.com")).toBeInTheDocument();
+  });
   expect(
     screen.getByRole("button", { name: /Create account/i }),
   ).toBeDisabled();
 });
 
-test("enables create account button when required profile fields are complete", () => {
+test("enables create account button when required profile fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
     buildUseOnboardingLiveState({
       profile: {
@@ -125,7 +127,11 @@ test("enables create account button when required profile fields are complete", 
 
   render(<OnboardingHome />);
 
-  expect(screen.getByRole("button", { name: /Create account/i })).toBeEnabled();
+  await waitFor(() => {
+    expect(
+      screen.getByRole("button", { name: /Create account/i }),
+    ).toBeEnabled();
+  });
 });
 
 test("navigates to /bookings/new when onboarding account creation callback fires", () => {
