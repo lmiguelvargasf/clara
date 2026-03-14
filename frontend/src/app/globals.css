@@ -60,7 +60,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --font-sans: var(--font-space-grotesk);
-  --font-display: var(--font-fraunces);
+  --font-display: var(--font-lora);
   --font-mono: var(--font-geist-mono);
 }
 

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Geist_Mono, Space_Grotesk } from "next/font/google";
+import { Geist_Mono, Lora, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistration from "@/components/pwa/ServiceWorkerRegistration.client";
 import { buildThemeInitScript } from "@/lib/theme";
@@ -9,8 +9,8 @@ const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
 });
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
+const lora = Lora({
+  variable: "--font-lora",
   subsets: ["latin"],
 });
 
@@ -45,7 +45,7 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${spaceGrotesk.variable} ${fraunces.variable} ${geistMono.variable} antialiased`}
+        className={`${spaceGrotesk.variable} ${lora.variable} ${geistMono.variable} antialiased`}
       >
         <ServiceWorkerRegistration />
         {children}
