@@ -7,6 +7,11 @@ import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import {
+  formatSavedAddressLabel,
+  formatSavedAddressLines,
+  sortSavedAddresses,
+} from "@/lib/addresses";
 import { redirectToUrl } from "@/lib/browserRedirect";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
 import {
@@ -113,41 +118,6 @@ function getSelectedDay(
   date: string,
 ): RestAvailabilityDisplayDay | null {
   return days.find((day) => day.date === date) ?? null;
-}
-
-function sortSavedAddresses(
-  addresses: ReadonlyArray<RestSavedAddress>,
-): RestSavedAddress[] {
-  return [...addresses].sort((left, right) => {
-    if (left.is_default === right.is_default) {
-      return left.assignment_id - right.assignment_id;
-    }
-    return left.is_default ? -1 : 1;
-  });
-}
-
-function formatSavedAddress(address: RestSavedAddress): string {
-  const line2 = address.address_line2?.trim();
-  const cityStatePostal = [
-    address.city,
-    [address.state, address.postal_code].filter(Boolean).join(" ").trim(),
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-  return [address.address_line1, line2, cityStatePostal]
-    .filter(Boolean)
-    .join("\n");
-}
-
-function getSavedAddressBadge(label: RestSavedAddress["label"]): string {
-  if (label === "home") {
-    return "Home";
-  }
-  if (label === "work") {
-    return "Work";
-  }
-  return "Other";
 }
 
 export default function NewBookingPage() {
@@ -510,7 +480,7 @@ export default function NewBookingPage() {
       : 0;
   const selectedAddressSummary =
     addressMode === "saved" && selectedSavedAddress
-      ? formatSavedAddress(selectedSavedAddress)
+      ? formatSavedAddressLines(selectedSavedAddress)
       : [
           formState.addressLine1.trim(),
           formState.addressLine2.trim(),
@@ -849,7 +819,7 @@ export default function NewBookingPage() {
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-3">
                                   <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
-                                    {getSavedAddressBadge(address.label)}
+                                    {formatSavedAddressLabel(address.label)}
                                   </span>
                                   {address.is_default ? (
                                     <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
@@ -858,7 +828,7 @@ export default function NewBookingPage() {
                                   ) : null}
                                 </div>
                                 <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
-                                  {formatSavedAddress(address)}
+                                  {formatSavedAddressLines(address)}
                                 </p>
                                 {address.address_instructions ? (
                                   <p className="mt-3 text-sm leading-6 text-slate-500">

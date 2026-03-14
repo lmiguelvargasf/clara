@@ -5,6 +5,11 @@ import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import {
+  formatSavedAddressLabel,
+  formatSavedAddressLines,
+  sortSavedAddresses,
+} from "@/lib/addresses";
+import {
   type RestAddressLabel,
   type RestSavedAddress,
   restCreateMySavedAddress,
@@ -50,41 +55,6 @@ const initialFormState: AddressFormState = {
   postalCode: "",
   state: "",
 };
-
-function formatAddressLabel(label: RestAddressLabel): string {
-  if (label === "home") {
-    return "Home";
-  }
-  if (label === "work") {
-    return "Work";
-  }
-  return "Other";
-}
-
-function formatAddressLines(address: RestSavedAddress): string {
-  const line2 = address.address_line2?.trim();
-  const cityStatePostal = [
-    address.city,
-    [address.state, address.postal_code].filter(Boolean).join(" ").trim(),
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-  return [address.address_line1, line2, cityStatePostal]
-    .filter(Boolean)
-    .join("\n");
-}
-
-function sortSavedAddresses(
-  addresses: ReadonlyArray<RestSavedAddress>,
-): RestSavedAddress[] {
-  return [...addresses].sort((left, right) => {
-    if (left.is_default === right.is_default) {
-      return left.assignment_id - right.assignment_id;
-    }
-    return left.is_default ? -1 : 1;
-  });
-}
 
 function buildAddressFormState(address: RestSavedAddress): AddressFormState {
   return {
@@ -502,7 +472,7 @@ export default function CustomerSavedAddressesSection() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
-                        {formatAddressLabel(address.label)}
+                        {formatSavedAddressLabel(address.label)}
                       </span>
                       {address.is_default ? (
                         <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
@@ -564,7 +534,7 @@ export default function CustomerSavedAddressesSection() {
                   ) : (
                     <>
                       <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
-                        {formatAddressLines(address)}
+                        {formatSavedAddressLines(address)}
                       </p>
                       {address.address_instructions ? (
                         <p className="mt-3 text-sm leading-6 text-slate-500">
