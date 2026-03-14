@@ -462,6 +462,14 @@ export async function restRegister(input: {
   });
 }
 
+export async function restCheckEmailAvailability(
+  email: string,
+): Promise<{ available: boolean }> {
+  return restRequest(
+    `/cleaner-onboarding/check-email?email=${encodeURIComponent(email)}`,
+  );
+}
+
 export async function restApplyCleaner(input: {
   firstName: string;
   lastName: string;

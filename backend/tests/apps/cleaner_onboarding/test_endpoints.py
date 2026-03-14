@@ -198,6 +198,51 @@ async def rest_client(
 
 
 @pytest.mark.asyncio
+async def test_check_email_available_returns_true(
+    rest_client: AsyncTestClient[Litestar],
+) -> None:
+    response = await rest_client.get(
+        "/api/cleaner-onboarding/check-email",
+        params={"email": "brand-new@example.com"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["available"] is True
+
+
+@pytest.mark.asyncio
+async def test_check_email_taken_returns_false(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+) -> None:
+    await create_user(email="taken@example.com")
+
+    response = await rest_client.get(
+        "/api/cleaner-onboarding/check-email",
+        params={"email": "taken@example.com"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["available"] is False
+
+
+@pytest.mark.asyncio
+async def test_check_email_is_case_insensitive(
+    rest_client: AsyncTestClient[Litestar],
+    create_user,
+) -> None:
+    await create_user(email="case-test@example.com")
+
+    response = await rest_client.get(
+        "/api/cleaner-onboarding/check-email",
+        params={"email": "CASE-TEST@example.com"},
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["available"] is False
+
+
+@pytest.mark.asyncio
 async def test_cleaner_apply_creates_pending_cleaner_and_returns_auth_payload(
     rest_client: AsyncTestClient[Litestar],
     db_sessionmaker,
