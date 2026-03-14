@@ -89,9 +89,11 @@ test("submits the cleaner application and redirects pending cleaners to status",
   });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  fireEvent.change(screen.getByLabelText("Identity document number"), {
-    target: { value: "ID-777" },
-  });
+  const identityInput = await screen.findByLabelText(
+    "Identity document number",
+  );
+  fireEvent.change(identityInput, { target: { value: "ID-777" } });
+
   const identityFile = new File(["identity"], "identity.png", {
     type: "image/png",
   });
@@ -99,18 +101,14 @@ test("submits the cleaner application and redirects pending cleaners to status",
     target: { files: [identityFile] },
   });
   fireEvent.click(
-    screen.getByLabelText(
-      /I consent to manual verification and background review/i,
-    ),
+    screen.getByLabelText(/I consent to verification and background review/i),
   );
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  fireEvent.change(screen.getByLabelText("Short bio"), {
-    target: { value: "Reliable and detail-oriented." },
+  const submitButton = await screen.findByRole("button", {
+    name: "Submit application",
   });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-
-  fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+  fireEvent.click(submitButton);
 
   await waitFor(() => {
     expect(mockedRestApplyCleaner).toHaveBeenCalledWith(
@@ -189,9 +187,11 @@ test("blocks oversized image uploads before submitting", async () => {
     value: 9 * 1024 * 1024,
   });
 
-  fireEvent.change(screen.getByLabelText("Identity document number"), {
-    target: { value: "ID-777" },
-  });
+  const identityInput = await screen.findByLabelText(
+    "Identity document number",
+  );
+  fireEvent.change(identityInput, { target: { value: "ID-777" } });
+
   fireEvent.change(screen.getByLabelText(/Upload identity document/i), {
     target: { files: [oversizedIdentityFile] },
   });
@@ -201,9 +201,7 @@ test("blocks oversized image uploads before submitting", async () => {
   ).toBeInTheDocument();
 
   fireEvent.click(
-    screen.getByLabelText(
-      /I consent to manual verification and background review/i,
-    ),
+    screen.getByLabelText(/I consent to verification and background review/i),
   );
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
