@@ -40,35 +40,29 @@ const mockedRestApplyCleaner = vi.mocked(restApplyCleaner);
 const mockedRestGetMe = vi.mocked(restGetMe);
 const mockedStoreAuthSession = vi.mocked(storeAuthSession);
 
-beforeEach(() => {
-  replaceMock.mockReset();
-  mockedGetPostAuthRedirect.mockClear();
-  mockedGetStoredUserType.mockReset();
-  mockedGetStoredUserType.mockReturnValue(null);
-  mockedRestApplyCleaner.mockReset();
-  mockedRestGetMe.mockReset();
-  mockedStoreAuthSession.mockReset();
-});
+const successfulApplicationResponse = {
+  token: "jwt-token",
+  reactivated: false,
+  user: {
+    id: 42,
+    email: "cleaner@example.com",
+    first_name: "Casey",
+    last_name: "Cleaner",
+    user_type: "cleaner" as const,
+    phone_number: "+15555550188",
+    profile_picture_url: null,
+    bio: "Reliable and detail-oriented.",
+    cleaner_profile: { id: 42, background_check_status: "pending" as const },
+  },
+};
 
-test("submits the cleaner application and redirects pending cleaners to status", async () => {
-  mockedRestApplyCleaner.mockResolvedValue({
-    token: "jwt-token",
-    reactivated: false,
-    user: {
-      id: 42,
-      email: "cleaner@example.com",
-      first_name: "Casey",
-      last_name: "Cleaner",
-      user_type: "cleaner",
-      phone_number: "+15555550188",
-      profile_picture_url: null,
-      bio: "Reliable and detail-oriented.",
-      cleaner_profile: { id: 42, background_check_status: "pending" },
-    },
-  });
-
-  render(<CleanerApplicationFlow />);
-
+function fillAccountStep({
+  password = "SecurePassword123!",
+  passwordConfirmation = password,
+}: {
+  password?: string;
+  passwordConfirmation?: string;
+} = {}) {
   fireEvent.change(screen.getByLabelText("First name"), {
     target: { value: "Casey" },
   });
@@ -82,16 +76,25 @@ test("submits the cleaner application and redirects pending cleaners to status",
     target: { value: "+15555550188" },
   });
   fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "SecurePassword123!" },
+    target: { value: password },
   });
   fireEvent.change(screen.getByLabelText("Confirm password"), {
-    target: { value: "SecurePassword123!" },
+    target: { value: passwordConfirmation },
   });
+}
+
+async function goToReviewStep(options?: {
+  password?: string;
+  passwordConfirmation?: string;
+}) {
+  fillAccountStep(options);
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  fireEvent.change(screen.getByLabelText("Identity document number"), {
-    target: { value: "ID-777" },
-  });
+  const identityInput = await screen.findByLabelText(
+    "Identity document number",
+  );
+  fireEvent.change(identityInput, { target: { value: "ID-777" } });
+
   const identityFile = new File(["identity"], "identity.png", {
     type: "image/png",
   });
@@ -99,18 +102,36 @@ test("submits the cleaner application and redirects pending cleaners to status",
     target: { files: [identityFile] },
   });
   fireEvent.click(
-    screen.getByLabelText(
-      /I consent to manual verification and background review/i,
-    ),
+    screen.getByLabelText(/I consent to verification and background review/i),
   );
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  fireEvent.change(screen.getByLabelText("Short bio"), {
-    target: { value: "Reliable and detail-oriented." },
+  const submitButton = await screen.findByRole("button", {
+    name: "Submit application",
   });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  return { identityFile, submitButton };
+}
 
-  fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+beforeEach(() => {
+  replaceMock.mockReset();
+  mockedGetPostAuthRedirect.mockClear();
+  mockedGetStoredUserType.mockReset();
+  mockedGetStoredUserType.mockReturnValue(null);
+  mockedRestApplyCleaner.mockReset();
+  mockedRestGetMe.mockReset();
+  mockedStoreAuthSession.mockReset();
+});
+
+test("submits the cleaner application and redirects pending cleaners to status", async () => {
+  mockedRestApplyCleaner.mockResolvedValue(successfulApplicationResponse);
+
+  render(<CleanerApplicationFlow />);
+
+  const { identityFile, submitButton } = await goToReviewStep({
+    password: " SecurePassword123! ",
+    passwordConfirmation: " SecurePassword123! ",
+  });
+  fireEvent.click(submitButton);
 
   await waitFor(() => {
     expect(mockedRestApplyCleaner).toHaveBeenCalledWith(
@@ -121,6 +142,8 @@ test("submits the cleaner application and redirects pending cleaners to status",
         identityDocumentNumber: "ID-777",
         identityDocumentPicture: identityFile,
         backgroundCheckConsent: true,
+        password: "SecurePassword123!",
+        passwordConfirmation: "SecurePassword123!",
       }),
     );
   });
@@ -159,27 +182,53 @@ test("redirects an existing approved cleaner session to the cleaner onboarding f
   });
 });
 
+test("only describes the password input when password hints are visible", () => {
+  render(<CleanerApplicationFlow />);
+
+  const passwordInput = screen.getByLabelText("Password");
+
+  expect(passwordInput).not.toHaveAttribute("aria-describedby");
+
+  fireEvent.focus(passwordInput);
+  expect(passwordInput).toHaveAttribute("aria-describedby", "password-hints");
+
+  fireEvent.blur(passwordInput);
+  expect(passwordInput).not.toHaveAttribute("aria-describedby");
+});
+
+test("rejects passwords that only meet the length rule because of surrounding spaces", () => {
+  render(<CleanerApplicationFlow />);
+
+  fillAccountStep({
+    password: " Abcd1! ",
+    passwordConfirmation: " Abcd1! ",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+  expect(
+    screen.getByText("Password does not meet all requirements."),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByLabelText("Identity document number"),
+  ).not.toBeInTheDocument();
+});
+
+test("ignores a fast double click while the application submission is in flight", async () => {
+  mockedRestApplyCleaner.mockResolvedValue(successfulApplicationResponse);
+
+  render(<CleanerApplicationFlow />);
+
+  const { submitButton } = await goToReviewStep();
+  fireEvent.click(submitButton);
+  fireEvent.click(submitButton);
+
+  expect(mockedRestApplyCleaner).toHaveBeenCalledTimes(1);
+});
+
 test("blocks oversized image uploads before submitting", async () => {
   render(<CleanerApplicationFlow />);
 
-  fireEvent.change(screen.getByLabelText("First name"), {
-    target: { value: "Casey" },
-  });
-  fireEvent.change(screen.getByLabelText("Last name"), {
-    target: { value: "Cleaner" },
-  });
-  fireEvent.change(screen.getByLabelText("Email address"), {
-    target: { value: "cleaner@example.com" },
-  });
-  fireEvent.change(screen.getByLabelText("Phone number"), {
-    target: { value: "+15555550188" },
-  });
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "SecurePassword123!" },
-  });
-  fireEvent.change(screen.getByLabelText("Confirm password"), {
-    target: { value: "SecurePassword123!" },
-  });
+  fillAccountStep();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
   const oversizedIdentityFile = new File(["identity"], "identity.png", {
@@ -189,9 +238,11 @@ test("blocks oversized image uploads before submitting", async () => {
     value: 9 * 1024 * 1024,
   });
 
-  fireEvent.change(screen.getByLabelText("Identity document number"), {
-    target: { value: "ID-777" },
-  });
+  const identityInput = await screen.findByLabelText(
+    "Identity document number",
+  );
+  fireEvent.change(identityInput, { target: { value: "ID-777" } });
+
   fireEvent.change(screen.getByLabelText(/Upload identity document/i), {
     target: { files: [oversizedIdentityFile] },
   });
@@ -201,9 +252,7 @@ test("blocks oversized image uploads before submitting", async () => {
   ).toBeInTheDocument();
 
   fireEvent.click(
-    screen.getByLabelText(
-      /I consent to manual verification and background review/i,
-    ),
+    screen.getByLabelText(/I consent to verification and background review/i),
   );
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 

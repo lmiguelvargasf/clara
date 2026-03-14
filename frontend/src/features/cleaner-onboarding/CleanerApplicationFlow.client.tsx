@@ -1,19 +1,21 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ErrorMessage } from "@/components/ui";
 import {
   getPostAuthRedirect,
   getStoredUserType,
+  RestRequestError,
   restApplyCleaner,
+  restCheckEmailAvailability,
   restGetMe,
   storeAuthSession,
 } from "@/lib/restClient";
 
-type StepKey = "account" | "identity" | "profile" | "review";
+type StepKey = "account" | "identity" | "review";
 
 type FormState = {
   firstName: string;
@@ -24,9 +26,7 @@ type FormState = {
   passwordConfirmation: string;
   identityDocumentNumber: string;
   identityDocumentPicture: File | null;
-  profilePicture: File | null;
   backgroundCheckConsent: boolean;
-  bio: string;
 };
 
 type FieldName = keyof FormState;
@@ -38,40 +38,58 @@ const ALLOWED_IMAGE_CONTENT_TYPES = new Set([
   "image/webp",
 ]);
 const IDENTITY_DOCUMENT_MAX_BYTES = 8 * 1024 * 1024;
-const PROFILE_PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+
+const PASSWORD_RULES = [
+  {
+    key: "length",
+    label: "At least 8 characters",
+    test: (p: string) => p.length >= 8,
+  },
+  {
+    key: "uppercase",
+    label: "One uppercase letter",
+    test: (p: string) => /[A-Z]/.test(p),
+  },
+  {
+    key: "lowercase",
+    label: "One lowercase letter",
+    test: (p: string) => /[a-z]/.test(p),
+  },
+  {
+    key: "number",
+    label: "One number",
+    test: (p: string) => /[0-9]/.test(p),
+  },
+  {
+    key: "special",
+    label: "One special character",
+    test: (p: string) => /[^A-Za-z0-9]/.test(p),
+  },
+] as const;
 
 const steps: Array<{
   key: StepKey;
-  eyebrow: string;
+  label: string;
   title: string;
   description: string;
 }> = [
   {
     key: "account",
-    eyebrow: "Step 1",
-    title: "Create your cleaner login",
-    description: "We need the account details you will use to access Clara.",
+    label: "Account",
+    title: "Create your account",
+    description: "Enter the details you\u2019ll use to sign in to Clara.",
   },
   {
     key: "identity",
-    eyebrow: "Step 2",
-    title: "Confirm your identity",
-    description:
-      "Share the document details we need for manual review and approval.",
-  },
-  {
-    key: "profile",
-    eyebrow: "Step 3",
-    title: "Shape your profile",
-    description:
-      "Add a short bio and optional profile photo so your account is review-ready.",
+    label: "Identity",
+    title: "Verify your identity",
+    description: "Upload your document so we can review your application.",
   },
   {
     key: "review",
-    eyebrow: "Step 4",
+    label: "Review",
     title: "Review and submit",
-    description:
-      "Check the application summary before we send it for manual approval.",
+    description: "Double-check everything before we begin the review.",
   },
 ];
 
@@ -84,13 +102,22 @@ const initialFormState: FormState = {
   passwordConfirmation: "",
   identityDocumentNumber: "",
   identityDocumentPicture: null,
-  profilePicture: null,
   backgroundCheckConsent: false,
-  bio: "",
 };
+
+// ---------------------------------------------------------------------------
+// Validation helpers
+// ---------------------------------------------------------------------------
+
+function normalizePassword(value: string): string {
+  return value.trim();
+}
 
 function validateAccountStep(form: FormState): FieldErrors {
   const errors: FieldErrors = {};
+  const password = normalizePassword(form.password);
+  const passwordConfirmation = normalizePassword(form.passwordConfirmation);
+
   if (!form.firstName.trim()) {
     errors.firstName = "First name is required.";
   }
@@ -105,14 +132,17 @@ function validateAccountStep(form: FormState): FieldErrors {
   if (!form.phoneNumber.trim()) {
     errors.phoneNumber = "Phone number is required.";
   }
-  if (!form.password.trim()) {
+  if (!password) {
     errors.password = "Password is required.";
-  } else if (form.password.trim().length < 8) {
-    errors.password = "Password must be at least 8 characters.";
+  } else {
+    const failing = PASSWORD_RULES.filter((r) => !r.test(password));
+    if (failing.length > 0) {
+      errors.password = "Password does not meet all requirements.";
+    }
   }
-  if (!form.passwordConfirmation.trim()) {
+  if (!passwordConfirmation) {
     errors.passwordConfirmation = "Please confirm your password.";
-  } else if (form.passwordConfirmation !== form.password) {
+  } else if (passwordConfirmation !== password) {
     errors.passwordConfirmation = "Passwords do not match.";
   }
   return errors;
@@ -123,33 +153,17 @@ function validateIdentityStep(form: FormState): FieldErrors {
   if (!form.identityDocumentNumber.trim()) {
     errors.identityDocumentNumber = "Identity document number is required.";
   }
-  const identityDocumentPictureError = validateImageFile(
-    form.identityDocumentPicture,
-    {
-      fieldLabel: "Identity document image",
-      maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
-      required: true,
-    },
-  );
-  if (identityDocumentPictureError) {
-    errors.identityDocumentPicture = identityDocumentPictureError;
+  const pictureError = validateImageFile(form.identityDocumentPicture, {
+    fieldLabel: "Identity document image",
+    maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
+    required: true,
+  });
+  if (pictureError) {
+    errors.identityDocumentPicture = pictureError;
   }
   if (!form.backgroundCheckConsent) {
     errors.backgroundCheckConsent =
-      "You must consent to the background check review.";
-  }
-  return errors;
-}
-
-function validateProfileStep(form: FormState): FieldErrors {
-  const errors: FieldErrors = {};
-  const profilePictureError = validateImageFile(form.profilePicture, {
-    fieldLabel: "Profile photo",
-    maxBytes: PROFILE_PICTURE_MAX_BYTES,
-    required: false,
-  });
-  if (profilePictureError) {
-    errors.profilePicture = profilePictureError;
+      "You must consent to verification and background review.";
   }
   return errors;
 }
@@ -160,11 +174,7 @@ function formatMaxMegabytes(maxBytes: number): string {
 
 function validateImageFile(
   file: File | null,
-  options: {
-    fieldLabel: string;
-    maxBytes: number;
-    required: boolean;
-  },
+  options: { fieldLabel: string; maxBytes: number; required: boolean },
 ): string | null {
   if (!file) {
     return options.required ? `${options.fieldLabel} is required.` : null;
@@ -186,72 +196,226 @@ function mergeErrors(...errorSets: FieldErrors[]): FieldErrors {
   const merged: FieldErrors = {};
   for (const errorSet of errorSets) {
     for (const [key, value] of Object.entries(errorSet)) {
-      if (!value) {
-        continue;
-      }
+      if (!value) continue;
       merged[key as FieldName] = value;
     }
   }
   return merged;
 }
 
-function buildReviewRows(
-  form: FormState,
-): Array<{ label: string; value: string }> {
+type ReviewRow = { label: string; value: string; uploaded?: boolean };
+
+function buildReviewRows(form: FormState): ReviewRow[] {
   return [
-    { label: "Full name", value: `${form.firstName} ${form.lastName}`.trim() },
+    {
+      label: "Full name",
+      value: `${form.firstName} ${form.lastName}`.trim(),
+    },
     { label: "Email", value: form.email },
     { label: "Phone", value: form.phoneNumber },
     { label: "Identity number", value: form.identityDocumentNumber },
     {
       label: "Identity document",
-      value: form.identityDocumentPicture?.name ?? "Not attached",
+      value: form.identityDocumentPicture ? "Uploaded" : "Not attached",
+      uploaded: !!form.identityDocumentPicture,
     },
-    {
-      label: "Profile photo",
-      value: form.profilePicture?.name ?? "Skip for now",
-    },
-    { label: "Bio", value: form.bio.trim() || "No bio added" },
   ];
 }
 
-function FieldError({ message }: { message?: string }) {
-  if (!message) {
-    return null;
-  }
-  return <p className="mt-2 text-sm text-rose-600">{message}</p>;
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+function FieldError({
+  id,
+  message,
+  linkHref,
+  linkLabel,
+}: {
+  id?: string;
+  message?: string;
+  linkHref?: string;
+  linkLabel?: string;
+}) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-2 text-sm text-rose-500 dark:text-rose-400">
+      {message}
+      {linkHref && linkLabel ? (
+        <>
+          {" "}
+          <Link
+            href={linkHref}
+            className="font-semibold underline decoration-rose-400/40 underline-offset-2 transition hover:decoration-rose-500"
+          >
+            {linkLabel}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
 }
+
+function PasswordChecklist({ password }: { password: string }) {
+  if (!password) return null;
+  return (
+    <ul className="mt-3 space-y-1.5">
+      {PASSWORD_RULES.map((rule) => {
+        const passed = rule.test(password);
+        return (
+          <li key={rule.key} className="flex items-center gap-2 text-xs">
+            <span
+              className={`inline-block h-1.5 w-1.5 rounded-full transition-colors duration-200 ${
+                passed
+                  ? "bg-teal dark:bg-teal-bright"
+                  : "bg-muted-foreground/40"
+              }`}
+            />
+            <span
+              className={`transition-colors duration-200 ${
+                passed ? "text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {rule.label}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ProgressStepper({ currentIndex }: { currentIndex: number }) {
+  return (
+    <nav aria-label="Application progress" className="flex items-center">
+      {steps.map((step, index) => {
+        const isComplete = index < currentIndex;
+        const isCurrent = index === currentIndex;
+        return (
+          <div key={step.key} className="flex items-center">
+            <div className="flex flex-col items-center gap-1.5">
+              <div
+                aria-current={isCurrent ? "step" : undefined}
+                className={`relative flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold transition-all duration-300 ${
+                  isComplete
+                    ? "bg-teal text-white dark:bg-teal-bright dark:text-[#0a1a1f]"
+                    : isCurrent
+                      ? "bg-teal text-white shadow-[0_0_14px_var(--teal-glow)] dark:bg-teal-bright dark:text-[#0a1a1f]"
+                      : "border border-border bg-surface-alt text-muted-foreground"
+                }`}
+              >
+                {isComplete ? (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    className="h-4 w-4"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                ) : (
+                  index + 1
+                )}
+                {isCurrent ? (
+                  <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-25" />
+                ) : null}
+              </div>
+              <span
+                className={`text-[11px] font-medium tracking-wide ${
+                  isCurrent || isComplete
+                    ? "text-teal dark:text-teal-bright"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {step.label}
+              </span>
+            </div>
+
+            {index < steps.length - 1 ? (
+              <div className="mx-2 mb-5 h-[2px] w-12 overflow-hidden rounded-full bg-border sm:w-16 md:w-20">
+                <motion.div
+                  className="h-full bg-teal dark:bg-teal-bright"
+                  initial={false}
+                  animate={{ width: isComplete ? "100%" : "0%" }}
+                  transition={{ duration: 0.4, ease: "easeInOut" }}
+                />
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step-transition animation variants
+// ---------------------------------------------------------------------------
+
+const slideVariants = {
+  enter: (direction: number) => ({
+    x: direction > 0 ? 60 : -60,
+    opacity: 0,
+  }),
+  center: { x: 0, opacity: 1 },
+  exit: (direction: number) => ({
+    x: direction > 0 ? -60 : 60,
+    opacity: 0,
+  }),
+};
+
+const INPUT_BASE =
+  "mt-2 block w-full rounded-xl border px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground";
+
+function inputClass(hasError?: boolean): string {
+  if (hasError) {
+    return `${INPUT_BASE} border-rose-400 bg-rose-50/40 focus:border-rose-500 focus:ring-1 focus:ring-rose-400/30 dark:border-rose-500 dark:bg-rose-950/20 dark:focus:border-rose-400`;
+  }
+  return `${INPUT_BASE} border-border bg-surface-alt focus:border-teal-light focus:bg-surface focus:ring-1 focus:ring-teal-light/30`;
+}
+
+const EMAIL_TAKEN_MESSAGE =
+  "An account with this email already exists. Please sign in or use a different email.";
+
+const DEBOUNCE_MS = 400;
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
 
 export default function CleanerApplicationFlow() {
   const router = useRouter();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [direction, setDirection] = useState(1);
   const [form, setForm] = useState<FormState>(initialFormState);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [emailChecking, setEmailChecking] = useState(false);
+  const formTopRef = useRef<HTMLDivElement>(null);
+  const isSubmitPendingRef = useRef(false);
+  const emailCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const emailCheckAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (getStoredUserType() !== "cleaner") {
-      return;
-    }
+    if (getStoredUserType() !== "cleaner") return;
 
     let active = true;
     setRedirectingCleaner(true);
 
     restGetMe()
       .then((user) => {
-        if (!active) {
-          return;
-        }
-
+        if (!active) return;
         router.replace(getPostAuthRedirect(user));
       })
       .catch(() => {
-        if (!active) {
-          return;
-        }
-
+        if (!active) return;
         setRedirectingCleaner(false);
       });
 
@@ -273,19 +437,10 @@ export default function CleanerApplicationFlow() {
     setErrorMessage(null);
   };
 
-  const setImageFile = (
-    key: "identityDocumentPicture" | "profilePicture",
-    file: File | null,
-  ) => {
+  const setImageFile = (key: "identityDocumentPicture", file: File | null) => {
     const validationMessage = validateImageFile(file, {
-      fieldLabel:
-        key === "identityDocumentPicture"
-          ? "Identity document image"
-          : "Profile photo",
-      maxBytes:
-        key === "identityDocumentPicture"
-          ? IDENTITY_DOCUMENT_MAX_BYTES
-          : PROFILE_PICTURE_MAX_BYTES,
+      fieldLabel: "Identity document image",
+      maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
       required: false,
     });
 
@@ -305,15 +460,63 @@ export default function CleanerApplicationFlow() {
     setErrorMessage(null);
   };
 
+  const checkEmailAvailability = useCallback((email: string) => {
+    if (emailCheckTimerRef.current) {
+      clearTimeout(emailCheckTimerRef.current);
+      emailCheckTimerRef.current = null;
+    }
+    emailCheckAbortRef.current?.abort();
+    emailCheckAbortRef.current = null;
+
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setEmailChecking(false);
+      return;
+    }
+
+    emailCheckTimerRef.current = setTimeout(() => {
+      const controller = new AbortController();
+      emailCheckAbortRef.current = controller;
+      setEmailChecking(true);
+
+      restCheckEmailAvailability(trimmed)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          if (!result.available) {
+            setFieldErrors((prev) => ({
+              ...prev,
+              email: EMAIL_TAKEN_MESSAGE,
+            }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setEmailChecking(false);
+          }
+        });
+    }, DEBOUNCE_MS);
+  }, []);
+
+  const handlePasswordConfirmationBlur = useCallback(() => {
+    const password = normalizePassword(form.password);
+    const confirmation = normalizePassword(form.passwordConfirmation);
+    if (!confirmation) return;
+    if (confirmation !== password) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        passwordConfirmation: "Passwords do not match.",
+      }));
+    }
+  }, [form.password, form.passwordConfirmation]);
+
   const goToNextStep = () => {
     const errors =
       currentStep.key === "account"
         ? validateAccountStep(form)
         : currentStep.key === "identity"
           ? validateIdentityStep(form)
-          : currentStep.key === "profile"
-            ? validateProfileStep(form)
-            : {};
+          : {};
 
     if (hasErrors(errors)) {
       setFieldErrors(errors);
@@ -321,36 +524,52 @@ export default function CleanerApplicationFlow() {
     }
 
     setFieldErrors({});
-    setCurrentStepIndex((index) => Math.min(index + 1, steps.length - 1));
+    setDirection(1);
+    setCurrentStepIndex((i) => Math.min(i + 1, steps.length - 1));
+    formTopRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const goToPreviousStep = () => {
     setFieldErrors({});
-    setCurrentStepIndex((index) => Math.max(index - 1, 0));
+    setDirection(-1);
+    setCurrentStepIndex((i) => Math.max(i - 1, 0));
+    formTopRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const handleSubmit = async () => {
+    if (isSubmitPendingRef.current) {
+      return;
+    }
+
+    const cleanedPassword = normalizePassword(form.password);
+    const cleanedPasswordConfirmation = normalizePassword(
+      form.passwordConfirmation,
+    );
     const accountErrors = validateAccountStep(form);
     const identityErrors = validateIdentityStep(form);
-    const profileErrors = validateProfileStep(form);
-    const errors = mergeErrors(accountErrors, identityErrors, profileErrors);
+    const errors = mergeErrors(accountErrors, identityErrors);
 
     if (hasErrors(errors)) {
       setFieldErrors(errors);
       if (hasErrors(accountErrors)) {
+        setDirection(-1);
         setCurrentStepIndex(0);
       } else if (hasErrors(identityErrors)) {
+        setDirection(-1);
         setCurrentStepIndex(1);
-      } else if (hasErrors(profileErrors)) {
-        setCurrentStepIndex(2);
       }
       return;
     }
 
-    if (!form.identityDocumentPicture) {
-      return;
-    }
+    if (!form.identityDocumentPicture) return;
 
+    isSubmitPendingRef.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
@@ -359,13 +578,11 @@ export default function CleanerApplicationFlow() {
         lastName: form.lastName.trim(),
         email: form.email.trim(),
         phoneNumber: form.phoneNumber.trim(),
-        password: form.password,
-        passwordConfirmation: form.passwordConfirmation,
+        password: cleanedPassword,
+        passwordConfirmation: cleanedPasswordConfirmation,
         identityDocumentNumber: form.identityDocumentNumber.trim(),
         identityDocumentPicture: form.identityDocumentPicture,
-        profilePicture: form.profilePicture,
         backgroundCheckConsent: form.backgroundCheckConsent,
-        bio: form.bio.trim(),
       });
       storeAuthSession({
         token: result.token,
@@ -374,398 +591,461 @@ export default function CleanerApplicationFlow() {
       });
       router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
+      isSubmitPendingRef.current = false;
+      setIsSubmitting(false);
+
+      if (error instanceof RestRequestError && error.status === 409) {
+        setFieldErrors({ email: EMAIL_TAKEN_MESSAGE });
+        setDirection(-1);
+        setCurrentStepIndex(0);
+        formTopRef.current?.scrollIntoView?.({
+          behavior: "smooth",
+          block: "start",
+        });
+        return;
+      }
+
       const message =
         error instanceof Error
           ? error.message
           : "Unable to submit your application.";
       setErrorMessage(message);
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
+  const normalizedPassword = normalizePassword(form.password);
+  const showPasswordHints = passwordFocused || normalizedPassword.length > 0;
+  const passwordDescribedBy = fieldErrors.password
+    ? "err-password"
+    : showPasswordHints
+      ? "password-hints"
+      : undefined;
+
   if (redirectingCleaner) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-100 text-sm text-slate-600">
-        Checking your cleaner access...
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted">
+        Checking your cleaner access&hellip;
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(13,148,136,0.18),_transparent_34%),linear-gradient(180deg,_#f8f5ef_0%,_#f6f0e8_48%,_#fffdf9_100%)] px-4 py-6 text-slate-900 sm:px-6 lg:px-10">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
-        <aside className="rounded-[28px] border border-white/70 bg-white/80 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)] backdrop-blur">
-          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-teal-700">
-            Cleaner onboarding
+    <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
+      {/* Background glow orbs */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0">
+        <div className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-glow/20 blur-[120px]" />
+        <div className="absolute right-[10%] top-[15%] h-32 w-32 rounded-full bg-teal/10 blur-[80px]" />
+        <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
+      </div>
+
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
+        {/* Page heading */}
+        <motion.div
+          className="text-center"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
+            Cleaner application
           </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-            Apply to join Clara
+          <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            Join Clara as a cleaner
           </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-600">
-            Finish this application once. We will log you in immediately so you
-            can track review status, and verified cleaners move into one last
-            onboarding step before the full profile opens.
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Complete these steps to create your account. It only takes a few
+            minutes.
           </p>
+        </motion.div>
 
-          <div className="mt-8 space-y-3">
-            {steps.map((step, index) => {
-              const isCurrent = index === currentStepIndex;
-              const isComplete = index < currentStepIndex;
-              return (
-                <button
-                  key={step.key}
-                  type="button"
-                  onClick={() => setCurrentStepIndex(index)}
-                  className={`flex w-full items-start gap-3 rounded-2xl border px-4 py-4 text-left transition ${
-                    isCurrent
-                      ? "border-teal-500 bg-teal-50 shadow-sm"
-                      : isComplete
-                        ? "border-teal-200 bg-white"
-                        : "border-transparent bg-stone-100/80 hover:border-stone-200"
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
-                      isCurrent
-                        ? "bg-teal-600 text-white"
-                        : isComplete
-                          ? "bg-teal-100 text-teal-700"
-                          : "bg-white text-slate-500"
-                    }`}
-                  >
-                    {index + 1}
-                  </span>
-                  <span>
-                    <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      {step.eyebrow}
-                    </span>
-                    <span className="mt-1 block text-sm font-semibold text-slate-900">
-                      {step.title}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Progress stepper */}
+        <motion.div
+          className="mt-8"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+        >
+          <ProgressStepper currentIndex={currentStepIndex} />
+        </motion.div>
 
-          <div className="mt-8 rounded-3xl bg-slate-950 px-5 py-6 text-sm text-slate-200">
-            <p className="font-semibold text-white">What happens next</p>
-            <ol className="mt-4 space-y-3 leading-6">
-              <li>
-                1. We review your identity details and uploaded documents.
-              </li>
-              <li>
-                2. If review is still pending, your application stays visible in
-                the status screen.
-              </li>
-              <li>
-                3. Once verified, Clara collects your hourly rate and payout
-                setup before opening the profile.
-              </li>
-            </ol>
-          </div>
-        </aside>
-
-        <section className="rounded-[32px] border border-white/80 bg-white/85 shadow-[0_28px_90px_rgba(15,23,42,0.1)] backdrop-blur">
-          <div className="border-b border-stone-200 px-6 py-6 sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-700">
-              {currentStep.eyebrow}
+        {/* Form card */}
+        <motion.div
+          ref={formTopRef}
+          className="mt-8 w-full overflow-hidden rounded-2xl border border-border bg-surface/80 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+        >
+          {/* Step header */}
+          <div className="border-b border-border px-6 py-5 sm:px-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
+              Step {currentStepIndex + 1} of {steps.length}
             </p>
-            <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-              <div>
-                <h2 className="text-3xl font-semibold tracking-tight text-slate-950">
-                  {currentStep.title}
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                  {currentStep.description}
-                </p>
-              </div>
-              <div className="rounded-full bg-stone-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                {currentStepIndex + 1} / {steps.length}
-              </div>
-            </div>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight">
+              {currentStep.title}
+            </h2>
+            <p className="mt-1 text-sm text-muted">{currentStep.description}</p>
           </div>
 
+          {/* Step content with animated transitions */}
           <div className="px-6 py-6 sm:px-8 sm:py-8">
-            {currentStep.key === "account" ? (
-              <div className="grid gap-5 md:grid-cols-2">
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    First name
-                  </span>
-                  <input
-                    value={form.firstName}
-                    onChange={(event) =>
-                      setValue("firstName", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.firstName} />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    Last name
-                  </span>
-                  <input
-                    value={form.lastName}
-                    onChange={(event) =>
-                      setValue("lastName", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.lastName} />
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="text-sm font-medium text-slate-700">
-                    Email address
-                  </span>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(event) => setValue("email", event.target.value)}
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.email} />
-                </label>
-                <label className="block md:col-span-2">
-                  <span className="text-sm font-medium text-slate-700">
-                    Phone number
-                  </span>
-                  <input
-                    value={form.phoneNumber}
-                    onChange={(event) =>
-                      setValue("phoneNumber", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.phoneNumber} />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    Password
-                  </span>
-                  <input
-                    type="password"
-                    value={form.password}
-                    onChange={(event) =>
-                      setValue("password", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.password} />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    Confirm password
-                  </span>
-                  <input
-                    type="password"
-                    value={form.passwordConfirmation}
-                    onChange={(event) =>
-                      setValue("passwordConfirmation", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.passwordConfirmation} />
-                </label>
-              </div>
-            ) : null}
+            <AnimatePresence mode="wait" custom={direction}>
+              <motion.div
+                key={currentStep.key}
+                custom={direction}
+                variants={slideVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.25, ease: "easeInOut" }}
+              >
+                {/* ── Step 1: Account ── */}
+                {currentStep.key === "account" ? (
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-sm font-medium">First name</span>
+                      <input
+                        value={form.firstName}
+                        onChange={(e) => setValue("firstName", e.target.value)}
+                        aria-invalid={!!fieldErrors.firstName}
+                        aria-describedby={
+                          fieldErrors.firstName ? "err-firstName" : undefined
+                        }
+                        className={inputClass(!!fieldErrors.firstName)}
+                      />
+                      <FieldError
+                        id="err-firstName"
+                        message={fieldErrors.firstName}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-sm font-medium">Last name</span>
+                      <input
+                        value={form.lastName}
+                        onChange={(e) => setValue("lastName", e.target.value)}
+                        aria-invalid={!!fieldErrors.lastName}
+                        aria-describedby={
+                          fieldErrors.lastName ? "err-lastName" : undefined
+                        }
+                        className={inputClass(!!fieldErrors.lastName)}
+                      />
+                      <FieldError
+                        id="err-lastName"
+                        message={fieldErrors.lastName}
+                      />
+                    </label>
+                    <label className="block sm:col-span-2">
+                      <span className="text-sm font-medium">Email address</span>
+                      <input
+                        type="email"
+                        value={form.email}
+                        onChange={(e) => setValue("email", e.target.value)}
+                        onBlur={() => checkEmailAvailability(form.email)}
+                        aria-invalid={!!fieldErrors.email}
+                        aria-describedby={
+                          fieldErrors.email ? "err-email" : undefined
+                        }
+                        className={inputClass(!!fieldErrors.email)}
+                      />
+                      {emailChecking ? (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Checking availability&hellip;
+                        </p>
+                      ) : null}
+                      <FieldError
+                        id="err-email"
+                        message={fieldErrors.email}
+                        linkHref={
+                          fieldErrors.email === EMAIL_TAKEN_MESSAGE
+                            ? "/login"
+                            : undefined
+                        }
+                        linkLabel={
+                          fieldErrors.email === EMAIL_TAKEN_MESSAGE
+                            ? "Sign in instead"
+                            : undefined
+                        }
+                      />
+                    </label>
+                    <label className="block sm:col-span-2">
+                      <span className="text-sm font-medium">Phone number</span>
+                      <input
+                        type="tel"
+                        value={form.phoneNumber}
+                        onChange={(e) =>
+                          setValue("phoneNumber", e.target.value)
+                        }
+                        aria-invalid={!!fieldErrors.phoneNumber}
+                        aria-describedby={
+                          fieldErrors.phoneNumber
+                            ? "err-phoneNumber"
+                            : undefined
+                        }
+                        className={inputClass(!!fieldErrors.phoneNumber)}
+                      />
+                      <FieldError
+                        id="err-phoneNumber"
+                        message={fieldErrors.phoneNumber}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-sm font-medium">Password</span>
+                      <input
+                        type="password"
+                        value={form.password}
+                        onChange={(e) => setValue("password", e.target.value)}
+                        onFocus={() => setPasswordFocused(true)}
+                        onBlur={() => setPasswordFocused(false)}
+                        aria-invalid={!!fieldErrors.password}
+                        aria-describedby={passwordDescribedBy}
+                        className={inputClass(!!fieldErrors.password)}
+                      />
+                      <FieldError
+                        id="err-password"
+                        message={fieldErrors.password}
+                      />
+                      {showPasswordHints ? (
+                        <div id="password-hints">
+                          <PasswordChecklist password={normalizedPassword} />
+                        </div>
+                      ) : null}
+                    </label>
+                    <label className="block">
+                      <span className="text-sm font-medium">
+                        Confirm password
+                      </span>
+                      <input
+                        type="password"
+                        value={form.passwordConfirmation}
+                        onChange={(e) =>
+                          setValue("passwordConfirmation", e.target.value)
+                        }
+                        onBlur={handlePasswordConfirmationBlur}
+                        aria-invalid={!!fieldErrors.passwordConfirmation}
+                        aria-describedby={
+                          fieldErrors.passwordConfirmation
+                            ? "err-passwordConfirmation"
+                            : undefined
+                        }
+                        className={inputClass(
+                          !!fieldErrors.passwordConfirmation,
+                        )}
+                      />
+                      <FieldError
+                        id="err-passwordConfirmation"
+                        message={fieldErrors.passwordConfirmation}
+                      />
+                    </label>
+                  </div>
+                ) : null}
 
-            {currentStep.key === "identity" ? (
-              <div className="space-y-5">
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    Identity document number
-                  </span>
-                  <input
-                    value={form.identityDocumentNumber}
-                    onChange={(event) =>
-                      setValue("identityDocumentNumber", event.target.value)
-                    }
-                    className="mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                  <FieldError message={fieldErrors.identityDocumentNumber} />
-                </label>
+                {/* ── Step 2: Identity ── */}
+                {currentStep.key === "identity" ? (
+                  <div className="space-y-5">
+                    <label className="block">
+                      <span className="text-sm font-medium">
+                        Identity document number
+                      </span>
+                      <input
+                        value={form.identityDocumentNumber}
+                        onChange={(e) =>
+                          setValue("identityDocumentNumber", e.target.value)
+                        }
+                        aria-invalid={!!fieldErrors.identityDocumentNumber}
+                        aria-describedby={
+                          fieldErrors.identityDocumentNumber
+                            ? "err-identityDocumentNumber"
+                            : undefined
+                        }
+                        className={inputClass(
+                          !!fieldErrors.identityDocumentNumber,
+                        )}
+                      />
+                      <FieldError
+                        id="err-identityDocumentNumber"
+                        message={fieldErrors.identityDocumentNumber}
+                      />
+                    </label>
 
-                <label className="block rounded-[28px] border border-dashed border-stone-300 bg-stone-50 px-5 py-6">
-                  <span className="text-sm font-semibold text-slate-800">
-                    Upload identity document
-                  </span>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Accepted formats: JPG, PNG, or WebP up to 8 MB.
-                  </p>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(event) =>
-                      setImageFile(
-                        "identityDocumentPicture",
-                        event.target.files?.[0] ?? null,
-                      )
-                    }
-                    className="mt-4 block w-full text-sm text-slate-600 file:mr-4 file:rounded-full file:border-0 file:bg-teal-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-teal-700"
-                  />
-                  <p className="mt-3 text-sm text-slate-700">
-                    {form.identityDocumentPicture
-                      ? `Selected: ${form.identityDocumentPicture.name}`
-                      : "No file selected yet."}
-                  </p>
-                  <FieldError message={fieldErrors.identityDocumentPicture} />
-                </label>
+                    <label className="block rounded-xl border border-dashed border-border bg-surface-alt p-5">
+                      <span className="text-sm font-semibold">
+                        Upload identity document
+                      </span>
+                      <p className="mt-1 text-xs text-muted">
+                        Accepted formats: JPG, PNG, or WebP up to 8 MB.
+                      </p>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) =>
+                          setImageFile(
+                            "identityDocumentPicture",
+                            e.target.files?.[0] ?? null,
+                          )
+                        }
+                        className="mt-3 block w-full text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-teal file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white file:transition hover:file:opacity-90 dark:file:bg-teal-bright dark:file:text-[#0a1a1f]"
+                      />
+                      <p className="mt-2 text-xs text-muted">
+                        {form.identityDocumentPicture
+                          ? `Selected: ${form.identityDocumentPicture.name}`
+                          : "No file selected yet."}
+                      </p>
+                      <FieldError
+                        message={fieldErrors.identityDocumentPicture}
+                      />
+                    </label>
 
-                <label className="flex items-start gap-3 rounded-3xl border border-stone-200 bg-white px-5 py-4">
-                  <input
-                    type="checkbox"
-                    checked={form.backgroundCheckConsent}
-                    onChange={(event) =>
-                      setValue("backgroundCheckConsent", event.target.checked)
-                    }
-                    className="mt-1 h-4 w-4 rounded border-stone-300 text-teal-600 focus:ring-teal-500"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-800">
-                      I consent to manual verification and background review
-                    </span>
-                    <span className="mt-1 block text-sm leading-6 text-slate-500">
-                      Clara uses this information to decide whether your cleaner
-                      account can be approved.
-                    </span>
-                    <FieldError message={fieldErrors.backgroundCheckConsent} />
-                  </span>
-                </label>
-              </div>
-            ) : null}
+                    <label className="flex items-start gap-3 rounded-xl border border-border bg-surface px-4 py-4">
+                      <input
+                        type="checkbox"
+                        checked={form.backgroundCheckConsent}
+                        onChange={(e) =>
+                          setValue("backgroundCheckConsent", e.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 rounded border-border accent-teal"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold">
+                          I consent to verification and background review
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-muted">
+                          Clara uses this information to decide whether your
+                          cleaner account can be approved.
+                        </span>
+                        <FieldError
+                          message={fieldErrors.backgroundCheckConsent}
+                        />
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
 
-            {currentStep.key === "profile" ? (
-              <div className="space-y-5">
-                <label className="block rounded-[28px] border border-dashed border-stone-300 bg-stone-50 px-5 py-6">
-                  <span className="text-sm font-semibold text-slate-800">
-                    Optional profile photo
-                  </span>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Add a clear headshot if you want your review to include a
-                    ready-to-use profile image. Maximum size: 5 MB.
-                  </p>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(event) =>
-                      setImageFile(
-                        "profilePicture",
-                        event.target.files?.[0] ?? null,
-                      )
-                    }
-                    className="mt-4 block w-full text-sm text-slate-600 file:mr-4 file:rounded-full file:border-0 file:bg-slate-900 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-slate-800"
-                  />
-                  <p className="mt-3 text-sm text-slate-700">
-                    {form.profilePicture
-                      ? `Selected: ${form.profilePicture.name}`
-                      : "No profile photo selected."}
-                  </p>
-                  <FieldError message={fieldErrors.profilePicture} />
-                </label>
-
-                <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    Short bio
-                  </span>
-                  <textarea
-                    value={form.bio}
-                    onChange={(event) => setValue("bio", event.target.value)}
-                    rows={6}
-                    placeholder="Tell the review team a little about your experience, reliability, or specialties."
-                    className="mt-2 block w-full rounded-[28px] border border-stone-200 bg-stone-50 px-4 py-4 text-sm leading-6 text-slate-900 outline-none transition focus:border-teal-400 focus:bg-white"
-                  />
-                </label>
-              </div>
-            ) : null}
-
-            {currentStep.key === "review" ? (
-              <div className="space-y-6">
-                <div className="rounded-[30px] border border-stone-200 bg-stone-50 p-6">
-                  <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Application summary
-                  </p>
-                  <dl className="mt-5 grid gap-4 md:grid-cols-2">
-                    {reviewRows.map((row) => (
-                      <div
-                        key={row.label}
-                        className="rounded-2xl bg-white px-4 py-4"
-                      >
-                        <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                          {row.label}
-                        </dt>
-                        <dd className="mt-2 text-sm leading-6 text-slate-800">
-                          {row.value}
-                        </dd>
+                {/* ── Step 3: Review ── */}
+                {currentStep.key === "review" ? (
+                  isSubmitting ? (
+                    <div className="flex flex-col items-center justify-center py-12">
+                      <div className="relative flex h-14 w-14 items-center justify-center">
+                        <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-30" />
+                        <span className="relative block h-10 w-10 rounded-full bg-linear-to-br from-teal-light to-teal-bright shadow-[0_0_20px_var(--teal-glow)]" />
                       </div>
-                    ))}
-                  </dl>
-                </div>
-
-                <div className="rounded-[30px] bg-slate-950 px-6 py-6 text-sm leading-6 text-slate-200">
-                  <p className="font-semibold text-white">After submission</p>
-                  <p className="mt-2">
-                    You will be logged in immediately. If review is still
-                    pending, Clara keeps you on the application status screen.
-                    Verified cleaners move into the payout and hourly-rate
-                    onboarding step next.
-                  </p>
-                </div>
-              </div>
-            ) : null}
+                      <p className="mt-6 font-display text-lg font-semibold tracking-tight">
+                        Creating your account&hellip;
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        This may take a moment.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <dl className="grid gap-3 sm:grid-cols-2">
+                        {reviewRows.map((row) => (
+                          <div
+                            key={row.label}
+                            className="rounded-xl border border-border-subtle bg-surface-alt px-4 py-3"
+                          >
+                            <dt className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                              {row.label}
+                            </dt>
+                            <dd className="mt-1 text-sm">
+                              {row.uploaded ? (
+                                <span className="inline-flex items-center gap-1.5 text-teal dark:text-teal-bright">
+                                  <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                    className="h-3.5 w-3.5"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                  {row.value}
+                                </span>
+                              ) : (
+                                row.value
+                              )}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="text-center text-xs text-muted-foreground">
+                        You will be logged in and can track your review status.
+                      </p>
+                    </div>
+                  )
+                ) : null}
+              </motion.div>
+            </AnimatePresence>
 
             {errorMessage ? (
-              <div className="mt-6">
-                <ErrorMessage message={errorMessage} />
+              <div
+                role="alert"
+                className="mt-6 rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3 dark:border-rose-800/40 dark:bg-rose-950/30"
+              >
+                <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                  Something went wrong
+                </p>
+                <p className="mt-1 text-sm text-rose-500 dark:text-rose-400/80">
+                  {errorMessage}
+                </p>
               </div>
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-stone-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-            <div className="text-sm text-slate-500">
-              Already have an account?{" "}
-              <Link
-                href="/login"
-                className="font-semibold text-teal-700 transition hover:text-teal-800"
-              >
-                Log in
-              </Link>
+          {/* Footer actions (hidden during submission) */}
+          {isSubmitting ? null : (
+            <div className="flex items-center justify-between border-t border-border px-6 py-4 sm:px-8">
+              <div>
+                {currentStepIndex > 0 ? (
+                  <button
+                    type="button"
+                    onClick={goToPreviousStep}
+                    className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold transition hover:bg-surface-alt"
+                  >
+                    Back
+                  </button>
+                ) : null}
+              </div>
+              <div>
+                {currentStep.key === "review" ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleSubmit()}
+                    className="rounded-full bg-linear-to-r from-teal-light to-teal-bright px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+                  >
+                    Submit application
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={goToNextStep}
+                    className="rounded-full bg-teal px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 dark:bg-teal-bright dark:text-[#0a1a1f]"
+                  >
+                    Continue
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              {currentStepIndex > 0 ? (
-                <button
-                  type="button"
-                  onClick={goToPreviousStep}
-                  className="rounded-full border border-stone-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
-                >
-                  Back
-                </button>
-              ) : null}
-              {currentStep.key === "review" ? (
-                <button
-                  type="button"
-                  onClick={() => void handleSubmit()}
-                  disabled={isSubmitting}
-                  className="rounded-full bg-teal-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                >
-                  {isSubmitting
-                    ? "Submitting application..."
-                    : "Submit application"}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={goToNextStep}
-                  className="rounded-full bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-                >
-                  Continue
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
+          )}
+        </motion.div>
+
+        {/* Login link */}
+        <motion.p
+          className="mt-6 text-sm text-muted-foreground"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.4 }}
+        >
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-teal underline decoration-teal/30 underline-offset-2 transition hover:decoration-teal dark:text-teal-bright dark:decoration-teal-bright/30 dark:hover:decoration-teal-bright"
+          >
+            Log in
+          </Link>
+        </motion.p>
       </div>
     </div>
   );

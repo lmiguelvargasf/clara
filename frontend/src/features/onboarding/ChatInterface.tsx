@@ -1,8 +1,9 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-
 import type { ChatMessage } from "@/features/onboarding/types";
+import VoiceOrb from "@/features/onboarding/VoiceOrb";
 
 type ChatInterfaceProps = {
   messages: ChatMessage[];
@@ -23,9 +24,7 @@ export default function ChatInterface({
   const listBottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (messages.length === 0) {
-      return;
-    }
+    if (messages.length === 0) return;
     const listBottom = listBottomRef.current;
     if (listBottom && typeof listBottom.scrollIntoView === "function") {
       listBottom.scrollIntoView({ behavior: "smooth" });
@@ -34,131 +33,124 @@ export default function ChatInterface({
 
   const handleSend = () => {
     const cleaned = inputValue.trim();
-    if (!cleaned) {
-      return;
-    }
+    if (!cleaned) return;
     onSendText(cleaned);
     setInputValue("");
   };
 
   return (
-    <section className="relative flex h-full min-h-0 w-full flex-col bg-[#fbfaf7]">
-      <div className="flex shrink-0 items-center justify-between border-b border-stone-200/80 bg-white px-6 py-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
-            Create your account with Clara
-          </p>
-          <p className="mt-1 text-sm text-slate-600">
-            Share the details needed to create the account. Cleaning
-            requirements come next.
-          </p>
-        </div>
-        <span
-          className={[
-            "rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold",
-            "uppercase tracking-[0.16em] text-teal-800",
-          ].join(" ")}
-        >
-          {status}
-        </span>
-      </div>
-
+    <section className="relative flex h-full min-h-0 w-full flex-col bg-surface-alt">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
-        <div className="mx-auto flex h-full max-w-3xl flex-col gap-4">
-          {messages.length === 0 ? (
-            <div className="my-auto max-w-2xl rounded-[26px] border border-teal-200 bg-teal-50/70 p-6 text-sm leading-6 text-slate-700 shadow-[0_14px_35px_rgba(15,34,39,0.05)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-800">
-                Recommended first step
-              </p>
-              <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                Start with your voice.
-              </p>
-              <p className="mt-2 text-base">
-                Say the basics Clara needs for the account in your own words.
-                The fields on the right fill in as you go, and the cleaning
-                request comes after sign-up. Typing is there if the customer
-                prefers it.
-              </p>
-            </div>
-          ) : null}
-          {messages.map((message) => {
-            const isAssistant = message.sender === "assistant";
-            return (
-              <article
-                key={message.id}
-                className={`flex ${
-                  isAssistant ? "justify-start" : "justify-end"
-                }`}
+        <div className="mx-auto flex h-full max-w-3xl flex-col gap-3">
+          <AnimatePresence>
+            {messages.length === 0 ? (
+              <motion.div
+                key="empty-state"
+                className="my-auto flex flex-col items-center gap-4 text-center"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.4 }}
               >
-                <div
-                  className={`max-w-[90%] rounded-[24px] px-4 py-3 text-sm leading-relaxed shadow-[0_14px_35px_rgba(15,34,39,0.08)] ${
-                    isAssistant
-                      ? "rounded-tl-md border border-stone-200 bg-white text-slate-700"
-                      : "rounded-tr-md bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-white"
-                  } sm:max-w-[80%]`}
-                >
-                  {message.text}
+                <div className="rounded-2xl border border-border bg-surface/60 p-6 backdrop-blur">
+                  <p className="text-xs font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
+                    {status === "connecting" ? "Connecting..." : "Ready"}
+                  </p>
+                  <p className="mt-3 text-xl font-semibold tracking-tight sm:text-2xl">
+                    Tell Clara about your home
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    Just start talking — share your name and contact details and
+                    Clara will build your profile as you go.
+                  </p>
                 </div>
-              </article>
-            );
-          })}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+
+          <AnimatePresence initial={false}>
+            {messages.map((message) => {
+              const isAssistant = message.sender === "assistant";
+              return (
+                <motion.article
+                  key={message.id}
+                  className={`flex ${isAssistant ? "justify-start" : "justify-end"}`}
+                  initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.3, ease: "easeOut" }}
+                  layout
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[75%] ${
+                      isAssistant
+                        ? "rounded-tl-md border border-border bg-surface text-foreground shadow-sm"
+                        : "rounded-tr-md bg-gradient-to-br from-teal-light to-teal-bright text-white shadow-[0_8px_20px_var(--teal-glow)]"
+                    }`}
+                  >
+                    {message.text}
+                  </div>
+                </motion.article>
+              );
+            })}
+          </AnimatePresence>
           <div ref={listBottomRef} />
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-stone-200/80 bg-white/92 p-4 backdrop-blur sm:p-6">
-        <div className="mx-auto max-w-3xl rounded-[28px] border border-stone-200 bg-white p-3 shadow-[0_18px_45px_rgba(15,34,39,0.08)]">
-          <textarea
-            aria-label="Account details message"
-            value={inputValue}
-            onChange={(event) => setInputValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                handleSend();
-              }
-            }}
-            placeholder="If you prefer typing, share the account details Clara needs..."
-            className={[
-              "min-h-16 w-full resize-none rounded-lg border border-transparent",
-              "px-2 py-2 text-sm text-slate-800 outline-none focus:border-stone-300",
-            ].join(" ")}
-          />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-400">
-              {isVoiceActive ? "Listening now" : "Recommended first step"}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onToggleVoice}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${
-                  isVoiceActive
-                    ? "bg-rose-100 text-rose-700 hover:bg-rose-200"
-                    : "bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-white shadow-[0_14px_32px_rgba(15,118,110,0.24)] hover:brightness-105"
-                }`}
+      <div className="shrink-0 border-t border-border bg-surface/90 p-4 backdrop-blur sm:p-5">
+        <div className="mx-auto flex max-w-3xl items-end gap-3">
+          <div className="min-w-0 flex-1 rounded-2xl border border-border bg-surface p-2.5 shadow-sm transition focus-within:border-teal/40 focus-within:shadow-[0_0_0_2px_var(--teal-glow)]">
+            <textarea
+              aria-label="Account details message"
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder="Type your message..."
+              rows={1}
+              className="min-h-10 w-full resize-none bg-transparent px-1 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <VoiceOrb
+              isActive={isVoiceActive}
+              onClick={onToggleVoice}
+              size="sm"
+            />
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={!inputValue.trim()}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal-light to-teal-bright text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Send message"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-4 w-4"
               >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    isVoiceActive ? "bg-rose-500" : "bg-white/80"
-                  }`}
-                />
-                {isVoiceActive ? "Stop voice" : "Start with voice"}
-              </button>
-              <button
-                type="button"
-                onClick={handleSend}
-                disabled={!inputValue.trim()}
-                className={[
-                  "rounded-full border border-stone-200 bg-stone-100 px-4 py-2 text-sm font-semibold text-slate-700",
-                  "hover:bg-stone-200 disabled:cursor-not-allowed disabled:text-slate-400",
-                ].join(" ")}
-              >
-                Send
-              </button>
-            </div>
+                <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+              </svg>
+            </button>
           </div>
         </div>
+
+        <p className="mt-2 text-center text-xs text-muted-foreground">
+          {isVoiceActive ? (
+            <span className="flex items-center justify-center gap-1.5">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
+              Listening...
+            </span>
+          ) : (
+            "Tap the mic or type to get started"
+          )}
+        </p>
       </div>
     </section>
   );

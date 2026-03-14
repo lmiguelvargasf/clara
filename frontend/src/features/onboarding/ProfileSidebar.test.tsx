@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
 import type { OnboardingProfile } from "@/features/onboarding/types";
 
@@ -40,12 +41,22 @@ test("keeps create account disabled until required profile fields are complete",
   });
 });
 
-test("exposes accessible completion semantics and field-specific input attributes", () => {
-  renderSidebar({});
+test("shows accessible completion progress and field-specific input attributes when profile has values", async () => {
+  renderSidebar(completeProfile);
 
-  expect(
-    screen.getByRole("progressbar", { name: /Profile completion/i }),
-  ).toHaveAttribute("aria-valuenow", "0");
+  await waitFor(() => {
+    expect(screen.getByText("4/4")).toBeInTheDocument();
+  });
+
+  const progressbar = screen.getByRole("progressbar", {
+    name: /profile completion/i,
+  });
+  expect(progressbar).toHaveAttribute("aria-valuenow", "4");
+  expect(progressbar).toHaveAttribute("aria-valuemax", "4");
+  expect(progressbar).toHaveAttribute(
+    "aria-valuetext",
+    "4 of 4 required fields completed",
+  );
 
   expect(screen.getByLabelText(/First name/i)).toHaveAttribute(
     "autocomplete",
@@ -110,13 +121,13 @@ test("preserves dirty fields while syncing untouched fields from profile patches
     />,
   );
 
-  const firstNameInput = screen.getByLabelText(/First name/i);
+  const firstNameInput = await waitFor(() => {
+    const input = screen.getByLabelText(/First name/i);
+    expect(input).toHaveValue("Jane");
+    return input;
+  });
   const lastNameInput = screen.getByLabelText(/Last name/i);
   const emailInput = screen.getByLabelText(/Email/i);
-
-  await waitFor(() => {
-    expect(firstNameInput).toHaveValue("Jane");
-  });
 
   fireEvent.change(firstNameInput, { target: { value: "Janet" } });
 
