@@ -487,13 +487,12 @@ export default function CleanerApplicationFlow() {
       });
       router.replace(getPostAuthRedirect(result.user));
     } catch (error: unknown) {
+      setIsSubmitting(false);
       const message =
         error instanceof Error
           ? error.message
           : "Unable to submit your application.";
       setErrorMessage(message);
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
