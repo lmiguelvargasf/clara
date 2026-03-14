@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -18,6 +19,7 @@ import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.c
 import { formatCurrency } from "@/lib/formatters";
 import {
   clearStoredAuth,
+  hasCompletedCleanerOnboarding,
   restGetMe,
   restSoftDeleteMe,
   restUpdateMe,
@@ -248,6 +250,7 @@ function useToastState() {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const { isReady, userId } = useAuthSession();
   const takePhotoFallbackInputRef = useRef<HTMLInputElement>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -315,6 +318,17 @@ export default function ProfilePage() {
       active = false;
     };
   }, [isReady, userId]);
+
+  useEffect(() => {
+    if (
+      !loading &&
+      user?.user_type === "cleaner" &&
+      user.cleaner_profile?.background_check_status === "verified" &&
+      !hasCompletedCleanerOnboarding(user)
+    ) {
+      router.replace("/cleaner/onboarding");
+    }
+  }, [loading, router, user]);
 
   const handleInputChange =
     (field: keyof FormState) =>
@@ -455,6 +469,11 @@ export default function ProfilePage() {
   };
 
   const cleanerStatusCopy = getCleanerStatusCopy(user);
+  const shouldRedirectToCleanerOnboarding =
+    !loading &&
+    user?.user_type === "cleaner" &&
+    user.cleaner_profile?.background_check_status === "verified" &&
+    !hasCompletedCleanerOnboarding(user);
   const showPrimaryAccountAction =
     user?.user_type !== "cleaner" ||
     user.cleaner_profile?.background_check_status !== "verified";
@@ -556,7 +575,19 @@ export default function ProfilePage() {
               </section>
             ) : null}
 
-            {isReady && user && !loading && !errorMessage ? (
+            {shouldRedirectToCleanerOnboarding ? (
+              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
+                <p className="text-sm text-slate-600">
+                  Opening cleaner onboarding...
+                </p>
+              </section>
+            ) : null}
+
+            {isReady &&
+            user &&
+            !loading &&
+            !errorMessage &&
+            !shouldRedirectToCleanerOnboarding ? (
               <>
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">

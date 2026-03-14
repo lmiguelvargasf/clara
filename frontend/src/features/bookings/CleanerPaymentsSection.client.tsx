@@ -44,6 +44,7 @@ export default function CleanerPaymentsSection({
   const [completingBookingId, setCompletingBookingId] = useState<number | null>(
     null,
   );
+  const canStartConnect = cleanerProfile.background_check_status === "verified";
 
   useEffect(() => {
     if (cleanerProfile.background_check_status !== "verified") {
@@ -87,6 +88,10 @@ export default function CleanerPaymentsSection({
   }, [cleanerProfile.background_check_status]);
 
   const handleConnectStripe = async () => {
+    if (!canStartConnect) {
+      return;
+    }
+
     setConnectLoading(true);
     setConnectError(null);
 
@@ -148,7 +153,7 @@ export default function CleanerPaymentsSection({
           <button
             type="button"
             onClick={handleConnectStripe}
-            disabled={connectLoading}
+            disabled={connectLoading || !canStartConnect}
             className="inline-flex justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {connectLoading ? "Opening Stripe..." : "Connect Stripe"}
@@ -158,9 +163,8 @@ export default function CleanerPaymentsSection({
 
       {cleanerProfile.background_check_status !== "verified" ? (
         <div className="mt-8 rounded-[28px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-5 text-sm leading-6 text-slate-700">
-          Clara only enables booking payouts after the cleaner profile is
-          verified. Your Stripe setup can still begin now if you want to get it
-          out of the way early.
+          Clara only enables Stripe setup and booking payouts after the cleaner
+          profile is verified.
         </div>
       ) : null}
 

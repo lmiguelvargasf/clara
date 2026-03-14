@@ -134,7 +134,8 @@ test("loads assigned bookings and marks a confirmed booking completed", async ()
   expect(screen.getByText("Booking status: completed")).toBeInTheDocument();
 }, 10000);
 
-test("starts Stripe Connect onboarding for a cleaner", async () => {
+test("starts Stripe Connect onboarding for a verified cleaner", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
   mockedRestCreateConnectOnboardingLink.mockResolvedValue({
     url: "https://connect.stripe.com/test-onboarding",
   });
@@ -143,7 +144,7 @@ test("starts Stripe Connect onboarding for a cleaner", async () => {
     <CleanerPaymentsSection
       cleanerProfile={{
         id: 7,
-        background_check_status: "pending",
+        background_check_status: "verified",
         hourly_rate_cents: 5000,
         currency: "USD",
         stripe_charges_enabled: false,
@@ -162,7 +163,27 @@ test("starts Stripe Connect onboarding for a cleaner", async () => {
   );
 });
 
+test("keeps Stripe onboarding disabled until the cleaner is verified", async () => {
+  render(
+    <CleanerPaymentsSection
+      cleanerProfile={{
+        id: 7,
+        background_check_status: "pending",
+        hourly_rate_cents: 5000,
+        currency: "USD",
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      }}
+    />,
+  );
+
+  const connectButton = screen.getByRole("button", { name: "Connect Stripe" });
+  expect(connectButton).toBeDisabled();
+  expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
+});
+
 test("re-enables Stripe onboarding if redirect fails", async () => {
+  mockedRestGetAssignedBookings.mockResolvedValue([]);
   mockedRestCreateConnectOnboardingLink.mockResolvedValue({
     url: "https://connect.stripe.com/test-onboarding",
   });
@@ -174,7 +195,7 @@ test("re-enables Stripe onboarding if redirect fails", async () => {
     <CleanerPaymentsSection
       cleanerProfile={{
         id: 7,
-        background_check_status: "pending",
+        background_check_status: "verified",
         hourly_rate_cents: 5000,
         currency: "USD",
         stripe_charges_enabled: false,

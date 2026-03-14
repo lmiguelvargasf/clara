@@ -33,7 +33,7 @@ beforeEach(() => {
   mockedRestGetMe.mockReset();
 });
 
-test("renders the pending cleaner application state with profile and logout access", async () => {
+test("renders the pending cleaner application state with logout access", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -65,16 +65,13 @@ test("renders the pending cleaner application state with profile and logout acce
   });
   expect(screen.getAllByText("Application received")).toHaveLength(1);
   expect(screen.getByText("cleaner@example.com")).toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: "Continue profile setup" }),
-  ).toHaveAttribute("href", "/profile");
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
   expect(
     await screen.findByRole("button", { name: "Log out" }),
   ).toBeInTheDocument();
 }, 10000);
 
-test("redirects approved cleaners into the signed-in workspace", async () => {
+test("redirects approved cleaners into the post-approval onboarding flow", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -92,13 +89,16 @@ test("redirects approved cleaners into the signed-in workspace", async () => {
     cleaner_profile: {
       id: 42,
       background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
 
   render(<CleanerApplicationStatus />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/onboarding");
   });
   expect(
     screen.queryByRole("heading", {

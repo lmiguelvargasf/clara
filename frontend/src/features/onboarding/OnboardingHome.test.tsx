@@ -178,6 +178,9 @@ test("redirects an approved cleaner session away from customer onboarding", asyn
     cleaner_profile: {
       id: 42,
       background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
   mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
@@ -185,6 +188,6 @@ test("redirects an approved cleaner session away from customer onboarding", asyn
   render(<OnboardingHome />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/onboarding");
   });
 });

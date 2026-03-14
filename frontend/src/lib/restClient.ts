@@ -5,6 +5,7 @@ export type RestCleanerProfileSummary = {
   background_check_status: "verified" | "pending" | "rejected";
   hourly_rate_cents?: number | null;
   currency?: string;
+  stripe_account_id?: string | null;
   stripe_charges_enabled?: boolean;
   stripe_payouts_enabled?: boolean;
 };
@@ -648,10 +649,39 @@ export async function restCompleteAssignedBooking(
   );
 }
 
-export async function restCreateConnectOnboardingLink(): Promise<{
+export async function restCreateConnectOnboardingLink(input?: {
+  returnPath?: string;
+  dateOfBirth?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  countryCode?: string;
+}): Promise<{
   url: string;
 }> {
   return restRequest("/payments/connect/onboarding-link", {
+    method: "POST",
+    body: JSON.stringify({
+      ...(input?.returnPath ? { return_path: input.returnPath } : {}),
+      ...(input?.dateOfBirth ? { date_of_birth: input.dateOfBirth } : {}),
+      ...(input?.addressLine1 ? { address_line1: input.addressLine1 } : {}),
+      ...(input?.addressLine2 ? { address_line2: input.addressLine2 } : {}),
+      ...(input?.city ? { city: input.city } : {}),
+      ...(input?.state ? { state: input.state } : {}),
+      ...(input?.postalCode ? { postal_code: input.postalCode } : {}),
+      ...(input?.countryCode ? { country_code: input.countryCode } : {}),
+    }),
+  });
+}
+
+export async function restRefreshConnectAccountStatus(): Promise<{
+  stripe_account_id: string | null;
+  charges_enabled: boolean;
+  payouts_enabled: boolean;
+}> {
+  return restRequest("/payments/connect/status", {
     method: "POST",
   });
 }
@@ -807,11 +837,30 @@ export function getCleanerApprovalStatus(
   return user.cleaner_profile?.background_check_status ?? "pending";
 }
 
+export function hasCompletedCleanerOnboarding(
+  user: Pick<User, "user_type" | "cleaner_profile">,
+): boolean {
+  if (user.user_type !== "cleaner") {
+    return false;
+  }
+
+  const cleanerProfile = user.cleaner_profile;
+  return Boolean(
+    cleanerProfile?.hourly_rate_cents &&
+      cleanerProfile.stripe_charges_enabled &&
+      cleanerProfile.stripe_payouts_enabled,
+  );
+}
+
 export function getPostAuthRedirect(
   user: Pick<User, "user_type" | "cleaner_profile">,
 ): string {
   if (user.user_type === "cleaner") {
-    return "/profile";
+    return getCleanerApprovalStatus(user) === "verified"
+      ? hasCompletedCleanerOnboarding(user)
+        ? "/profile"
+        : "/cleaner/onboarding"
+      : "/cleaner/application-status";
   }
   return "/bookings/new";
 }

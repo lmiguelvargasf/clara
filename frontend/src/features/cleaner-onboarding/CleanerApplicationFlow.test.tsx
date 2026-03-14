@@ -20,7 +20,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/restClient", () => ({
-  getPostAuthRedirect: vi.fn(() => "/profile"),
+  getPostAuthRedirect: vi.fn(
+    (user: {
+      cleaner_profile?: { background_check_status?: string } | null;
+    }) =>
+      user.cleaner_profile?.background_check_status === "verified"
+        ? "/cleaner/onboarding"
+        : "/cleaner/application-status",
+  ),
   getStoredUserType: vi.fn(() => null),
   restApplyCleaner: vi.fn(),
   restGetMe: vi.fn(),
@@ -43,7 +50,7 @@ beforeEach(() => {
   mockedStoreAuthSession.mockReset();
 });
 
-test("submits the cleaner application and redirects to the profile setup flow", async () => {
+test("submits the cleaner application and redirects pending cleaners to status", async () => {
   mockedRestApplyCleaner.mockResolvedValue({
     token: "jwt-token",
     reactivated: false,
@@ -122,10 +129,10 @@ test("submits the cleaner application and redirects to the profile setup flow", 
     userId: "42",
     userType: "cleaner",
   });
-  expect(replaceMock).toHaveBeenCalledWith("/profile");
-}, 10000);
+  expect(replaceMock).toHaveBeenCalledWith("/cleaner/application-status");
+}, 20000);
 
-test("redirects an existing approved cleaner session to the workspace", async () => {
+test("redirects an existing approved cleaner session to the cleaner onboarding flow", async () => {
   mockedGetStoredUserType.mockReturnValue("cleaner");
   mockedRestGetMe.mockResolvedValue({
     id: 42,
@@ -139,13 +146,16 @@ test("redirects an existing approved cleaner session to the workspace", async ()
     cleaner_profile: {
       id: 42,
       background_check_status: "verified",
+      hourly_rate_cents: null,
+      stripe_charges_enabled: false,
+      stripe_payouts_enabled: false,
     },
   });
 
   render(<CleanerApplicationFlow />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/onboarding");
   });
 });
 

@@ -9,6 +9,7 @@ import type { User } from "@/lib/restClient";
 import {
   clearStoredAuth,
   getCleanerApprovalStatus,
+  getPostAuthRedirect,
   restGetMe,
 } from "@/lib/restClient";
 
@@ -25,7 +26,7 @@ const statusCopy: Record<"pending" | "rejected", StatusCopy> = {
     badge: "Application received",
     title: "Your cleaner profile is waiting for approval",
     description:
-      "You are logged in as a cleaner applicant. The Clara team is reviewing your identity details and documents before enabling cleaner access. You can still finish your hourly rate and payout setup from your profile while you wait.",
+      "You are logged in as a cleaner applicant. The Clara team is reviewing your identity details and documents before enabling cleaner access.",
     panelClasses:
       "border-amber-200/80 bg-[linear-gradient(180deg,_#fff8ec_0%,_#fffdf8_100%)]",
     badgeClasses: "border-amber-200 bg-white/80 text-amber-800",
@@ -88,8 +89,12 @@ export default function CleanerApplicationStatus() {
       return;
     }
 
-    router.replace("/profile");
-  }, [isApprovedCleaner, router]);
+    if (!user) {
+      return;
+    }
+
+    router.replace(getPostAuthRedirect(user));
+  }, [isApprovedCleaner, router, user]);
 
   const selectedCopy =
     cleanerStatus && cleanerStatus !== "verified"
@@ -221,21 +226,6 @@ export default function CleanerApplicationStatus() {
                   {user.email}
                 </p>
               </div>
-
-              {cleanerStatus === "pending" ? (
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Link
-                    href="/profile"
-                    className="inline-flex rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
-                  >
-                    Continue profile setup
-                  </Link>
-                  <p className="text-sm leading-6 text-slate-700">
-                    Set your hourly rate and connect Stripe payouts while your
-                    approval is still in progress.
-                  </p>
-                </div>
-              ) : null}
             </section>
           ) : null}
         </div>

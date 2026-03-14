@@ -1,4 +1,5 @@
 import datetime
+from typing import cast
 
 import pytest
 from asyncpg.exceptions import UniqueViolationError
@@ -7,7 +8,14 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.apps.bookings.models import BookingModel, BookingSlotModel, BookingStatus
 from backend.apps.payments.models import PaymentModel, PaymentStatus, StripeEventModel
-from backend.apps.payments.services import PaymentService, StripeService
+from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
+from backend.apps.payments.services import (
+    ConnectOnboardingPrefill,
+    PaymentAccessError,
+    PaymentService,
+    PaymentValidationError,
+    StripeService,
+)
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -29,7 +37,7 @@ class _StubStripeService(StripeService):
         signature: str | None,
     ) -> dict[str, object]:
         _ = (payload, signature)
-        return self.event
+        return cast("dict[str, object]", self.__dict__["event"])
 
     def construct_connect_event(
         self,
@@ -38,7 +46,55 @@ class _StubStripeService(StripeService):
         signature: str | None,
     ) -> dict[str, object]:
         _ = (payload, signature)
-        return self.event
+        return cast("dict[str, object]", self.__dict__["event"])
+
+
+class _StubConnectStripeService(StripeService):
+    def __init__(self) -> None:
+        self.last_prefill: ConnectOnboardingPrefill | None = None
+        self.last_return_path: str | None = None
+        self.last_retrieved_account_id: str | None = None
+        self.account_id_to_return = "acct_prefilled_123"
+        self.charges_enabled_to_return = False
+        self.payouts_enabled_to_return = False
+        self.charges_enabled_from_retrieve = False
+        self.payouts_enabled_from_retrieve = False
+
+    async def ensure_connected_account(
+        self,
+        *,
+        cleaner_profile: CleanerProfileModel,
+        user: UserModel,
+        prefill: ConnectOnboardingPrefill | None = None,
+    ) -> tuple[str, bool, bool]:
+        _ = (cleaner_profile, user)
+        self.last_prefill = prefill
+        return (
+            self.account_id_to_return,
+            self.charges_enabled_to_return,
+            self.payouts_enabled_to_return,
+        )
+
+    async def create_account_link(
+        self,
+        *,
+        account_id: str,
+        return_path: str | None = None,
+    ) -> str:
+        assert account_id == self.account_id_to_return
+        self.last_return_path = return_path
+        return "https://connect.stripe.com/test-onboarding"
+
+    async def retrieve_connected_account_status(
+        self,
+        *,
+        account_id: str,
+    ) -> tuple[bool, bool]:
+        self.last_retrieved_account_id = account_id
+        return (
+            self.charges_enabled_from_retrieve,
+            self.payouts_enabled_from_retrieve,
+        )
 
 
 def _future_service_date() -> datetime.date:
@@ -86,6 +142,40 @@ async def _create_customer_and_cleaner(session) -> tuple[UserModel, UserModel]:
     await session.refresh(customer)
     await session.refresh(cleaner)
     return customer, cleaner
+
+
+async def _create_cleaner(
+    session,
+    *,
+    background_check_status: CleanerBackgroundCheckStatus,
+    stripe_account_id: str | None = None,
+) -> UserModel:
+    cleaner = UserModel(
+        email="cleaner-only@example.com",
+        password_hash="hash",
+        first_name="Casey",
+        last_name="Cleaner",
+        user_type=UserType.CLEANER,
+        is_admin=False,
+        is_active=True,
+    )
+    cleaner.cleaner_profile = CleanerProfileModel(
+        phone_number="+15555550124",
+        background_check_status=background_check_status,
+        identity_document_number="ID-123",
+        identity_document_picture_url="file:///tmp/identity.png",
+        background_check_consent=True,
+        bio="Reliable and detail-oriented.",
+        hourly_rate_cents=None,
+        currency="USD",
+        stripe_account_id=stripe_account_id,
+        stripe_charges_enabled=False,
+        stripe_payouts_enabled=False,
+    )
+    session.add(cleaner)
+    await session.commit()
+    await session.refresh(cleaner)
+    return cleaner
 
 
 async def _create_booking_with_payment(
@@ -323,3 +413,114 @@ def test_ignores_non_stripe_event_integrity_errors() -> None:
     exc = IntegrityError("INSERT", {}, _OtherConstraintViolationError())
 
     assert PaymentService._is_stripe_event_unique_violation(exc) is False
+
+
+@pytest.mark.asyncio
+async def test_create_connect_onboarding_link_requires_verified_cleaner(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.PENDING,
+            stripe_account_id=None,
+        )
+        service = PaymentService(session, stripe_service=_StubConnectStripeService())
+
+        with pytest.raises(PaymentAccessError, match="verified cleaners"):
+            await service.create_connect_onboarding_link(
+                user=cleaner,
+                data=ConnectOnboardingLinkRequest(return_path="/cleaner/onboarding"),
+            )
+
+
+@pytest.mark.asyncio
+async def test_create_connect_onboarding_link_requires_initial_prefill_data(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            stripe_account_id=None,
+        )
+        service = PaymentService(session, stripe_service=_StubConnectStripeService())
+
+        with pytest.raises(PaymentValidationError, match="date_of_birth is required"):
+            await service.create_connect_onboarding_link(
+                user=cleaner,
+                data=ConnectOnboardingLinkRequest(return_path="/cleaner/onboarding"),
+            )
+
+
+@pytest.mark.asyncio
+async def test_create_connect_onboarding_link_prefills_connect_and_persists_account(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            stripe_account_id=None,
+        )
+        stripe_service = _StubConnectStripeService()
+        service = PaymentService(session, stripe_service=stripe_service)
+
+        url = await service.create_connect_onboarding_link(
+            user=cleaner,
+            data=ConnectOnboardingLinkRequest(
+                return_path="/cleaner/onboarding",
+                date_of_birth="1992-04-18",
+                address_line1="123 Main St",
+                city="San Francisco",
+                state="CA",
+                postal_code="94110",
+                country_code="US",
+            ),
+        )
+
+        assert url == "https://connect.stripe.com/test-onboarding"
+        assert stripe_service.last_prefill == ConnectOnboardingPrefill(
+            date_of_birth=datetime.date(1992, 4, 18),
+            address_line1="123 Main St",
+            address_line2=None,
+            city="San Francisco",
+            state="CA",
+            postal_code="94110",
+            country_code="US",
+        )
+        assert stripe_service.last_return_path == "/cleaner/onboarding"
+        await session.refresh(cleaner.cleaner_profile)
+        assert cleaner.cleaner_profile is not None
+        assert cleaner.cleaner_profile.stripe_account_id == "acct_prefilled_123"
+
+
+@pytest.mark.asyncio
+async def test_refresh_connect_account_status_syncs_live_stripe_flags(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        cleaner = await _create_cleaner(
+            session,
+            background_check_status=CleanerBackgroundCheckStatus.VERIFIED,
+            stripe_account_id="acct_existing_123",
+        )
+        assert cleaner.cleaner_profile is not None
+        stripe_service = _StubConnectStripeService()
+        stripe_service.charges_enabled_from_retrieve = True
+        stripe_service.payouts_enabled_from_retrieve = True
+        service = PaymentService(session, stripe_service=stripe_service)
+
+        (
+            stripe_account_id,
+            charges_enabled,
+            payouts_enabled,
+        ) = await service.refresh_connect_account_status(user=cleaner)
+
+        assert stripe_account_id == "acct_existing_123"
+        assert charges_enabled is True
+        assert payouts_enabled is True
+        assert stripe_service.last_retrieved_account_id == "acct_existing_123"
+        await session.refresh(cleaner.cleaner_profile)
+        assert cleaner.cleaner_profile.stripe_charges_enabled is True
+        assert cleaner.cleaner_profile.stripe_payouts_enabled is True

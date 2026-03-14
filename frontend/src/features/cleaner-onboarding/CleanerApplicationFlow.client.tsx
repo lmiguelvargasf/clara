@@ -403,9 +403,9 @@ export default function CleanerApplicationFlow() {
             Apply to join Clara
           </h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Finish this application once. We will log you in immediately and
-            take you straight into your cleaner profile so you can finish setup
-            while review continues.
+            Finish this application once. We will log you in immediately so you
+            can track review status, and verified cleaners move into one last
+            onboarding step before the full profile opens.
           </p>
 
           <div className="mt-8 space-y-3">
@@ -456,12 +456,12 @@ export default function CleanerApplicationFlow() {
                 1. We review your identity details and uploaded documents.
               </li>
               <li>
-                2. Right after sign-in, you can set your hourly rate and start
-                Stripe payouts from the cleaner profile.
+                2. If review is still pending, your application stays visible in
+                the status screen.
               </li>
               <li>
-                3. Review status stays attached to the same account while the
-                rest of your setup comes together.
+                3. Once verified, Clara collects your hourly rate and payout
+                setup before opening the profile.
               </li>
             </ol>
           </div>
@@ -707,9 +707,10 @@ export default function CleanerApplicationFlow() {
                 <div className="rounded-[30px] bg-slate-950 px-6 py-6 text-sm leading-6 text-slate-200">
                   <p className="font-semibold text-white">After submission</p>
                   <p className="mt-2">
-                    You will be logged in immediately and taken to your cleaner
-                    profile to finish your hourly rate and payout setup while
-                    the team reviews your profile.
+                    You will be logged in immediately. If review is still
+                    pending, Clara keeps you on the application status screen.
+                    Verified cleaners move into the payout and hourly-rate
+                    onboarding step next.
                   </p>
                 </div>
               </div>

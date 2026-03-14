@@ -5,6 +5,7 @@ import {
   getStoredAuthToken,
   getStoredUserId,
   getStoredUserType,
+  hasCompletedCleanerOnboarding,
   restEstimateCleaning,
   storeAuthSession,
 } from "@/lib/restClient";
@@ -65,16 +66,58 @@ test("getPostAuthRedirect routes by signed-in account access", () => {
         background_check_status: "pending",
       },
     }),
-  ).toBe("/profile");
+  ).toBe("/cleaner/application-status");
   expect(
     getPostAuthRedirect({
       user_type: "cleaner",
       cleaner_profile: {
         id: 42,
         background_check_status: "verified",
+        hourly_rate_cents: null,
+        stripe_charges_enabled: false,
+        stripe_payouts_enabled: false,
+      },
+    }),
+  ).toBe("/cleaner/onboarding");
+  expect(
+    getPostAuthRedirect({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
       },
     }),
   ).toBe("/profile");
+});
+
+test("hasCompletedCleanerOnboarding requires hourly rate and Stripe readiness", () => {
+  expect(
+    hasCompletedCleanerOnboarding({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: 6500,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe(true);
+  expect(
+    hasCompletedCleanerOnboarding({
+      user_type: "cleaner",
+      cleaner_profile: {
+        id: 42,
+        background_check_status: "verified",
+        hourly_rate_cents: null,
+        stripe_charges_enabled: true,
+        stripe_payouts_enabled: true,
+      },
+    }),
+  ).toBe(false);
 });
 
 test("restEstimateCleaning rejects successful non-json responses", async () => {
