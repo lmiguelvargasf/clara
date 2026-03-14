@@ -126,16 +126,16 @@ export default function CleanerApplicationStatus() {
         <div className="absolute bottom-[15%] left-[8%] h-28 w-28 rounded-full bg-amber-500/5 blur-[60px] dark:bg-amber-500/10" />
       </div>
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
+      <main className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col items-center px-4 py-10 sm:px-6 sm:py-16">
         <motion.div
           className="flex w-full items-center justify-between"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
-            Cleaner application
-          </p>
+          <h1 className="text-xs font-semibold uppercase tracking-[0.25em] text-teal dark:text-teal-bright">
+            Application status
+          </h1>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             {shouldShowLogout ? (
@@ -274,7 +274,7 @@ export default function CleanerApplicationStatus() {
             </motion.section>
           ) : null}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
