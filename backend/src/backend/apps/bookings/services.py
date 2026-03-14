@@ -343,6 +343,21 @@ class BookingService:
             raise BookingNotFoundError.booking_not_found(booking_id=booking_id)
         return self._serialize_customer_booking(booking)
 
+    async def list_customer_bookings(
+        self, *, customer_user: UserModel
+    ) -> list[BookingSummaryResponse]:
+        customer_profile = self.require_customer_profile(customer_user)
+        rows = await self.db_session.scalars(
+            select(BookingModel)
+            .where(BookingModel.customer_profile_id == customer_profile.id)
+            .order_by(
+                BookingModel.service_date.desc(),
+                BookingModel.start_hour.desc(),
+                BookingModel.id.desc(),
+            )
+        )
+        return [self._serialize_customer_booking(booking) for booking in rows]
+
     async def list_assigned_bookings(
         self, *, cleaner_user: UserModel
     ) -> list[AssignedBookingResponse]:
@@ -358,6 +373,26 @@ class BookingService:
             .order_by(BookingModel.service_date.asc(), BookingModel.start_hour.asc())
         )
         return [self._serialize_assigned_booking(booking) for booking in rows]
+
+    async def get_assigned_booking(
+        self,
+        *,
+        cleaner_user: UserModel,
+        booking_id: int,
+    ) -> AssignedBookingResponse:
+        cleaner_profile = self.require_cleaner_profile(cleaner_user)
+        booking = await self.db_session.scalar(
+            select(BookingModel).where(
+                BookingModel.id == booking_id,
+                BookingModel.cleaner_profile_id == cleaner_profile.id,
+                BookingModel.status.in_(
+                    (BookingStatus.CONFIRMED, BookingStatus.COMPLETED)
+                ),
+            )
+        )
+        if booking is None:
+            raise BookingNotFoundError.booking_not_found(booking_id=booking_id)
+        return self._serialize_assigned_booking(booking)
 
     async def complete_booking(
         self,

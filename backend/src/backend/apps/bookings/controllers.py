@@ -87,6 +87,21 @@ class BookingController(Controller):
         except PaymentOperationError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from None
 
+    @get(path="/me")
+    async def list_my_bookings(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+    ) -> list[BookingSummaryResponse]:
+        users_service = UserService(db_session)
+        db_user = await _require_authenticated_user(request, users_service)
+        try:
+            return await BookingService(db_session).list_customer_bookings(
+                customer_user=db_user
+            )
+        except BookingAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from None
+
     @get(path="/me/{booking_id:int}")
     async def get_my_booking(
         self,
@@ -120,6 +135,25 @@ class BookingController(Controller):
             )
         except BookingAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from None
+
+    @get(path="/assigned/{booking_id:int}")
+    async def get_assigned_booking(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+        booking_id: int = Parameter(title="Booking ID", ge=1),
+    ) -> AssignedBookingResponse:
+        users_service = UserService(db_session)
+        db_user = await _require_authenticated_user(request, users_service)
+        try:
+            return await BookingService(db_session).get_assigned_booking(
+                cleaner_user=db_user,
+                booking_id=booking_id,
+            )
+        except BookingAccessError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from None
+        except BookingNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
 
     @post(path="/{booking_id:int}/complete", status_code=200)
     async def complete_booking(

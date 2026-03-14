@@ -125,6 +125,11 @@ test("loads assigned bookings and marks a confirmed booking completed", async ()
   );
 
   await screen.findByText("Jane Doe");
+  expect(screen.getByText("Please focus on the kitchen.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+    "href",
+    "/bookings/assigned/55",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Mark completed" }));
 

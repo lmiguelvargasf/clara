@@ -12,12 +12,16 @@ import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
 import {
   type RestAvailabilityDisplayDay,
   type RestBookableCleaner,
+  type RestSavedAddress,
   restCreateCheckoutSession,
   restGetAvailabilityDisplay,
   restGetBookableCleaners,
   restGetMe,
+  restGetMySavedAddresses,
   type User,
 } from "@/lib/restClient";
+
+type AddressMode = "saved" | "new";
 
 type BookingFormState = {
   addressInstructions: string;
@@ -111,10 +115,53 @@ function getSelectedDay(
   return days.find((day) => day.date === date) ?? null;
 }
 
+function sortSavedAddresses(
+  addresses: ReadonlyArray<RestSavedAddress>,
+): RestSavedAddress[] {
+  return [...addresses].sort((left, right) => {
+    if (left.is_default === right.is_default) {
+      return left.assignment_id - right.assignment_id;
+    }
+    return left.is_default ? -1 : 1;
+  });
+}
+
+function formatSavedAddress(address: RestSavedAddress): string {
+  const line2 = address.address_line2?.trim();
+  const cityStatePostal = [
+    address.city,
+    [address.state, address.postal_code].filter(Boolean).join(" ").trim(),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return [address.address_line1, line2, cityStatePostal]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function getSavedAddressBadge(label: RestSavedAddress["label"]): string {
+  if (label === "home") {
+    return "Home";
+  }
+  if (label === "work") {
+    return "Work";
+  }
+  return "Other";
+}
+
 export default function NewBookingPage() {
   const { isReady, userId, userType } = useAuthSession();
   const [user, setUser] = useState<User | null>(null);
   const [cleaners, setCleaners] = useState<RestBookableCleaner[]>([]);
+  const [savedAddresses, setSavedAddresses] = useState<RestSavedAddress[]>([]);
+  const [savedAddressesError, setSavedAddressesError] = useState<string | null>(
+    null,
+  );
+  const [addressMode, setAddressMode] = useState<AddressMode>("new");
+  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<
+    number | null
+  >(null);
   const [selectedCleanerId, setSelectedCleanerId] = useState<number | null>(
     null,
   );
@@ -143,6 +190,10 @@ export default function NewBookingPage() {
     if (!userId) {
       setUser(null);
       setCleaners([]);
+      setSavedAddresses([]);
+      setSavedAddressesError(null);
+      setAddressMode("new");
+      setSelectedSavedAddressId(null);
       setSelectedCleanerId(null);
       setAvailabilityDays([]);
       setLoading(false);
@@ -153,15 +204,40 @@ export default function NewBookingPage() {
     let active = true;
     setLoading(true);
     setPageError(null);
+    setSavedAddressesError(null);
 
-    Promise.all([restGetMe(), restGetBookableCleaners()])
-      .then(([currentUser, bookableCleaners]) => {
+    Promise.all([
+      restGetMe(),
+      restGetBookableCleaners(),
+      restGetMySavedAddresses()
+        .then((addresses) => ({
+          addresses,
+          errorMessage: null as string | null,
+        }))
+        .catch((error: unknown) => ({
+          addresses: [] as RestSavedAddress[],
+          errorMessage:
+            error instanceof Error
+              ? error.message
+              : "Unable to load saved addresses.",
+        })),
+    ])
+      .then(([currentUser, bookableCleaners, savedAddressesResult]) => {
         if (!active) {
           return;
         }
 
         setUser(currentUser);
         setCleaners(bookableCleaners);
+        const sortedSavedAddresses = sortSavedAddresses(
+          savedAddressesResult.addresses,
+        );
+        setSavedAddresses(sortedSavedAddresses);
+        setSavedAddressesError(savedAddressesResult.errorMessage);
+        setAddressMode(sortedSavedAddresses.length > 0 ? "saved" : "new");
+        setSelectedSavedAddressId(
+          sortedSavedAddresses[0]?.assignment_id ?? null,
+        );
         setSelectedCleanerId((currentSelectedCleanerId) => {
           if (
             currentSelectedCleanerId &&
@@ -298,10 +374,79 @@ export default function NewBookingPage() {
       setSubmitError(null);
     };
 
+  const selectedSavedAddress =
+    addressMode === "saved"
+      ? (savedAddresses.find(
+          (address) => address.assignment_id === selectedSavedAddressId,
+        ) ?? null)
+      : null;
+  const manualAddressReady =
+    Boolean(formState.addressLine1.trim()) &&
+    Boolean(formState.city.trim()) &&
+    Boolean(formState.state.trim()) &&
+    Boolean(formState.postalCode.trim());
+  const savedAddressReady =
+    Boolean(selectedSavedAddress?.address_line1.trim()) &&
+    Boolean(selectedSavedAddress?.city.trim()) &&
+    Boolean(selectedSavedAddress?.state?.trim()) &&
+    Boolean(selectedSavedAddress?.postal_code?.trim());
+  const isUsingManualAddress =
+    addressMode === "new" || savedAddresses.length === 0;
+  const getAddressPayload = () => {
+    if (addressMode === "saved" && selectedSavedAddress) {
+      return {
+        addressLine1: selectedSavedAddress.address_line1,
+        ...(selectedSavedAddress.address_line2
+          ? { addressLine2: selectedSavedAddress.address_line2 }
+          : {}),
+        city: selectedSavedAddress.city,
+        state: selectedSavedAddress.state ?? "",
+        postalCode: selectedSavedAddress.postal_code ?? "",
+        countryCode: selectedSavedAddress.country_code,
+        ...(selectedSavedAddress.formatted
+          ? { formatted: selectedSavedAddress.formatted }
+          : {}),
+        ...(selectedSavedAddress.address_instructions
+          ? {
+              addressInstructions: selectedSavedAddress.address_instructions,
+            }
+          : {}),
+      };
+    }
+
+    return {
+      addressLine1: formState.addressLine1.trim(),
+      ...(formState.addressLine2.trim()
+        ? { addressLine2: formState.addressLine2.trim() }
+        : {}),
+      city: formState.city.trim(),
+      state: formState.state.trim(),
+      postalCode: formState.postalCode.trim(),
+      countryCode: "US",
+      ...(formState.addressInstructions.trim()
+        ? {
+            addressInstructions: formState.addressInstructions.trim(),
+          }
+        : {}),
+    };
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedCleanerId || !selectedDate || !startHour || !endHour) {
       setSubmitError("Choose a cleaner, a date, and a time window first.");
+      return;
+    }
+
+    if (addressMode === "saved" && !savedAddressReady) {
+      setSubmitError(
+        "Choose a complete saved address or switch to a new address.",
+      );
+      return;
+    }
+
+    if (isUsingManualAddress && !manualAddressReady) {
+      setSubmitError("Add a complete service address before checkout.");
       return;
     }
 
@@ -314,17 +459,7 @@ export default function NewBookingPage() {
         serviceDate: selectedDate,
         startHour: Number(startHour),
         endHour: Number(endHour),
-        addressLine1: formState.addressLine1.trim(),
-        ...(formState.addressLine2.trim()
-          ? { addressLine2: formState.addressLine2.trim() }
-          : {}),
-        city: formState.city.trim(),
-        state: formState.state.trim(),
-        postalCode: formState.postalCode.trim(),
-        countryCode: "US",
-        ...(formState.addressInstructions.trim()
-          ? { addressInstructions: formState.addressInstructions.trim() }
-          : {}),
+        ...getAddressPayload(),
         ...(formState.notes.trim() ? { notes: formState.notes.trim() } : {}),
       });
 
@@ -360,16 +495,34 @@ export default function NewBookingPage() {
     selectedCleaner && durationHours > 0
       ? selectedCleaner.hourly_rate_cents * durationHours
       : 0;
+  const selectedAddressSummary =
+    addressMode === "saved" && selectedSavedAddress
+      ? formatSavedAddress(selectedSavedAddress)
+      : [
+          formState.addressLine1.trim(),
+          formState.addressLine2.trim(),
+          [
+            formState.city.trim(),
+            [formState.state.trim(), formState.postalCode.trim()]
+              .filter(Boolean)
+              .join(" ")
+              .trim(),
+          ]
+            .filter(Boolean)
+            .join(", "),
+        ]
+          .filter(Boolean)
+          .join("\n");
   const isCheckoutDisabled =
     submitting ||
     !selectedCleaner ||
     !selectedDay ||
     !startHour ||
     !endHour ||
-    !formState.addressLine1.trim() ||
-    !formState.city.trim() ||
-    !formState.state.trim() ||
-    !formState.postalCode.trim();
+    !(
+      (addressMode === "saved" && savedAddressReady) ||
+      (isUsingManualAddress && manualAddressReady)
+    );
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -631,105 +784,220 @@ export default function NewBookingPage() {
                   ) : null}
                 </section>
 
-                <section className={panelClasses}>
+                <section id="booking-address-section" className={panelClasses}>
                   <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
                     Step 3
                   </p>
                   <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    Add the service address
+                    Choose the service address
                   </h2>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Clara stores this booking address with the job so the
-                    cleaner gets the exact visit details after payment clears.
+                    Reuse a saved address from your profile or add a new one for
+                    this booking. Clara stores the final address with the job so
+                    the cleaner gets the exact visit details after payment
+                    clears.
                   </p>
 
-                  <div className="mt-8 grid gap-5 sm:grid-cols-2">
-                    <label className="block sm:col-span-2">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Address line 1
-                      </span>
-                      <input
-                        type="text"
-                        value={formState.addressLine1}
-                        onChange={handleInputChange("addressLine1")}
-                        className={inputClasses}
-                      />
-                    </label>
+                  {savedAddressesError ? (
+                    <div className="mt-6">
+                      <ErrorMessage message={savedAddressesError} />
+                    </div>
+                  ) : null}
 
-                    <label className="block sm:col-span-2">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Address line 2
-                      </span>
-                      <input
-                        type="text"
-                        value={formState.addressLine2}
-                        onChange={handleInputChange("addressLine2")}
-                        className={inputClasses}
-                      />
-                    </label>
+                  {savedAddresses.length > 0 ? (
+                    <div className="mt-8 space-y-3">
+                      {savedAddresses.map((address) => {
+                        const checked =
+                          addressMode === "saved" &&
+                          address.assignment_id === selectedSavedAddressId;
+                        return (
+                          <label
+                            key={address.assignment_id}
+                            className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                              checked
+                                ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                                : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="service-address"
+                              checked={checked}
+                              onChange={() => {
+                                setAddressMode("saved");
+                                setSelectedSavedAddressId(
+                                  address.assignment_id,
+                                );
+                                setSubmitError(null);
+                              }}
+                              className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
+                                  {getSavedAddressBadge(address.label)}
+                                </span>
+                                {address.is_default ? (
+                                  <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
+                                    Default
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
+                                {formatSavedAddress(address)}
+                              </p>
+                              {address.address_instructions ? (
+                                <p className="mt-3 text-sm leading-6 text-slate-500">
+                                  {address.address_instructions}
+                                </p>
+                              ) : null}
+                            </div>
+                          </label>
+                        );
+                      })}
 
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        City
-                      </span>
-                      <input
-                        type="text"
-                        value={formState.city}
-                        onChange={handleInputChange("city")}
-                        className={inputClasses}
-                      />
-                    </label>
+                      <label
+                        className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                          addressMode === "new"
+                            ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                            : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="service-address"
+                          checked={addressMode === "new"}
+                          onChange={() => {
+                            setAddressMode("new");
+                            setSelectedSavedAddressId(null);
+                            setSubmitError(null);
+                          }}
+                          className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                        />
+                        <div>
+                          <p className="text-sm font-semibold text-slate-950">
+                            Add a new address
+                          </p>
+                          <p className="mt-2 text-sm leading-6 text-slate-600">
+                            Use a one-off service address without changing your
+                            saved addresses first.
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
+                      No saved addresses yet. Add one below for this booking.
+                    </div>
+                  )}
 
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        State
-                      </span>
-                      <input
-                        type="text"
-                        value={formState.state}
-                        onChange={handleInputChange("state")}
-                        className={inputClasses}
-                      />
-                    </label>
+                  {isUsingManualAddress ? (
+                    <div className="mt-8 border-t border-stone-200 pt-8">
+                      <div className="space-y-3">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                          New address
+                        </p>
+                        <p className="text-sm leading-6 text-slate-600">
+                          Enter the service address for this booking.
+                        </p>
+                      </div>
 
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Postal code
-                      </span>
-                      <input
-                        type="text"
-                        value={formState.postalCode}
-                        onChange={handleInputChange("postalCode")}
-                        className={inputClasses}
-                      />
-                    </label>
+                      <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                        <label className="block sm:col-span-2">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Address line 1
+                          </span>
+                          <input
+                            type="text"
+                            value={formState.addressLine1}
+                            onChange={handleInputChange("addressLine1")}
+                            className={inputClasses}
+                          />
+                        </label>
 
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Country
-                      </span>
-                      <input
-                        type="text"
-                        value="United States"
-                        readOnly={true}
-                        className={`${inputClasses} cursor-not-allowed text-slate-500`}
-                      />
-                    </label>
-                  </div>
+                        <label className="block sm:col-span-2">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Address line 2
+                          </span>
+                          <input
+                            type="text"
+                            value={formState.addressLine2}
+                            onChange={handleInputChange("addressLine2")}
+                            className={inputClasses}
+                          />
+                        </label>
 
-                  <div className="mt-8 grid gap-5">
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Entry or parking notes
-                      </span>
-                      <textarea
-                        value={formState.addressInstructions}
-                        onChange={handleInputChange("addressInstructions")}
-                        rows={3}
-                        className={inputClasses}
-                      />
-                    </label>
+                        <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            City
+                          </span>
+                          <input
+                            type="text"
+                            value={formState.city}
+                            onChange={handleInputChange("city")}
+                            className={inputClasses}
+                          />
+                        </label>
 
+                        <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            State
+                          </span>
+                          <input
+                            type="text"
+                            value={formState.state}
+                            onChange={handleInputChange("state")}
+                            className={inputClasses}
+                          />
+                        </label>
+
+                        <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Postal code
+                          </span>
+                          <input
+                            type="text"
+                            value={formState.postalCode}
+                            onChange={handleInputChange("postalCode")}
+                            className={inputClasses}
+                          />
+                        </label>
+
+                        <label className="block">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Country
+                          </span>
+                          <input
+                            type="text"
+                            value="United States"
+                            readOnly={true}
+                            className={`${inputClasses} cursor-not-allowed text-slate-500`}
+                          />
+                        </label>
+
+                        <label className="block sm:col-span-2">
+                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                            Entry or parking notes
+                          </span>
+                          <textarea
+                            value={formState.addressInstructions}
+                            onChange={handleInputChange("addressInstructions")}
+                            rows={3}
+                            className={inputClasses}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-8 rounded-[24px] border border-teal-100 bg-teal-50/60 px-5 py-5 text-sm leading-6 text-slate-700">
+                      Using the selected saved address for this booking. Switch
+                      to{" "}
+                      <span className="font-semibold">Add a new address</span>{" "}
+                      if you need a one-off location.
+                    </div>
+                  )}
+
+                  <div className="mt-8 grid gap-5 border-t border-stone-200 pt-8">
                     <label className="block">
                       <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                         Booking notes
@@ -836,6 +1104,15 @@ export default function NewBookingPage() {
                     {selectedDay && startHour && endHour
                       ? `${formatDateLabel(selectedDay.date)} · ${formatHour(Number(startHour))} to ${formatHour(Number(endHour))}`
                       : "Choose a date and time"}
+                  </p>
+                </div>
+                <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    Service address
+                  </p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">
+                    {selectedAddressSummary ||
+                      "Choose a saved address or add a new one"}
                   </p>
                 </div>
                 <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">

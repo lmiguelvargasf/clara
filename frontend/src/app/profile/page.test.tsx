@@ -1,10 +1,19 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import ProfilePage from "@/app/profile/page";
 import {
+  restCreateMySavedAddress,
   restGetMe,
   restGetMyProfilePicture,
+  restGetMySavedAddresses,
   restUpdateMe,
+  restUpdateMySavedAddress,
   storeAuthSession,
 } from "@/lib/restClient";
 
@@ -35,6 +44,20 @@ vi.mock("@/features/bookings/CleanerPaymentsSection.client", () => ({
   ),
 }));
 
+vi.mock("@/features/bookings/CustomerBookingsSection.client", () => ({
+  default: ({
+    limit,
+    showViewAllLink,
+  }: {
+    limit?: number;
+    showViewAllLink?: boolean;
+  }) => (
+    <div data-testid="customer-bookings-section">
+      Customer bookings {String(limit)} {String(showViewAllLink)}
+    </div>
+  ),
+}));
+
 vi.mock("@/lib/restClient", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/restClient")>(
@@ -42,15 +65,21 @@ vi.mock("@/lib/restClient", async () => {
     );
   return {
     ...actual,
+    restCreateMySavedAddress: vi.fn(),
     restGetMe: vi.fn(),
+    restGetMySavedAddresses: vi.fn(),
     restGetMyProfilePicture: vi.fn(),
+    restUpdateMySavedAddress: vi.fn(),
     restUpdateMe: vi.fn(),
     restSoftDeleteMe: vi.fn(),
   };
 });
 
+const mockedRestCreateMySavedAddress = vi.mocked(restCreateMySavedAddress);
 const mockedRestGetMe = vi.mocked(restGetMe);
+const mockedRestGetMySavedAddresses = vi.mocked(restGetMySavedAddresses);
 const mockedRestGetMyProfilePicture = vi.mocked(restGetMyProfilePicture);
+const mockedRestUpdateMySavedAddress = vi.mocked(restUpdateMySavedAddress);
 const mockedRestUpdateMe = vi.mocked(restUpdateMe);
 const originalMediaDevices = navigator.mediaDevices;
 
@@ -58,9 +87,13 @@ beforeEach(() => {
   pushMock.mockReset();
   sessionStorage.clear();
   localStorage.clear();
+  mockedRestCreateMySavedAddress.mockReset();
   mockedRestGetMe.mockReset();
+  mockedRestGetMySavedAddresses.mockReset();
   mockedRestGetMyProfilePicture.mockReset();
+  mockedRestUpdateMySavedAddress.mockReset();
   mockedRestUpdateMe.mockReset();
+  mockedRestGetMySavedAddresses.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -106,6 +139,9 @@ test("renders the customer profile with a focused summary rail", async () => {
   expect(
     screen.getByRole("link", { name: "Book a cleaning" }),
   ).toBeInTheDocument();
+  expect(screen.getByTestId("customer-bookings-section")).toHaveTextContent(
+    "Customer bookings 3 true",
+  );
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
 }, 10000);
 
@@ -191,6 +227,211 @@ test("omits a blank phone number when the profile has none on file", async () =>
       lastName: "Doe",
     });
   });
+});
+
+test("shows customer saved addresses and lets the user add one", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: "+15555550123",
+    profile_picture_url: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+  mockedRestGetMySavedAddresses.mockResolvedValue([
+    {
+      assignment_id: 10,
+      label: "home",
+      is_default: true,
+      address_line1: "123 Main St",
+      address_line2: null,
+      city: "New York",
+      state: "NY",
+      postal_code: "10001",
+      country_code: "US",
+      formatted: null,
+      address_instructions: "Buzz apartment 5B.",
+    },
+  ]);
+  mockedRestCreateMySavedAddress.mockResolvedValue({
+    assignment_id: 11,
+    label: "work",
+    is_default: false,
+    address_line1: "500 Market St",
+    address_line2: "Suite 200",
+    city: "New York",
+    state: "NY",
+    postal_code: "10002",
+    country_code: "US",
+    formatted: null,
+    address_instructions: "Front desk can let cleaners in.",
+  });
+
+  render(<ProfilePage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Your Clara profile",
+  });
+
+  expect(
+    screen.getByRole("heading", {
+      name: "Keep a booking-ready address on file",
+    }),
+  ).toBeInTheDocument();
+  expect(await screen.findByText("Buzz apartment 5B.")).toBeInTheDocument();
+  expect(screen.getByText("Default")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Address label"), {
+    target: { value: "work" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 1"), {
+    target: { value: "500 Market St" },
+  });
+  fireEvent.change(screen.getByLabelText("Address line 2"), {
+    target: { value: "Suite 200" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "New York" },
+  });
+  fireEvent.change(screen.getByLabelText("State"), {
+    target: { value: "NY" },
+  });
+  fireEvent.change(screen.getByLabelText("Postal code"), {
+    target: { value: "10002" },
+  });
+  fireEvent.change(screen.getByLabelText("Entry or parking notes"), {
+    target: { value: "Front desk can let cleaners in." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+
+  await waitFor(() => {
+    expect(mockedRestCreateMySavedAddress).toHaveBeenCalledWith({
+      label: "work",
+      addressLine1: "500 Market St",
+      addressLine2: "Suite 200",
+      city: "New York",
+      state: "NY",
+      postalCode: "10002",
+      countryCode: "US",
+      addressInstructions: "Front desk can let cleaners in.",
+      isDefault: false,
+    });
+  });
+
+  expect(await screen.findByText("Address saved.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Front desk can let cleaners in."),
+  ).toBeInTheDocument();
+});
+
+test("lets the customer edit an existing saved address", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue({
+    id: 42,
+    email: "jane@example.com",
+    first_name: "Jane",
+    last_name: "Doe",
+    user_type: "customer",
+    phone_number: "+15555550123",
+    profile_picture_url: null,
+    bio: null,
+    cleaner_profile: null,
+  });
+  mockedRestGetMySavedAddresses.mockResolvedValue([
+    {
+      assignment_id: 10,
+      label: "home",
+      is_default: true,
+      address_line1: "123 Main St",
+      address_line2: null,
+      city: "New York",
+      state: "NY",
+      postal_code: "10001",
+      country_code: "US",
+      formatted: null,
+      address_instructions: "Buzz apartment 5B.",
+    },
+  ]);
+  mockedRestUpdateMySavedAddress.mockResolvedValue({
+    assignment_id: 10,
+    label: "work",
+    is_default: true,
+    address_line1: "456 Park Ave",
+    address_line2: "Floor 8",
+    city: "Brooklyn",
+    state: "NY",
+    postal_code: "11201",
+    country_code: "US",
+    formatted: null,
+    address_instructions: "Check in at the front desk.",
+  });
+
+  render(<ProfilePage />);
+
+  const originalInstructions = await screen.findByText("Buzz apartment 5B.");
+  const addressCard = originalInstructions.closest("article");
+  if (!addressCard) {
+    throw new Error("Expected the saved address card to render.");
+  }
+
+  fireEvent.click(
+    within(addressCard).getByRole("button", { name: "Edit address" }),
+  );
+  fireEvent.change(within(addressCard).getByLabelText("Address label"), {
+    target: { value: "work" },
+  });
+  fireEvent.change(within(addressCard).getByLabelText("Address line 1"), {
+    target: { value: "456 Park Ave" },
+  });
+  fireEvent.change(within(addressCard).getByLabelText("Address line 2"), {
+    target: { value: "Floor 8" },
+  });
+  fireEvent.change(within(addressCard).getByLabelText("City"), {
+    target: { value: "Brooklyn" },
+  });
+  fireEvent.change(within(addressCard).getByLabelText("Postal code"), {
+    target: { value: "11201" },
+  });
+  fireEvent.change(
+    within(addressCard).getByLabelText("Entry or parking notes"),
+    {
+      target: { value: "Check in at the front desk." },
+    },
+  );
+  fireEvent.click(
+    within(addressCard).getByRole("button", { name: "Save changes" }),
+  );
+
+  await waitFor(() => {
+    expect(mockedRestUpdateMySavedAddress).toHaveBeenCalledWith({
+      assignmentId: 10,
+      label: "work",
+      addressLine1: "456 Park Ave",
+      addressLine2: "Floor 8",
+      city: "Brooklyn",
+      state: "NY",
+      postalCode: "11201",
+      countryCode: "US",
+      addressInstructions: "Check in at the front desk.",
+      isDefault: true,
+    });
+  });
+
+  expect(await screen.findByText("Address updated.")).toBeInTheDocument();
+  expect(screen.getByText("Check in at the front desk.")).toBeInTheDocument();
 });
 
 test("submits cleaner phone number and bio updates", async () => {

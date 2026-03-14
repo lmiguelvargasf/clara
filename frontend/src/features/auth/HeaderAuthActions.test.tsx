@@ -60,6 +60,10 @@ test("shows customer quick actions when a customer session exists", async () => 
       screen.getByRole("link", { name: "Book a cleaning" }),
     ).toBeInTheDocument();
   });
+  expect(screen.getByRole("link", { name: "Bookings" })).toHaveAttribute(
+    "href",
+    "/bookings",
+  );
   expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
 });
@@ -86,6 +90,10 @@ test("recovers the user type from the profile endpoint for older sessions", asyn
       screen.getByRole("link", { name: "Book a cleaning" }),
     ).toBeInTheDocument();
   });
+  expect(screen.getByRole("link", { name: "Bookings" })).toHaveAttribute(
+    "href",
+    "/bookings",
+  );
   expect(getStoredUserType()).toBe("customer");
 });
 

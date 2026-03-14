@@ -32,6 +32,12 @@ export default function HeaderAuthActions() {
           {primaryLink.label}
         </Link>
         <Link
+          href="/bookings"
+          className="rounded-full border border-stone-300 bg-white/85 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-white"
+        >
+          Bookings
+        </Link>
+        <Link
           href="/profile"
           className="rounded-full border border-stone-300 bg-white/85 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-white"
         >

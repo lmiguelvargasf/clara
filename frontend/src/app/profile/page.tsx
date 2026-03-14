@@ -11,11 +11,13 @@ import {
   ErrorMessage,
   Toast,
 } from "@/components/ui";
+import CustomerSavedAddressesSection from "@/features/addresses/CustomerSavedAddressesSection.client";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import CleanerAvailabilitySection from "@/features/availability/CleanerAvailabilitySection.client";
 import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.client";
+import CustomerBookingsSection from "@/features/bookings/CustomerBookingsSection.client";
 import { formatCurrency } from "@/lib/formatters";
 import {
   clearStoredAuth,
@@ -770,6 +772,13 @@ export default function ProfilePage() {
                     </div>
                   </section>
                 </form>
+
+                {user.user_type === "customer" ? (
+                  <>
+                    <CustomerBookingsSection limit={3} showViewAllLink={true} />
+                    <CustomerSavedAddressesSection />
+                  </>
+                ) : null}
 
                 {user.user_type === "cleaner" && user.cleaner_profile ? (
                   <>

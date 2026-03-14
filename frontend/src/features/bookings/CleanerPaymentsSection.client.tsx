@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
@@ -21,6 +22,17 @@ type StripeSetupState = "not_started" | "in_progress" | "ready";
 
 const panelClasses =
   "rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8";
+
+function formatAssignedAddress(booking: RestAssignedBooking): string {
+  const line2 = booking.address.address_line2?.trim();
+  return [
+    booking.address.address_line1,
+    line2,
+    `${booking.address.city}, ${booking.address.state} ${booking.address.postal_code}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
 
 function getStripeSetupState(
   cleanerProfile: RestCleanerProfileSummary,
@@ -272,12 +284,31 @@ export default function CleanerPaymentsSection({
                     {formatHour(booking.end_hour)}
                   </p>
                   <p className="mt-2 text-sm leading-6 text-slate-600">
-                    {booking.address.address_line1}, {booking.address.city},{" "}
-                    {booking.address.state} {booking.address.postal_code}
+                    {formatAssignedAddress(booking)}
                   </p>
                   <p className="mt-2 text-sm text-slate-600">
                     Customer: {booking.customer.email}
                   </p>
+                  {booking.address.address_instructions ? (
+                    <div className="mt-4 rounded-[22px] border border-stone-200 bg-white/80 p-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        Entry details
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-slate-700">
+                        {booking.address.address_instructions}
+                      </p>
+                    </div>
+                  ) : null}
+                  {booking.notes ? (
+                    <div className="mt-4 rounded-[22px] border border-stone-200 bg-white/80 p-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        Booking notes
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-slate-700">
+                        {booking.notes}
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="w-full rounded-[24px] border border-stone-200 bg-white p-4 lg:min-w-[18rem] lg:max-w-[18rem]">
@@ -296,12 +327,18 @@ export default function CleanerPaymentsSection({
                   <p className="mt-1 text-sm text-slate-600">
                     Payout: {booking.payout_status ?? "not started"}
                   </p>
+                  <Link
+                    href={`/bookings/assigned/${booking.id}`}
+                    className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100"
+                  >
+                    View details
+                  </Link>
                   {booking.status === "confirmed" ? (
                     <button
                       type="button"
                       onClick={() => handleMarkCompleted(booking.id)}
                       disabled={completingBookingId === booking.id}
-                      className="mt-4 inline-flex w-full justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="mt-3 inline-flex w-full justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {completingBookingId === booking.id
                         ? "Marking completed..."
