@@ -6,7 +6,7 @@ import ThemeToggle from "@/features/onboarding/ThemeToggle";
 
 const navLinks = [
   { href: "/#experience", label: "Experience" },
-  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#why-clara", label: "Why Clara" },
 ] as const;
 
 export default function Header() {

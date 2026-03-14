@@ -18,27 +18,26 @@ import {
 
 type MobileTab = "chat" | "profile";
 
-const processSteps = [
+const trustSignals = [
   {
-    step: "01",
-    title: "Tell Clara about your home",
-    description:
-      "Describe your space, your cleaning needs, and any preferences. Voice or text — your choice.",
-    icon: MicStepIcon,
+    title: "Background-checked cleaners",
+    description: "Every cleaner is vetted and verified before joining Clara.",
+    icon: ShieldIcon,
   },
   {
-    step: "02",
-    title: "Your profile fills itself",
-    description:
-      "Clara picks up your details from the conversation and builds your cleaning profile in real time.",
-    icon: FormStepIcon,
+    title: "Secure payments",
+    description: "Pay by card with encrypted, PCI-compliant checkout.",
+    icon: LockIcon,
   },
   {
-    step: "03",
-    title: "Book a cleaner",
-    description:
-      "Set a password, confirm your info, and you're ready to pick a trusted cleaner near you.",
-    icon: RocketStepIcon,
+    title: "Easy reschedule",
+    description: "Change or cancel bookings anytime — no fees, no hassle.",
+    icon: CalendarIcon,
+  },
+  {
+    title: "Book in minutes",
+    description: "From first message to confirmed booking in under 5 minutes.",
+    icon: ClockIcon,
   },
 ] as const;
 
@@ -346,8 +345,8 @@ export default function OnboardingHome() {
           </div>
         </section>
 
-        {/* ── How it works ── */}
-        <section id="how-it-works" className="px-4 pb-24 pt-8 sm:px-6 lg:px-8">
+        {/* ── Trust band ── */}
+        <section id="why-clara" className="px-4 pb-24 pt-8 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-5xl">
             <motion.div
               className="text-center"
@@ -357,36 +356,35 @@ export default function OnboardingHome() {
               transition={{ duration: 0.6 }}
             >
               <p className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-                How it works
+                Why Clara
               </p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                From conversation to clean home
+                Book with confidence
               </h2>
             </motion.div>
 
-            <div className="mt-12 grid gap-6 sm:grid-cols-3">
-              {processSteps.map((step, i) => (
-                <motion.article
-                  key={step.step}
-                  className="group relative rounded-2xl border border-border bg-surface/60 p-6 backdrop-blur transition hover:border-teal/30 hover:shadow-[0_8px_30px_var(--teal-glow)]"
-                  initial={{ opacity: 0, y: 20 }}
+            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {trustSignals.map((signal, i) => (
+                <motion.div
+                  key={signal.title}
+                  className="flex items-start gap-4 rounded-2xl border border-border bg-surface/60 p-5 backdrop-blur transition hover:border-teal/30"
+                  initial={{ opacity: 0, y: 16 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: i * 0.15 }}
+                  transition={{ duration: 0.4, delay: i * 0.1 }}
                 >
-                  <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-teal/10 text-teal dark:text-teal-bright">
-                    <step.icon />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal/10 text-teal dark:text-teal-bright">
+                    <signal.icon />
                   </div>
-                  <p className="text-xs font-semibold tracking-[0.2em] text-teal dark:text-teal-bright">
-                    {step.step}
-                  </p>
-                  <h3 className="mt-2 text-lg font-semibold tracking-tight">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {step.description}
-                  </p>
-                </motion.article>
+                  <div>
+                    <h3 className="text-sm font-semibold tracking-tight">
+                      {signal.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      {signal.description}
+                    </p>
+                  </div>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -396,23 +394,7 @@ export default function OnboardingHome() {
   );
 }
 
-function MicStepIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      className="h-5 w-5"
-    >
-      <rect x="7" y="2" width="6" height="10" rx="3" />
-      <path d="M4 9a6 6 0 0012 0h-1.5a4.5 4.5 0 01-9 0H4z" />
-      <rect x="9.25" y="15" width="1.5" height="3" rx="0.75" />
-      <rect x="6" y="17.5" width="8" height="1.5" rx="0.75" />
-    </svg>
-  );
-}
-
-function FormStepIcon() {
+function ShieldIcon() {
   return (
     <svg
       aria-hidden="true"
@@ -422,14 +404,14 @@ function FormStepIcon() {
     >
       <path
         fillRule="evenodd"
-        d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm3 1h6v1H7V5zm6 3H7v1h6V8zm-6 3h4v1H7v-1z"
+        d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944zM13.707 8.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
         clipRule="evenodd"
       />
     </svg>
   );
 }
 
-function RocketStepIcon() {
+function LockIcon() {
   return (
     <svg
       aria-hidden="true"
@@ -437,7 +419,45 @@ function RocketStepIcon() {
       fill="currentColor"
       className="h-5 w-5"
     >
-      <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+      <path
+        fillRule="evenodd"
+        d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0zm-3 5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-5 w-5"
+    >
+      <path
+        fillRule="evenodd"
+        d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-5 w-5"
+    >
+      <path
+        fillRule="evenodd"
+        d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+        clipRule="evenodd"
+      />
     </svg>
   );
 }
