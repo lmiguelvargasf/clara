@@ -578,18 +578,14 @@ export default function CleanerSetupOnboarding() {
   );
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-x-hidden text-slate-900 dark:text-foreground">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden text-foreground">
       <div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
       />
 
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
-        <Link
-          href="/"
-          className="flex items-center gap-2"
-          aria-label="Back to home"
-        >
+        <Link href="/" className="flex items-center gap-2">
           <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
             <Image
               src="/favicon.svg"
