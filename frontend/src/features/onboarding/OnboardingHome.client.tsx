@@ -148,7 +148,7 @@ export default function OnboardingHome() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3 }}
             >
-              Home cleaning, simplified
+              Every home has context
             </motion.p>
 
             <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">

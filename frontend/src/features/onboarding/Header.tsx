@@ -24,9 +24,14 @@ export default function Header() {
               className="h-full w-full"
             />
           </div>
-          <span className="font-display text-xl font-semibold tracking-tight text-foreground">
-            Clara
-          </span>
+          <div>
+            <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
+              Clara
+            </p>
+            <p className="text-[11px] font-medium tracking-wide text-muted">
+              Every home has context
+            </p>
+          </div>
         </Link>
 
         <nav className="ml-auto hidden items-center gap-5 lg:flex">
