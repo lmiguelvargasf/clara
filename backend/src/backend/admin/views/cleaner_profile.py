@@ -218,6 +218,9 @@ class CleanerProfileAdminView(ModelView):
     async def is_row_action_allowed(self, request: Request, name: str) -> bool:
         if not await super().is_row_action_allowed(request, name):
             return False
+        if name not in {"confirm_identity", "remove_stripe_connect_account"}:
+            return True
+
         cleaner_profile = await self._get_cleaner_profile_for_request(request)
         if name == "confirm_identity":
             return (
@@ -225,12 +228,10 @@ class CleanerProfileAdminView(ModelView):
                 and cleaner_profile.background_check_status
                 is CleanerBackgroundCheckStatus.PENDING
             )
-        if name == "remove_stripe_connect_account":
-            return (
-                cleaner_profile is not None
-                and cleaner_profile.stripe_account_id is not None
-            )
-        return True
+        return (
+            cleaner_profile is not None
+            and cleaner_profile.stripe_account_id is not None
+        )
 
     async def _remove_cleaner_stripe_account(
         self,

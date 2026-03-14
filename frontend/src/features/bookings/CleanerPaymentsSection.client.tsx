@@ -128,6 +128,11 @@ export default function CleanerPaymentsSection({
       return;
     }
 
+    if (stripeSetupState === "not_started") {
+      redirectToUrl("/cleaner/onboarding");
+      return;
+    }
+
     setConnectLoading(true);
     setConnectError(null);
 
