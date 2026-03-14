@@ -1,89 +1,74 @@
+import Image from "next/image";
 import Link from "next/link";
 
-import AuthShell from "@/features/auth/AuthShell";
-
-const loginOptions = [
-  {
-    href: "/login/customer",
-    label: "Customer login",
-    description:
-      "Booking access, profile updates, and customer account details.",
-    eyebrow: "For customers",
-  },
-  {
-    href: "/login/cleaner",
-    label: "Cleaner login",
-    description:
-      "Application status, cleaner profile updates, and approval progress.",
-    eyebrow: "For cleaners",
-  },
-] as const;
+import LoginForm from "@/features/auth/LoginForm";
+import ThemeToggle from "@/features/onboarding/ThemeToggle";
 
 export default function LoginPage() {
   return (
-    <AuthShell
-      eyebrow="Sign in"
-      title="Choose your Clara login."
-      description="Pick the account access that matches what you need right now: booking as a customer or status updates as a cleaner."
-      highlights={[
-        "Customer access stays focused on booking and account readiness.",
-        "Cleaner access stays focused on applications and profile updates.",
-      ]}
-    >
-      <div className="flex h-full flex-col gap-8 lg:justify-between">
-        <div className="max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">
-            Select access
-          </p>
-          <p className="mt-2 text-sm leading-6 text-slate-600 sm:hidden">
-            Pick customer or cleaner access.
-          </p>
-          <h2 className="mt-3 hidden font-display text-3xl font-semibold tracking-tight text-slate-950 sm:block sm:text-4xl">
-            Go straight to the right account.
-          </h2>
-          <p className="mt-3 hidden text-sm leading-6 text-slate-600 sm:block sm:text-base">
-            Choose the Clara login you already use. New accounts still start
-            from the main site or the cleaner application flow.
-          </p>
-        </div>
-
-        <div className="grid gap-3 sm:gap-4">
-          {loginOptions.map((loginOption) => (
-            <Link
-              key={loginOption.href}
-              href={loginOption.href}
-              className="group rounded-[26px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] transition hover:-translate-y-1 hover:border-teal-300 hover:shadow-[0_28px_70px_rgba(15,34,39,0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 sm:p-6"
-            >
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-800">
-                {loginOption.eyebrow}
-              </p>
-              <div className="mt-3">
-                <h3 className="text-2xl font-semibold tracking-tight text-slate-950 transition group-hover:text-teal-900">
-                  {loginOption.label}
-                </h3>
-              </div>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
-                {loginOption.description}
-              </p>
-            </Link>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-3">
-          <Link
-            href="/#experience"
-            className="font-medium text-slate-700 transition hover:text-slate-950"
-          >
-            New customer? Start on the home page.
-          </Link>
-          <Link
-            href="/cleaners/apply"
-            className="font-medium text-teal-700 transition hover:text-teal-800"
-          >
-            Need cleaner access? Apply here.
-          </Link>
-        </div>
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute -right-24 top-32 h-72 w-72 rounded-full bg-teal-glow/30 blur-3xl" />
+        <div className="absolute -left-16 bottom-24 h-56 w-56 rounded-full bg-teal/10 blur-3xl" />
+        <div className="absolute right-1/4 top-2/3 h-40 w-40 rounded-full bg-amber-500/5 blur-3xl" />
       </div>
-    </AuthShell>
+
+      <header className="relative z-10 flex items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="h-9 w-9 overflow-hidden rounded-xl ring-1 ring-border">
+            <Image
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              width={36}
+              height={36}
+              className="h-full w-full"
+            />
+          </div>
+          <p className="font-display text-xl font-semibold leading-none tracking-tight text-foreground">
+            Clara
+          </p>
+        </Link>
+        <ThemeToggle />
+      </header>
+
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16 sm:px-6">
+        <div className="w-full max-w-[440px]">
+          <div className="rounded-[28px] border border-border bg-surface/80 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur-sm sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal">
+              Welcome back
+            </p>
+            <h1 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
+              Sign in to Clara.
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Bookings, profile updates, and cleaner status in one place.
+            </p>
+
+            <div className="mt-8">
+              <LoginForm
+                submitLabel="Sign in"
+                footer={
+                  <div className="flex flex-col gap-2 text-center text-sm">
+                    <Link
+                      href="/#experience"
+                      className="font-medium text-muted transition hover:text-foreground"
+                    >
+                      New customer? Start on the home page.
+                    </Link>
+                    <Link
+                      href="/cleaners/apply"
+                      className="font-medium text-teal transition hover:text-foreground"
+                    >
+                      Want to clean with Clara? Apply here.
+                    </Link>
+                  </div>
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
