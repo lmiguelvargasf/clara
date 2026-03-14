@@ -1,12 +1,18 @@
 import pytest
+from advanced_alchemy.extensions.litestar import SQLAlchemyAsyncConfig
 from litestar.status_codes import (
     HTTP_200_OK,
     HTTP_400_BAD_REQUEST,
     HTTP_401_UNAUTHORIZED,
     HTTP_429_TOO_MANY_REQUESTS,
+    HTTP_503_SERVICE_UNAVAILABLE,
 )
+from litestar.testing import AsyncTestClient
 
+from backend.application import create_app
+from backend.apps import models as app_models
 from backend.auth.jwt import jwt_auth
+from backend.config.alchemy import build_connection_string, session_config
 
 pytestmark = pytest.mark.unit
 LOGIN_PAYLOAD = {"email": "rate-limit@example.com", "password": "wrong-password"}
@@ -56,3 +62,36 @@ async def test_rate_limit_authenticated(test_client):
             headers=headers,
         )
         assert response.status_code == HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/payments/webhook",
+        "/api/payments/connect-webhook",
+    ],
+)
+async def test_rate_limit_excludes_payment_webhooks(
+    db_schema: None,
+    test_db_name: str,
+    path: str,
+) -> None:
+    config = SQLAlchemyAsyncConfig(
+        connection_string=build_connection_string(db_name=test_db_name),
+        session_config=session_config,
+        metadata=app_models.metadata,
+        create_all=False,
+    )
+    test_app = create_app(
+        use_sqlalchemy_plugin=True,
+        enable_admin=False,
+        alchemy_config_override=config,
+    )
+    async with AsyncTestClient(app=test_app) as client:
+        for _ in range(15):
+            response = await client.post(path, content=b"{}")
+            assert response.status_code in {
+                HTTP_400_BAD_REQUEST,
+                HTTP_503_SERVICE_UNAVAILABLE,
+            }
