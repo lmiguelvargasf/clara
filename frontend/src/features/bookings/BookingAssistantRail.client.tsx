@@ -152,16 +152,16 @@ export default function BookingAssistantRail({
     photoState.estimate?.estimation.estimated_time_minutes;
 
   return (
-    <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
+    <section className="rounded-[30px] border border-border bg-surface/95 p-6 shadow-[0_22px_60px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-[0_22px_60px_rgba(0,0,0,0.28)]">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
             Booking assistant
           </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
             Clara can help narrow the booking.
           </h2>
-          <p className="mt-3 text-sm leading-6 text-slate-600">
+          <p className="mt-3 text-sm leading-6 text-muted">
             Ask for a cleaner match, upload one or several room photos for a
             private estimate, or confirm a recommendation to reuse the same
             checkout flow.
@@ -170,23 +170,23 @@ export default function BookingAssistantRail({
         <span
           className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
             isConnected
-              ? "border-teal-200 bg-teal-50 text-teal-800"
-              : "border-stone-200 bg-white text-slate-500"
+              ? "border-teal/30 bg-teal/10 text-teal dark:text-teal-bright"
+              : "border-border bg-surface text-muted"
           }`}
         >
           {status}
         </span>
       </div>
 
-      <div className="mt-6 rounded-[24px] border border-stone-200 bg-white">
-        <div className="border-b border-stone-200 px-4 py-4">
-          <div className="rounded-[22px] border border-teal-200 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] p-4 shadow-[0_16px_32px_rgba(15,118,110,0.08)]">
+      <div className="mt-6 rounded-[24px] border border-border bg-surface">
+        <div className="border-b border-border px-4 py-4">
+          <div className="rounded-[22px] border border-teal/30 bg-linear-to-b from-teal-light/10 via-surface to-surface p-4 shadow-[0_16px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_16px_32px_rgba(0,0,0,0.22)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
                   Add a room photo for Clara
                 </p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+                <p className="mt-2 text-sm leading-6 text-muted">
                   Upload one or several private room photos here so Clara can
                   analyze the space, explain what service it seems to need, and
                   estimate the booking time before checkout.
@@ -196,7 +196,7 @@ export default function BookingAssistantRail({
                 <button
                   type="button"
                   onClick={() => onPhotoSelected([])}
-                  className="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 transition hover:bg-stone-50"
+                  className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted transition hover:bg-surface-alt hover:text-foreground"
                 >
                   Clear
                 </button>
@@ -205,7 +205,7 @@ export default function BookingAssistantRail({
 
             <label
               htmlFor={inputId}
-              className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-[20px] border border-dashed border-teal-300 bg-white/80 px-4 py-6 text-center transition hover:border-teal-500 hover:bg-white"
+              className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-[20px] border border-dashed border-teal/40 bg-surface/80 px-4 py-6 text-center transition hover:border-teal/60 hover:bg-surface"
             >
               <input
                 id={inputId}
@@ -222,7 +222,7 @@ export default function BookingAssistantRail({
                   {previewUrls.map((preview) => (
                     <div
                       key={`${preview.name}-${preview.url}`}
-                      className="overflow-hidden rounded-[18px] border border-stone-200 bg-stone-50"
+                      className="overflow-hidden rounded-[18px] border border-border bg-surface-alt/80"
                     >
                       {/* biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag */}
                       <img
@@ -233,7 +233,7 @@ export default function BookingAssistantRail({
                           event.currentTarget.classList.add("hidden");
                         }}
                       />
-                      <p className="px-3 py-2 text-sm font-medium text-slate-700">
+                      <p className="px-3 py-2 text-sm font-medium text-foreground">
                         {preview.name}
                       </p>
                     </div>
@@ -241,12 +241,12 @@ export default function BookingAssistantRail({
                 </div>
               ) : (
                 <>
-                  <p className="text-base font-semibold text-slate-950">
+                  <p className="text-base font-semibold text-foreground">
                     {photoFiles.length > 0
                       ? `${photoFiles.length} photos selected`
                       : "Upload room photos"}
                   </p>
-                  <p className="mt-2 text-sm text-slate-500">
+                  <p className="mt-2 text-sm text-muted">
                     JPG, PNG, HEIC, and HEIF are supported.
                   </p>
                 </>
@@ -260,7 +260,7 @@ export default function BookingAssistantRail({
             ) : null}
 
             {photoState.isAnalyzing ? (
-              <p className="mt-4 text-sm text-slate-500">
+              <p className="mt-4 text-sm text-muted">
                 Analyzing {Math.max(photoFiles.length, 1)} room{" "}
                 {Math.max(photoFiles.length, 1) === 1 ? "photo" : "photos"}...
               </p>
@@ -269,31 +269,31 @@ export default function BookingAssistantRail({
             {photoState.estimate ? (
               <div className="mt-4 space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-[18px] border border-stone-200 bg-stone-50/80 p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                       Estimated time
                     </p>
-                    <p className="mt-2 text-lg font-semibold text-slate-950">
+                    <p className="mt-2 text-lg font-semibold text-foreground">
                       {displayedEstimatedTimeMinutes} minutes
                     </p>
-                    <p className="mt-2 text-sm text-slate-600">
+                    <p className="mt-2 text-sm text-muted">
                       {photoState.estimate.analyses.length} cleaning{" "}
                       {photoState.estimate.analyses.length === 1
                         ? "area"
                         : "areas"}{" "}
                       analyzed
                     </p>
-                    <p className="mt-2 text-sm text-slate-500">
+                    <p className="mt-2 text-sm text-muted">
                       {estimatedTimeConfirmed
                         ? "Confirmed for booking."
                         : "Clara will ask whether this duration looks right or should be adjusted."}
                     </p>
                   </div>
-                  <div className="rounded-[18px] border border-stone-200 bg-stone-50/80 p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                       Equipment
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
+                    <p className="mt-2 text-sm leading-6 text-foreground">
                       {photoState.estimate.estimation.special_equipment_needed
                         .length > 0
                         ? photoState.estimate.estimation.special_equipment_needed.join(
@@ -314,19 +314,19 @@ export default function BookingAssistantRail({
                         analysis.clutter_multiplier,
                         analysis.identified_obstacles.join("-"),
                       ].join("|")}
-                      className="rounded-[18px] border border-stone-200 bg-stone-50/80 p-4"
+                      className="rounded-[18px] border border-border bg-surface-alt/80 p-4"
                     >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                         Area {index + 1}
                       </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
+                      <p className="mt-2 text-sm font-semibold text-foreground">
                         {analysis.room_size} {analysis.room_type}
                       </p>
-                      <p className="mt-2 text-sm text-slate-600">
+                      <p className="mt-2 text-sm text-muted">
                         Dirt severity {analysis.dirt_severity}/3 · Clutter{" "}
                         {analysis.clutter_multiplier.toFixed(1)}x
                       </p>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">
+                      <p className="mt-2 text-sm leading-6 text-muted">
                         {analysis.identified_obstacles.length > 0
                           ? analysis.identified_obstacles.join(", ")
                           : "No visible obstacles called out."}
@@ -341,7 +341,7 @@ export default function BookingAssistantRail({
 
         <div className="max-h-80 overflow-y-auto px-4 py-4">
           {messages.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-stone-200 bg-stone-50/80 p-4 text-sm leading-6 text-slate-600">
+            <div className="rounded-[20px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
               Start with a typed or voice prompt like “I need the fastest
               cleaner for a deep kitchen clean under $180.”
             </div>
@@ -357,8 +357,8 @@ export default function BookingAssistantRail({
                     <div
                       className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 ${
                         isAssistant
-                          ? "rounded-tl-md border border-stone-200 bg-stone-50 text-slate-700"
-                          : "rounded-tr-md bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-white"
+                          ? "rounded-tl-md border border-border bg-surface-alt text-foreground"
+                          : "rounded-tr-md bg-linear-to-r from-teal-light to-teal-bright text-white shadow-[0_10px_28px_var(--teal-glow)]"
                       }`}
                     >
                       {message.text}
@@ -371,7 +371,7 @@ export default function BookingAssistantRail({
           <div ref={listBottomRef} />
         </div>
 
-        <div className="border-t border-stone-200 px-4 py-4">
+        <div className="border-t border-border px-4 py-4">
           <div className="flex items-end gap-3">
             <label className="sr-only" htmlFor={`${inputId}-message`}>
               Booking assistant message
@@ -388,7 +388,7 @@ export default function BookingAssistantRail({
               }}
               placeholder="Tell Clara what matters for this booking..."
               rows={2}
-              className="min-h-20 flex-1 resize-none rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white"
+              className="min-h-20 flex-1 resize-none rounded-2xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-teal/40 focus:bg-surface focus:shadow-[0_0_0_2px_var(--teal-glow)]"
             />
             <div className="flex shrink-0 flex-col items-center gap-2">
               <VoiceOrb
@@ -402,7 +402,7 @@ export default function BookingAssistantRail({
                 type="button"
                 onClick={handleSend}
                 disabled={!inputValue.trim()}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-r from-teal-light to-teal-bright text-white shadow-[0_8px_18px_var(--teal-glow)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 aria-label="Send booking assistant message"
               >
                 <svg
@@ -420,26 +420,26 @@ export default function BookingAssistantRail({
             <span
               className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${
                 isVoiceActive
-                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                  ? "border-rose-400/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
                   : isAssistantSpeaking
-                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                    : "border-stone-200 bg-white text-slate-500"
+                    ? "border-amber-400/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                    : "border-border bg-surface text-muted"
               }`}
             >
               {conversationLabel}
             </span>
-            <p className="text-xs text-slate-500">{conversationHint}</p>
+            <p className="text-xs text-muted">{conversationHint}</p>
           </div>
         </div>
       </div>
 
-      <div className="mt-6 rounded-[24px] border border-stone-200 bg-white p-4">
+      <div className="mt-6 rounded-[24px] border border-border bg-surface p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
               Service address
             </p>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-muted">
               Clara can switch between your saved addresses here and should
               confirm the final address before checkout starts.
             </p>
@@ -447,8 +447,8 @@ export default function BookingAssistantRail({
           <span
             className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
               serviceAddressConfirmed
-                ? "border-teal-200 bg-teal-50 text-teal-800"
-                : "border-amber-200 bg-amber-50 text-amber-800"
+                ? "border-teal/30 bg-teal/10 text-teal dark:text-teal-bright"
+                : "border-amber-400/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
             }`}
           >
             {serviceAddressConfirmed ? "Confirmed" : "Needs confirmation"}
@@ -467,27 +467,27 @@ export default function BookingAssistantRail({
                   onClick={() => onSelectSavedAddress(address.assignment_id)}
                   className={`w-full rounded-[20px] border p-4 text-left transition ${
                     isSelected
-                      ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                      : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                      ? "border-teal/50 bg-linear-to-b from-teal-light/10 via-surface to-surface shadow-[0_18px_40px_var(--teal-glow)]"
+                      : "border-border bg-surface-alt/70 hover:border-teal/30 hover:bg-surface"
                   }`}
                   aria-pressed={isSelected}
                   aria-label={`Use ${address.label} address`}
                 >
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-700">
+                    <span className="rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground">
                       {address.label}
                     </span>
                     {address.is_default ? (
-                      <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-800">
+                      <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-800 dark:text-amber-300">
                         Default
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">
+                  <p className="mt-3 whitespace-pre-line text-sm leading-6 text-foreground">
                     {address.summary}
                   </p>
                   {address.address_instructions ? (
-                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                    <p className="mt-2 text-sm leading-6 text-muted">
                       {address.address_instructions}
                     </p>
                   ) : null}
@@ -496,14 +496,14 @@ export default function BookingAssistantRail({
             })}
           </div>
         ) : (
-          <div className="mt-4 rounded-[20px] border border-dashed border-stone-200 bg-stone-50/80 p-4 text-sm leading-6 text-slate-600">
+          <div className="mt-4 rounded-[20px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
             No saved addresses are available yet. Use the manual form if you
             need to enter a new service address.
           </div>
         )}
 
         {usingManualAddress ? (
-          <p className="mt-4 text-sm leading-6 text-slate-500">
+          <p className="mt-4 text-sm leading-6 text-muted">
             A new address from the manual form is currently selected. Clara can
             still switch back to one of your saved addresses here.
           </p>
@@ -512,10 +512,10 @@ export default function BookingAssistantRail({
         <p
           className={`mt-4 text-sm leading-6 ${
             !hasServiceAddress
-              ? "text-slate-500"
+              ? "text-muted"
               : serviceAddressConfirmed
-                ? "text-teal-700"
-                : "text-amber-800"
+                ? "text-teal dark:text-teal-bright"
+                : "text-amber-800 dark:text-amber-300"
           }`}
         >
           {!hasServiceAddress
@@ -529,10 +529,10 @@ export default function BookingAssistantRail({
       <div className="mt-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
               Recommended matches
             </p>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-muted">
               Clara ranks up to three options across fit, budget, and speed.
             </p>
           </div>
@@ -540,7 +540,7 @@ export default function BookingAssistantRail({
             <button
               type="button"
               onClick={onClearError}
-              className="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 transition hover:bg-stone-50"
+              className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted transition hover:bg-surface-alt hover:text-foreground"
             >
               Clear error
             </button>
@@ -554,7 +554,7 @@ export default function BookingAssistantRail({
         ) : null}
 
         {recommendations.length === 0 ? (
-          <div className="mt-4 rounded-[24px] border border-dashed border-stone-200 bg-stone-50/80 p-4 text-sm leading-6 text-slate-600">
+          <div className="mt-4 rounded-[24px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
             Recommendations appear here after Clara has enough context from your
             message, selected time, or room photo estimate.
           </div>
@@ -570,38 +570,38 @@ export default function BookingAssistantRail({
                   onClick={() => onRecommendationSelected(recommendation)}
                   className={`w-full rounded-[24px] border p-4 text-left transition ${
                     isSelected
-                      ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                      : "border-stone-200 bg-white hover:border-teal-300 hover:bg-stone-50"
+                      ? "border-teal/50 bg-linear-to-b from-teal-light/10 via-surface to-surface shadow-[0_18px_40px_var(--teal-glow)]"
+                      : "border-border bg-surface hover:border-teal/30 hover:bg-surface-alt/70"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
                         {buildRecommendationTitle(recommendation.label)}
                       </p>
-                      <h3 className="mt-2 text-lg font-semibold text-slate-950">
+                      <h3 className="mt-2 text-lg font-semibold text-foreground">
                         {recommendation.cleaner_first_name}{" "}
                         {recommendation.cleaner_last_name}
                       </h3>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-semibold text-slate-950">
+                      <p className="text-sm font-semibold text-foreground">
                         {formatCurrency(
                           recommendation.total_amount_cents,
                           recommendation.currency,
                         )}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted">
                         {formatRating(recommendation.average_rating)}
                       </p>
                     </div>
                   </div>
-                  <p className="mt-3 text-sm text-slate-700">
+                  <p className="mt-3 text-sm text-foreground">
                     {formatDateLabel(recommendation.service_date)} ·{" "}
                     {formatHour(recommendation.start_hour)} to{" "}
                     {formatHour(recommendation.end_hour)}
                   </p>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-1 text-sm text-muted">
                     {recommendation.rationale}
                   </p>
                 </button>

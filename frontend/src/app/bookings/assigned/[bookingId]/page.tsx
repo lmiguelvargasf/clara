@@ -243,11 +243,11 @@ export default function AssignedBookingDetailPage() {
                   Booking notes
                 </h2>
                 {booking.mission_brief ? (
-                  <div className="mt-4 rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <div className="mt-4 rounded-[24px] border border-border bg-surface-alt/80 p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                       Mission brief
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
+                    <p className="mt-2 text-sm leading-6 text-foreground">
                       {booking.mission_brief}
                     </p>
                   </div>

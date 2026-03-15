@@ -106,6 +106,10 @@ class BookingAssistantProtocolError(ValueError):
         return cls(f"Unsupported message type: {message_type!r}.")
 
     @classmethod
+    def unsupported_draft_field(cls, key: str) -> Self:
+        return cls(f"Unsupported draft field: {key!r}.")
+
+    @classmethod
     def field_must_be_string(cls, key: str) -> Self:
         return cls(f"Message field '{key}' must be a string.")
 
@@ -226,7 +230,7 @@ def _parse_draft_patch(payload: Mapping[str, object]) -> BookingAssistantDraftPa
                 raise BookingAssistantProtocolError.field_must_be_object(f"draft.{key}")
             parsed[key] = [_parse_saved_address_option(item) for item in value]
             continue
-        raise BookingAssistantProtocolError.unsupported_message_type(f"draft.{key}")
+        raise BookingAssistantProtocolError.unsupported_draft_field(f"draft.{key}")
     return cast(BookingAssistantDraftPatch, parsed)
 
 

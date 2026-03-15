@@ -619,6 +619,7 @@ export function useBookingAssistantLive(
       if (socket.readyState === WebSocket.CLOSING) {
         return;
       }
+      stopConversation();
       scheduleReconnect();
       setErrorMessage("WebSocket error while communicating with Clara.");
     };
@@ -628,10 +629,9 @@ export function useBookingAssistantLive(
         return;
       }
       clearKeepaliveInterval();
-      resetAssistantAudioPlayback();
+      stopConversation();
       setIsConnected(false);
       if (!shouldReconnectRef.current) {
-        stopVoice();
         setStatus("closed");
         return;
       }
@@ -663,7 +663,7 @@ export function useBookingAssistantLive(
     resetAssistantAudioPlayback,
     scheduleReconnect,
     socketGeneration,
-    stopVoice,
+    stopConversation,
   ]);
 
   useEffect(

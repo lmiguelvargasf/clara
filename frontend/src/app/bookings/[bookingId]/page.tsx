@@ -119,6 +119,12 @@ export default function BookingDetailPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoErrorMessage, setPhotoErrorMessage] = useState<string | null>(
+    null,
+  );
+  const [photoStatus, setPhotoStatus] = useState<
+    "error" | "idle" | "loaded" | "loading"
+  >("idle");
 
   const bookingId = Number(params.bookingId);
   const checkoutBanner = getCheckoutBanner(searchParams.get("checkout"));
@@ -178,11 +184,15 @@ export default function BookingDetailPage() {
   useEffect(() => {
     if (!booking?.has_private_photo) {
       setPhotoUrl(null);
+      setPhotoErrorMessage(null);
+      setPhotoStatus("idle");
       return;
     }
 
     let active = true;
     let objectUrl = "";
+    setPhotoStatus("loading");
+    setPhotoErrorMessage(null);
 
     restGetMyBookingPhoto(booking.id)
       .then((blob) => {
@@ -191,12 +201,15 @@ export default function BookingDetailPage() {
         }
         objectUrl = URL.createObjectURL(blob);
         setPhotoUrl(objectUrl);
+        setPhotoStatus("loaded");
       })
       .catch(() => {
         if (!active) {
           return;
         }
         setPhotoUrl(null);
+        setPhotoErrorMessage("Unable to load the private booking photo.");
+        setPhotoStatus("error");
       });
 
     return () => {
@@ -352,41 +365,41 @@ export default function BookingDetailPage() {
               </section>
 
               {booking.mission_brief || booking.cleaning_estimate ? (
-                <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                <section className="rounded-[32px] border border-border bg-surface p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8 dark:shadow-[0_20px_55px_rgba(0,0,0,0.28)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
                     Cleaning brief
                   </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
                     Mission brief
                   </h2>
                   {booking.mission_brief ? (
-                    <p className="mt-4 text-sm leading-6 text-slate-700">
+                    <p className="mt-4 text-sm leading-6 text-foreground">
                       {booking.mission_brief}
                     </p>
                   ) : null}
                   {booking.cleaning_estimate ? (
                     <div className="mt-6 grid gap-4 md:grid-cols-2">
-                      <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-[24px] border border-border bg-surface-alt/80 p-5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                           Estimate
                         </p>
-                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                        <p className="mt-2 text-sm leading-6 text-foreground">
                           {formatEstimateLabel(booking)}
                         </p>
-                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                        <p className="mt-2 text-sm leading-6 text-muted">
                           Dirt severity:{" "}
                           {booking.cleaning_estimate.analysis.dirt_severity}
                         </p>
-                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                        <p className="mt-2 text-sm leading-6 text-muted">
                           Areas analyzed:{" "}
                           {booking.cleaning_estimate.analyses.length}
                         </p>
                       </div>
-                      <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-[24px] border border-border bg-surface-alt/80 p-5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                           Equipment
                         </p>
-                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                        <p className="mt-2 text-sm leading-6 text-foreground">
                           {booking.cleaning_estimate.estimation
                             .special_equipment_needed.length > 0
                             ? booking.cleaning_estimate.estimation.special_equipment_needed.join(
@@ -394,7 +407,7 @@ export default function BookingDetailPage() {
                               )
                             : "No special equipment suggested."}
                         </p>
-                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                        <p className="mt-2 text-sm leading-6 text-muted">
                           Obstacles: {getEstimateObstacles(booking)}
                         </p>
                       </div>
@@ -404,18 +417,18 @@ export default function BookingDetailPage() {
               ) : null}
 
               {booking.has_private_photo ? (
-                <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                <section className="rounded-[32px] border border-border bg-surface p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8 dark:shadow-[0_20px_55px_rgba(0,0,0,0.28)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
                     Private photo
                   </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
                     Uploaded room reference
                   </h2>
-                  <p className="mt-4 text-sm leading-6 text-slate-600">
+                  <p className="mt-4 text-sm leading-6 text-muted">
                     This photo stays customer-private and is not shown to the
                     cleaner.
                   </p>
-                  <div className="mt-6 overflow-hidden rounded-[24px] border border-stone-200 bg-stone-50/70">
+                  <div className="mt-6 overflow-hidden rounded-[24px] border border-border bg-surface-alt/80">
                     {photoUrl ? (
                       // biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag
                       <img
@@ -423,8 +436,17 @@ export default function BookingDetailPage() {
                         alt="Private room reference"
                         className="h-80 w-full object-cover"
                       />
+                    ) : photoStatus === "error" ? (
+                      <div className="px-6 py-6">
+                        <ErrorMessage
+                          message={
+                            photoErrorMessage ??
+                            "Unable to load the private booking photo."
+                          }
+                        />
+                      </div>
                     ) : (
-                      <div className="flex h-48 items-center justify-center px-6 text-center text-sm text-slate-500">
+                      <div className="flex h-48 items-center justify-center px-6 text-center text-sm text-muted">
                         Loading the private booking photo...
                       </div>
                     )}
