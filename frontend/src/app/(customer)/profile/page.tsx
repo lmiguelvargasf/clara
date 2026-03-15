@@ -338,8 +338,8 @@ export default function ProfilePage() {
             </h2>
           </div>
 
-          <div className="mt-5 flex items-center justify-between">
-            <div>
+          <div className="-m-5 mt-4 flex items-stretch sm:-m-6 sm:mt-4">
+            <div className="flex flex-1 flex-col justify-center p-5 sm:p-6">
               <p className="text-sm text-muted">
                 This photo is shown on your bookings and profile.
               </p>
@@ -387,13 +387,13 @@ export default function ProfilePage() {
                 <Image
                   src={picSrc}
                   alt={`${displayName || user.email} profile`}
-                  width={80}
-                  height={80}
+                  width={128}
+                  height={128}
                   unoptimized
-                  className="h-20 w-20 rounded-2xl object-cover ring-1 ring-border"
+                  className="h-full w-28 rounded-r-2xl object-cover sm:w-32"
                 />
               ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white">
+                <div className="flex h-full w-28 items-center justify-center rounded-r-2xl bg-linear-to-br from-teal-light to-teal-bright text-2xl font-semibold text-white sm:w-32">
                   {getMonogram(user, formState)}
                 </div>
               )}
