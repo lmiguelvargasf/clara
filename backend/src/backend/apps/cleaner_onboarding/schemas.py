@@ -15,6 +15,7 @@ class CleanerOnboardingUpload(Protocol):
 class CleanerOnboardingAssetKind(StrEnum):
     IDENTITY_DOCUMENT = "identity-document"
     PROFILE_PICTURE = "profile-picture"
+    BOOKING_PHOTO = "booking-photo"
 
 
 @dataclass(slots=True)

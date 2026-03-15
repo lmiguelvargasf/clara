@@ -19,6 +19,7 @@ export type RestBookableCleaner = {
   profile_picture_url: string | null;
   hourly_rate_cents: number;
   currency: string;
+  average_rating: number | null;
 };
 
 export type RestBookingStatus =
@@ -102,6 +103,9 @@ export type RestBookingSummary = {
   platform_fee_cents: number;
   cleaner_payout_cents: number;
   notes: string | null;
+  mission_brief: string | null;
+  cleaning_estimate: CleaningEstimateResponse | null;
+  has_private_photo: boolean;
   address: RestBookingAddress;
   cleaner: RestBookingCleanerSummary;
   payment_status: RestPaymentStatus | null;
@@ -121,6 +125,7 @@ export type RestAssignedBooking = {
   platform_fee_cents: number;
   cleaner_payout_cents: number;
   notes: string | null;
+  mission_brief: string | null;
   address: RestBookingAddress;
   customer: RestBookingCustomerSummary;
   payment_status: RestPaymentStatus | null;
@@ -238,6 +243,7 @@ export type CleaningEstimateEstimation = {
 
 export type CleaningEstimateResponse = {
   analysis: CleaningEstimateAnalysis;
+  analyses: CleaningEstimateAnalysis[];
   estimation: CleaningEstimateEstimation;
 };
 
@@ -653,7 +659,51 @@ export async function restCreateCheckoutSession(input: {
   formatted?: string;
   addressInstructions?: string;
   notes?: string;
+  photo?: File | null;
+  photos?: ReadonlyArray<File>;
 }): Promise<{ booking_id: number; checkout_url: string }> {
+  const photoFiles =
+    input.photos?.filter((file) => file instanceof File) ??
+    (input.photo ? [input.photo] : []);
+
+  if (photoFiles.length > 0) {
+    const formData = new FormData();
+    formData.set("cleaner_id", String(input.cleanerId));
+    formData.set("service_date", input.serviceDate);
+    formData.set("start_hour", String(input.startHour));
+    formData.set("end_hour", String(input.endHour));
+    formData.set("address_line1", input.addressLine1);
+    if (input.addressLine2) {
+      formData.set("address_line2", input.addressLine2);
+    }
+    formData.set("city", input.city);
+    formData.set("state", input.state);
+    formData.set("postal_code", input.postalCode);
+    if (input.countryCode) {
+      formData.set("country_code", input.countryCode);
+    }
+    if (input.formatted) {
+      formData.set("formatted", input.formatted);
+    }
+    if (input.addressInstructions) {
+      formData.set("address_instructions", input.addressInstructions);
+    }
+    if (input.notes) {
+      formData.set("notes", input.notes);
+    }
+    if (photoFiles.length === 1) {
+      formData.set("photo", photoFiles[0]);
+    } else {
+      photoFiles.forEach((photo, index) => {
+        formData.set(`photo_${index}`, photo);
+      });
+    }
+    return restRequest("/bookings/checkout-session", {
+      method: "POST",
+      body: formData,
+    });
+  }
+
   return restRequest("/bookings/checkout-session", {
     method: "POST",
     body: JSON.stringify({
@@ -684,6 +734,40 @@ export async function restGetMyBooking(
   bookingId: number,
 ): Promise<RestBookingSummary> {
   return restRequest(`/bookings/me/${encodeURIComponent(String(bookingId))}`);
+}
+
+export async function restGetMyBookingPhoto(bookingId: number): Promise<Blob> {
+  const headers = new Headers();
+  const token = getStoredAuthToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(
+    `${normalizedRestEndpoint}/bookings/me/${encodeURIComponent(String(bookingId))}/photo`,
+    {
+      headers,
+    },
+  );
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearStoredAuth();
+      throw new Error("Session expired. Please log in again.");
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const payload = (await response.json()) as { detail?: unknown };
+      if (typeof payload.detail === "string") {
+        throw new Error(payload.detail);
+      }
+    }
+
+    throw new Error("Unable to load booking photo.");
+  }
+
+  return response.blob();
 }
 
 export async function restGetAssignedBookings(): Promise<
@@ -911,10 +995,27 @@ export async function restGetUsersPage(params: {
 }
 
 export async function restEstimateCleaning(input: {
-  image: File;
+  image?: File | null;
+  images?: ReadonlyArray<File>;
 }): Promise<CleaningEstimateResult> {
+  const imageFiles =
+    input.images?.filter((file) => file instanceof File) ??
+    (input.image ? [input.image] : []);
+  if (imageFiles.length === 0) {
+    throw new CleaningEstimateRequestError("Image file is required.", {
+      backendStatusCode: 400,
+      geminiStatusCode: null,
+    });
+  }
+
   const formData = new FormData();
-  formData.append("image", input.image);
+  if (imageFiles.length === 1) {
+    formData.append("image", imageFiles[0]);
+  } else {
+    imageFiles.forEach((image, index) => {
+      formData.append(`image_${index}`, image);
+    });
+  }
 
   const response = await fetch(`${normalizedRestEndpoint}/estimate-cleaning`, {
     method: "POST",

@@ -3,6 +3,7 @@ import datetime
 from msgspec import Struct
 
 from backend.apps.bookings.models import BookingStatus
+from backend.apps.cleaning_estimator.schemas import CleaningEstimateResponse
 from backend.apps.payments.models import PaymentStatus, PayoutStatus
 
 
@@ -14,6 +15,7 @@ class BookableCleanerResponse(Struct, kw_only=True):
     profile_picture_url: str | None
     hourly_rate_cents: int
     currency: str
+    average_rating: float | None = None
 
 
 class BookingCheckoutSessionRequest(Struct, kw_only=True):
@@ -78,6 +80,9 @@ class BookingSummaryResponse(Struct, kw_only=True):
     notes: str | None
     address: BookingAddressSummary
     cleaner: BookingCleanerSummary
+    mission_brief: str | None = None
+    cleaning_estimate: CleaningEstimateResponse | None = None
+    has_private_photo: bool = False
     payment_status: PaymentStatus | None = None
     payout_status: PayoutStatus | None = None
 
@@ -97,5 +102,6 @@ class AssignedBookingResponse(Struct, kw_only=True):
     notes: str | None
     address: BookingAddressSummary
     customer: BookingCustomerSummary
+    mission_brief: str | None = None
     payment_status: PaymentStatus | None = None
     payout_status: PayoutStatus | None = None

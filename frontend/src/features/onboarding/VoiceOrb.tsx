@@ -6,6 +6,8 @@ type VoiceOrbProps = {
   isActive: boolean;
   onClick: () => void;
   size?: "lg" | "sm";
+  activeLabel?: string;
+  inactiveLabel?: string;
 };
 
 const ringConfigs = [
@@ -18,6 +20,8 @@ export default function VoiceOrb({
   isActive,
   onClick,
   size = "lg",
+  activeLabel = "Stop voice input",
+  inactiveLabel = "Start voice input",
 }: VoiceOrbProps) {
   const isLarge = size === "lg";
   const containerSize = isLarge ? "w-48 h-48 sm:w-64 sm:h-64" : "w-12 h-12";
@@ -29,7 +33,7 @@ export default function VoiceOrb({
       type="button"
       onClick={onClick}
       className={`group relative inline-flex items-center justify-center ${containerSize}`}
-      aria-label={isActive ? "Stop voice input" : "Start voice input"}
+      aria-label={isActive ? activeLabel : inactiveLabel}
     >
       {ringConfigs.map((ring, i) => (
         <motion.span

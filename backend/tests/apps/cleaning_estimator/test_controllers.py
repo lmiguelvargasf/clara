@@ -23,16 +23,18 @@ from backend.apps.cleaning_estimator.services import (
 
 
 def build_cleaning_estimate() -> CleaningEstimateResponse:
+    analysis = CleaningAnalysis(
+        room_type="kitchen",
+        room_size="medium",
+        dirt_severity=2,
+        clutter_multiplier=1.2,
+        identified_obstacles=["dishes_in_sink", "items_on_floor"],
+    )
     return CleaningEstimateResponse(
-        analysis=CleaningAnalysis(
-            room_type="kitchen",
-            room_size="medium",
-            dirt_severity=2,
-            clutter_multiplier=1.2,
-            identified_obstacles=["dishes_in_sink", "items_on_floor"],
-        ),
+        analysis=analysis,
+        analyses=[analysis],
         estimation=CleaningEstimation(
-            estimated_time_minutes=75,
+            estimated_time_minutes=60,
             special_equipment_needed=["heavy_duty_degreaser"],
         ),
     )
@@ -54,7 +56,7 @@ async def test_estimate_cleaning_returns_model_output(
     estimate = build_cleaning_estimate()
     estimate_mock = mocker.patch.object(
         CleaningEstimatorService,
-        "estimate_from_upload",
+        "estimate_from_uploads",
         mocker.AsyncMock(
             return_value=CleaningEstimateResult(
                 estimate=estimate,
@@ -78,12 +80,50 @@ async def test_estimate_cleaning_returns_model_output(
             "clutter_multiplier": 1.2,
             "identified_obstacles": ["dishes_in_sink", "items_on_floor"],
         },
+        "analyses": [
+            {
+                "room_type": "kitchen",
+                "room_size": "medium",
+                "dirt_severity": 2,
+                "clutter_multiplier": 1.2,
+                "identified_obstacles": ["dishes_in_sink", "items_on_floor"],
+            }
+        ],
         "estimation": {
-            "estimated_time_minutes": 75,
+            "estimated_time_minutes": 60,
             "special_equipment_needed": ["heavy_duty_degreaser"],
         },
     }
     assert estimate_mock.await_count == 1
+
+
+async def test_estimate_cleaning_accepts_multiple_images(
+    test_client: AsyncTestClient[Litestar],
+    mocker,
+) -> None:
+    estimate_mock = mocker.patch.object(
+        CleaningEstimatorService,
+        "estimate_from_uploads",
+        mocker.AsyncMock(
+            return_value=CleaningEstimateResult(
+                estimate=build_cleaning_estimate(),
+                gemini_status_code=200,
+            )
+        ),
+    )
+
+    response = await test_client.post(
+        "/api/estimate-cleaning",
+        files=[
+            ("image_0", ("kitchen.jpg", b"fake-image-one", "image/jpeg")),
+            ("image_1", ("office.jpg", b"fake-image-two", "image/jpeg")),
+        ],
+    )
+
+    assert response.status_code == HTTP_200_OK
+    assert estimate_mock.await_count == 1
+    uploads = estimate_mock.await_args.kwargs["uploads"]
+    assert [upload.filename for upload in uploads] == ["kitchen.jpg", "office.jpg"]
 
 
 async def test_estimate_cleaning_returns_503_for_configuration_errors(
@@ -92,7 +132,7 @@ async def test_estimate_cleaning_returns_503_for_configuration_errors(
 ) -> None:
     mocker.patch.object(
         CleaningEstimatorService,
-        "estimate_from_upload",
+        "estimate_from_uploads",
         mocker.AsyncMock(
             side_effect=CleaningEstimatorConfigurationError.missing_api_key()
         ),
@@ -116,7 +156,7 @@ async def test_estimate_cleaning_includes_gemini_status_on_parse_errors(
 ) -> None:
     mocker.patch.object(
         CleaningEstimatorService,
-        "estimate_from_upload",
+        "estimate_from_uploads",
         mocker.AsyncMock(
             side_effect=CleaningEstimatorResponseError.invalid_model_response(
                 gemini_status_code=200
@@ -157,7 +197,7 @@ async def test_estimate_cleaning_closes_form_data(
     )
     mocker.patch.object(
         CleaningEstimatorService,
-        "estimate_from_upload",
+        "estimate_from_uploads",
         mocker.AsyncMock(
             return_value=CleaningEstimateResult(
                 estimate=estimate,

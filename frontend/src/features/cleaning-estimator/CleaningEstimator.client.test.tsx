@@ -48,6 +48,15 @@ test("submits the selected image and renders formatted json", async () => {
         clutter_multiplier: 1.2,
         identified_obstacles: ["dishes_in_sink"],
       },
+      analyses: [
+        {
+          room_type: "kitchen",
+          room_size: "medium",
+          dirt_severity: 2,
+          clutter_multiplier: 1.2,
+          identified_obstacles: ["dishes_in_sink"],
+        },
+      ],
       estimation: {
         estimated_time_minutes: 120,
         special_equipment_needed: ["degreaser"],
