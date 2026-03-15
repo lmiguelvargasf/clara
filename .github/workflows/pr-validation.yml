@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       issues: write
     steps:
       - uses: actions/checkout@v6
@@ -86,6 +86,7 @@ jobs:
 
       - name: Comment on large PR
         if: ${{ steps.pr_size.outputs.is_large == 'true' }}
+        continue-on-error: true
         uses: actions/github-script@v8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
