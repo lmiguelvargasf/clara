@@ -210,7 +210,7 @@ test("navigates through all wizard steps", async () => {
   await navigateToStep("Get paid");
 
   expect(
-    screen.getByRole("button", { name: "Save and continue to Stripe" }),
+    screen.getByRole("button", { name: "Continue to Stripe" }),
   ).toBeInTheDocument();
 });
 
@@ -253,9 +253,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
     target: { value: "94110" },
   });
 
-  fireEvent.click(
-    screen.getByRole("button", { name: "Save and continue to Stripe" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Continue to Stripe" }));
 
   await waitFor(() => {
     expect(mockedRestUpdateMe).toHaveBeenCalledWith(
@@ -287,7 +285,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
   });
   expect(replaceMock).not.toHaveBeenCalledWith("/profile");
   expect(
-    screen.queryByRole("button", { name: "Save and continue to Stripe" }),
+    screen.queryByRole("button", { name: "Continue to Stripe" }),
   ).not.toBeInTheDocument();
 
   resolveConnectOnboarding?.({
@@ -329,9 +327,7 @@ test("shows inline Stripe field validation and focuses the first missing payout 
 
   await navigateToStep("Get paid");
 
-  fireEvent.click(
-    screen.getByRole("button", { name: "Save and continue to Stripe" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Continue to Stripe" }));
 
   const monthSelect = screen.getByRole("combobox", { name: "Month" });
   expect(monthSelect).toHaveFocus();
@@ -370,9 +366,7 @@ test("blocks underage date of birth before calling Stripe onboarding", async () 
     target: { value: "94110" },
   });
 
-  fireEvent.click(
-    screen.getByRole("button", { name: "Save and continue to Stripe" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Continue to Stripe" }));
 
   expect(
     await screen.findAllByText(
@@ -414,7 +408,7 @@ test("redirects cleaners with a saved rate back to the profile even if Stripe is
     screen.queryByRole("combobox", { name: "Month" }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Save and continue to Stripe" }),
+    screen.queryByRole("button", { name: "Continue to Stripe" }),
   ).not.toBeInTheDocument();
 });
 

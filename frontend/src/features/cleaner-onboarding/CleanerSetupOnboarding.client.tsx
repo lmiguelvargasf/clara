@@ -321,7 +321,7 @@ function getSelectClasses(hasError: boolean): string {
     "bg-[image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E\")]",
     "pr-10",
     hasError
-      ? "border-rose-400/70 bg-rose-50/70 focus:border-rose-500 focus:bg-surface dark:bg-rose-950/20 dark:border-rose-500/40"
+      ? "border-red-400/50 bg-red-50/40 focus:border-red-500 focus:bg-surface dark:bg-red-950/20 dark:border-red-400/30"
       : "border-border bg-surface-alt/80 focus:border-teal focus:bg-surface",
   ].join(" ");
 }
@@ -356,7 +356,7 @@ function getInputClasses(hasError: boolean): string {
     "mt-2 block w-full rounded-xl border px-4 py-3 text-sm text-foreground",
     "shadow-sm outline-none transition",
     hasError
-      ? "border-rose-400/70 bg-rose-50/70 focus:border-rose-500 focus:bg-surface dark:bg-rose-950/20 dark:border-rose-500/40"
+      ? "border-red-400/50 bg-red-50/40 focus:border-red-500 focus:bg-surface dark:bg-red-950/20 dark:border-red-400/30"
       : "border-border bg-surface-alt/80 focus:border-teal focus:bg-surface",
   ].join(" ");
 }
@@ -1233,7 +1233,7 @@ export default function CleanerSetupOnboarding() {
                               }));
                             }}
                             placeholder="I'm a detail-oriented cleaner who loves making spaces sparkle. I specialize in deep cleaning and organizing..."
-                            className="block w-full resize-none border-none bg-transparent text-base leading-7 text-foreground outline-none placeholder:text-muted-foreground/60 sm:text-lg sm:leading-8"
+                            className="block w-full resize-none border-none bg-transparent text-base leading-7 text-foreground outline-none placeholder:text-muted sm:text-lg sm:leading-8"
                           />
                         </label>
                         <div className="mt-3 h-px bg-border/60" />
@@ -1325,7 +1325,7 @@ export default function CleanerSetupOnboarding() {
                             className={[
                               "flex items-baseline justify-center gap-1 transition-colors",
                               hourlyRateError
-                                ? "text-rose-600 dark:text-rose-400"
+                                ? "text-red-600 dark:text-red-400"
                                 : "text-foreground",
                             ].join(" ")}
                           >
@@ -1365,7 +1365,7 @@ export default function CleanerSetupOnboarding() {
                           <p
                             id={getFieldErrorId("hourlyRateDollars")}
                             role="alert"
-                            className="mt-4 text-center text-sm text-rose-600 dark:text-rose-400"
+                            className="mt-4 text-center text-sm text-red-600 dark:text-red-400"
                           >
                             {hourlyRateError}
                           </p>
@@ -1445,11 +1445,12 @@ export default function CleanerSetupOnboarding() {
                       noValidate
                     >
                       <div className="mx-auto w-full max-w-lg">
-                        <p className="text-center text-sm leading-6 text-muted">
-                          {needsInitialStripePrefill
-                            ? "Clara uses this to prefill your Stripe Connect onboarding before Stripe collects the rest."
-                            : "Your Stripe Connect account already exists. Continue to finish any remaining payout steps."}
-                        </p>
+                        {!needsInitialStripePrefill ? (
+                          <p className="text-center text-sm leading-6 text-muted">
+                            Your Stripe account is set up. Continue to finish
+                            any remaining steps.
+                          </p>
+                        ) : null}
 
                         {errorMessage ? (
                           <div className="mt-4">
@@ -1461,13 +1462,13 @@ export default function CleanerSetupOnboarding() {
                         stripeFieldErrorMessages.length > 0 ? (
                           <div
                             role="alert"
-                            className="mt-6 rounded-2xl border border-rose-300/60 bg-rose-50/80 px-5 py-4 dark:border-rose-500/30 dark:bg-rose-950/30"
+                            className="mt-6 rounded-2xl border border-border bg-surface px-5 py-4"
                           >
-                            <p className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                            <p className="text-sm font-semibold text-red-700 dark:text-red-400">
                               Add the missing payout details below to continue
                               to Stripe.
                             </p>
-                            <ul className="mt-3 space-y-1 text-sm text-rose-600 dark:text-rose-400">
+                            <ul className="mt-3 space-y-1 text-sm text-red-600 dark:text-red-400/80">
                               {stripeFieldErrorMessages.map((message) => (
                                 <li key={message}>{message}</li>
                               ))}
@@ -1481,7 +1482,7 @@ export default function CleanerSetupOnboarding() {
                               <legend className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
                                 Date of birth
                               </legend>
-                              <div className="mt-2 grid grid-cols-[1fr_5rem_5.5rem] gap-2 sm:grid-cols-[1fr_5rem_6rem] sm:gap-3">
+                              <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-3">
                                 <select
                                   id={FORM_FIELD_IDS.dateOfBirth}
                                   ref={setFieldRef("dateOfBirth")}
@@ -1501,7 +1502,9 @@ export default function CleanerSetupOnboarding() {
                                     Boolean(fieldErrors.dateOfBirth),
                                   )}
                                 >
-                                  <option value="">Month</option>
+                                  <option value="" disabled>
+                                    Month
+                                  </option>
                                   {MONTHS.map((m) => (
                                     <option key={m.value} value={m.value}>
                                       {m.label}
@@ -1525,7 +1528,9 @@ export default function CleanerSetupOnboarding() {
                                     Boolean(fieldErrors.dateOfBirth),
                                   )}
                                 >
-                                  <option value="">Day</option>
+                                  <option value="" disabled>
+                                    Day
+                                  </option>
                                   {Array.from(
                                     {
                                       length: getDaysInMonth(dobMonth, dobYear),
@@ -1557,7 +1562,9 @@ export default function CleanerSetupOnboarding() {
                                     Boolean(fieldErrors.dateOfBirth),
                                   )}
                                 >
-                                  <option value="">Year</option>
+                                  <option value="" disabled>
+                                    Year
+                                  </option>
                                   {Array.from(
                                     {
                                       length:
@@ -1585,7 +1592,7 @@ export default function CleanerSetupOnboarding() {
                               {fieldErrors.dateOfBirth ? (
                                 <p
                                   id={getFieldErrorId("dateOfBirth")}
-                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                  className="mt-2 text-sm text-red-600 dark:text-red-400"
                                 >
                                   {fieldErrors.dateOfBirth}
                                 </p>
@@ -1620,7 +1627,7 @@ export default function CleanerSetupOnboarding() {
                               {fieldErrors.addressLine1 ? (
                                 <p
                                   id={getFieldErrorId("addressLine1")}
-                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                  className="mt-2 text-sm text-red-600 dark:text-red-400"
                                 >
                                   {fieldErrors.addressLine1}
                                 </p>
@@ -1663,7 +1670,7 @@ export default function CleanerSetupOnboarding() {
                               {fieldErrors.city ? (
                                 <p
                                   id={getFieldErrorId("city")}
-                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                  className="mt-2 text-sm text-red-600 dark:text-red-400"
                                 >
                                   {fieldErrors.city}
                                 </p>
@@ -1694,7 +1701,7 @@ export default function CleanerSetupOnboarding() {
                               {fieldErrors.state ? (
                                 <p
                                   id={getFieldErrorId("state")}
-                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                  className="mt-2 text-sm text-red-600 dark:text-red-400"
                                 >
                                   {fieldErrors.state}
                                 </p>
@@ -1725,7 +1732,7 @@ export default function CleanerSetupOnboarding() {
                               {fieldErrors.postalCode ? (
                                 <p
                                   id={getFieldErrorId("postalCode")}
-                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                  className="mt-2 text-sm text-red-600 dark:text-red-400"
                                 >
                                   {fieldErrors.postalCode}
                                 </p>
@@ -1770,20 +1777,12 @@ export default function CleanerSetupOnboarding() {
                           className="inline-flex items-center justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright px-6 py-3.5 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {submitting
-                            ? "Continuing..."
+                            ? "Setting up..."
                             : needsStripeSetup
-                              ? "Save and continue to Stripe"
-                              : "Finish onboarding"}
+                              ? "Continue to Stripe"
+                              : "Finish setup"}
                         </button>
                       </div>
-
-                      {/* Footer note */}
-                      <p className="mt-4 text-center text-xs leading-5 text-muted">
-                        Clara opens your profile as soon as the hourly rate is
-                        saved. If Stripe still needs more information afterward,
-                        you can continue the payout setup from the profile
-                        payments section.
-                      </p>
                     </form>
                   </StepShell>
                 ) : null}
