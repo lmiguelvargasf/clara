@@ -135,14 +135,19 @@ export default function ProfileSidebar({
   const isProfileComplete = missingRequiredFields.length === 0;
   const completedFieldCount =
     requiredFields.length - missingRequiredFields.length;
+  const nextMissingRequiredField = missingRequiredFields[0];
 
   const visibleFields = fieldConfigs.filter(
     (f) =>
       revealedFields.has(f.key) ||
       dirtyFields[f.key] ||
-      (draftProfile[f.key] && draftProfile[f.key]?.trim()),
+      (draftProfile[f.key] && draftProfile[f.key]?.trim()) ||
+      f.key === nextMissingRequiredField,
   );
-  const hasAnyField = visibleFields.length > 0;
+  const hasAnyFilledField = fieldConfigs.some((field) => {
+    const value = draftProfile[field.key];
+    return !!value && !!value.trim();
+  });
   const hasHiddenFields = visibleFields.length < fieldConfigs.length;
 
   const handleFillManually = () => {
@@ -194,43 +199,6 @@ export default function ProfileSidebar({
   return (
     <aside className="flex h-full min-h-0 flex-col bg-surface">
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <AnimatePresence initial={false}>
-          {!hasAnyField ? (
-            <motion.div
-              key="waiting"
-              className="flex flex-col items-center gap-3 py-12 text-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.3 }}
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface-alt">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  className="h-5 w-5 text-muted-foreground"
-                >
-                  <rect x="7" y="2" width="6" height="10" rx="3" />
-                  <path d="M4 9a6 6 0 0012 0h-1.5a4.5 4.5 0 01-9 0H4z" />
-                  <rect x="9.25" y="15" width="1.5" height="3" rx="0.75" />
-                </svg>
-              </div>
-              <p className="text-sm text-muted">
-                Start talking — your cleaning profile builds itself as Clara
-                listens.
-              </p>
-              <button
-                type="button"
-                onClick={handleFillManually}
-                className="mt-2 text-sm font-medium text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal dark:text-teal-bright dark:decoration-teal-bright/40 dark:hover:decoration-teal-bright"
-              >
-                Fill manually
-              </button>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-
         <div className="space-y-3">
           <AnimatePresence initial={false}>
             {visibleFields.map((fieldConfig) => {
@@ -283,7 +251,7 @@ export default function ProfileSidebar({
             })}
           </AnimatePresence>
 
-          {hasAnyField && hasHiddenFields ? (
+          {hasHiddenFields ? (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -302,7 +270,7 @@ export default function ProfileSidebar({
         </div>
 
         <AnimatePresence>
-          {hasAnyField ? (
+          {hasAnyFilledField ? (
             <motion.div
               key="password-section"
               className="mt-5 space-y-3 rounded-2xl border border-border bg-surface-alt p-4"

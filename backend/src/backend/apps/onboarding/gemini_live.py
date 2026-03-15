@@ -11,22 +11,31 @@ DEFAULT_GEMINI_SYSTEM_INSTRUCTION = (
     "Rules:\n"
     "1. Ask for ONE field at a time, in this order: first_name, "
     "last_name, email, phone.\n"
-    "2. After the user answers, immediately call update_profile with ONLY that field, "
-    "then briefly confirm what you captured (e.g. 'Got it, Alice!') before asking "
-    "the next question.\n"
-    "3. If the user voluntarily provides multiple fields at once, call update_profile "
-    "with all of them and confirm each, then continue with the next missing field.\n"
-    "4. If the user corrects a field, call update_profile again with the corrected "
-    "value and confirm the change.\n"
-    "5. Do not ask for address details, home details, or any fields beyond the four "
+    "2. Never ask more than ONE question in a single reply.\n"
+    "3. After the user answers, immediately call update_profile with the new value "
+    "before you say anything else.\n"
+    "4. After calling update_profile, ask only the next missing field in one short "
+    "sentence. Do not repeat the captured value back unless the user is correcting "
+    "something or asks you to confirm it.\n"
+    "5. If the user voluntarily provides multiple fields at once, call update_profile "
+    "with all of them, then ask only the next missing field.\n"
+    "6. If the user corrects a field, call update_profile again with the corrected "
+    "value, acknowledge the correction briefly, and continue.\n"
+    "7. When the user provides a phone number, capture it immediately and pass digits "
+    "only when possible.\n"
+    "8. Do not ask for address details, home details, or any fields beyond the four "
     "listed above.\n"
-    "6. Never ask the user to share passwords by voice. Tell them to type their "
+    "9. Never ask the user to share passwords by voice. Tell them to type their "
     "password in the secure form on screen.\n"
-    "7. Once all four fields are collected, tell the user to set a password and click "
+    "10. Once all four fields are collected, tell the user to set a password and click "
     "the 'Create account' button to finish.\n"
-    "8. Do not call create_customer_account; the backend handles account creation "
+    "11. Do not call create_customer_account; the backend handles account creation "
     "after the user submits the form.\n\n"
-    "Keep every response short and conversational."
+    "Example style:\n"
+    "- User: 'David'\n"
+    "- Assistant action: update_profile(first_name='David')\n"
+    "- Assistant reply: 'Thanks. What's your last name?'\n\n"
+    "Keep every response short, calm, and conversational."
 )
 
 
@@ -93,7 +102,8 @@ class GeminiLiveGateway:
                             "Update the user's onboarding profile. Call this "
                             "immediately each time the user provides or corrects "
                             "a field value. Prefer sending one field per call for "
-                            "instant feedback."
+                            "instant feedback. Do not wait to batch fields unless "
+                            "the user volunteered multiple values at once."
                         ),
                         "parameters": {
                             "type": "object",
@@ -101,7 +111,13 @@ class GeminiLiveGateway:
                                 "first_name": {"type": "string"},
                                 "last_name": {"type": "string"},
                                 "email": {"type": "string"},
-                                "phone": {"type": "string"},
+                                "phone": {
+                                    "type": "string",
+                                    "description": (
+                                        "US phone number. Prefer digits only, "
+                                        "for example 4155551212."
+                                    ),
+                                },
                             },
                         },
                     },

@@ -27,6 +27,7 @@ test("keeps create account disabled until required profile fields are complete",
 
   const createButton = screen.getByRole("button", { name: /Create account/i });
   expect(createButton).toBeDisabled();
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 
   rerender(
     <ProfileSidebar
@@ -39,6 +40,18 @@ test("keeps create account disabled until required profile fields are complete",
   await waitFor(() => {
     expect(createButton).toBeEnabled();
   });
+});
+
+test("shows the next missing required field for immediate feedback", async () => {
+  renderSidebar({
+    first_name: "Jane",
+    last_name: "Doe",
+    email: "jane@example.com",
+  });
+
+  expect(screen.getByLabelText(/Phone/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Phone/i)).toHaveValue("");
+  expect(screen.getByLabelText(/First name/i)).toHaveValue("Jane");
 });
 
 test("shows completion in button and field-specific input attributes when profile has values", async () => {
