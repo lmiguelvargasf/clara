@@ -580,41 +580,6 @@ export default function CleanerSettingsView() {
         </section>
       ) : null}
 
-      <section className={CARD}>
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold">Session</h2>
-            <p className="mt-1 text-sm text-muted">
-              Sign out of your Clara account on this device.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              clearStoredAuth();
-              startTransition(() => {
-                router.push("/");
-              });
-            }}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="h-4 w-4"
-            >
-              <path
-                fillRule="evenodd"
-                d="M3 3a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1V4a1 1 0 00-1-1H3zm7.707 3.293a1 1 0 010 1.414L9.414 9H17a1 1 0 110 2H9.414l1.293 1.293a1 1 0 01-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0z"
-                clipRule="evenodd"
-              />
-            </svg>
-            Log out
-          </button>
-        </div>
-      </section>
-
       <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 sm:p-6 dark:border-rose-500/20 dark:bg-rose-950/20">
         <h2 className="text-base font-semibold text-rose-700 dark:text-rose-400">
           Danger zone
@@ -637,6 +602,19 @@ export default function CleanerSettingsView() {
           {deleting ? "Deleting..." : "Delete account"}
         </button>
       </section>
+
+      <button
+        type="button"
+        onClick={() => {
+          clearStoredAuth();
+          startTransition(() => {
+            router.push("/");
+          });
+        }}
+        className="w-full py-3 text-center text-sm font-medium text-muted transition hover:text-foreground"
+      >
+        Log out
+      </button>
     </div>
   );
 }
