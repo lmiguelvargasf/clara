@@ -32,7 +32,8 @@ export default function LoginPage() {
                   aria-hidden="true"
                   width={48}
                   height={48}
-                  className="h-full w-full"
+                  unoptimized
+                  className="h-full w-full object-contain"
                 />
               </div>
             </div>

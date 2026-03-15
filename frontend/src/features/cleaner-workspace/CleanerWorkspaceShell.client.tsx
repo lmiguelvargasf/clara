@@ -106,7 +106,8 @@ export default function CleanerWorkspaceShell({
                 aria-hidden="true"
                 width={32}
                 height={32}
-                className="h-full w-full"
+                unoptimized
+                className="h-full w-full object-contain"
               />
             </div>
             <span className="font-display text-base font-semibold text-foreground">

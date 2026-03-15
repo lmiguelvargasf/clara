@@ -112,7 +112,8 @@ export default function CleanerSidebar({
               aria-hidden="true"
               width={36}
               height={36}
-              className="h-full w-full"
+              unoptimized
+              className="h-full w-full object-contain"
             />
           </div>
           <div>

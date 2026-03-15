@@ -136,7 +136,8 @@ export default function CleanerApplicationStatus() {
               aria-hidden="true"
               width={32}
               height={32}
-              className="h-full w-full"
+              unoptimized
+              className="h-full w-full object-contain"
             />
           </div>
           <span className="hidden text-sm font-semibold text-foreground sm:inline">
