@@ -356,6 +356,40 @@ test("requests Clara's spoken intro only after voice starts", async () => {
   });
 });
 
+test("requests Clara's spoken intro before microphone startup finishes", async () => {
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
+  let resolveRecorder: ((value: { stop: () => void }) => void) | null = null;
+  vi.mocked(startPcm16Recorder).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveRecorder = resolve;
+      }),
+  );
+
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await Promise.resolve();
+  });
+
+  const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual({ type: "onboarding.begin" });
+  expect(screen.getByTestId("voice-active")).toHaveTextContent("no");
+
+  await act(async () => {
+    resolveRecorder?.({ stop: vi.fn() });
+    await Promise.resolve();
+  });
+
+  expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
+});
+
 test("clears websocket error after a successful connection opens", () => {
   render(<HookHarness onAccountCreated={vi.fn()} />);
   const ws = MockWebSocket.instances[0];

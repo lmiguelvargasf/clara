@@ -371,6 +371,7 @@ export function useOnboardingLive(
       return;
     }
     try {
+      requestOpeningPrompt();
       const session = await startPcm16Recorder((chunk) => {
         sendMessage(
           {
@@ -383,7 +384,6 @@ export function useOnboardingLive(
       });
       recorderRef.current = session;
       setIsVoiceActive(true);
-      requestOpeningPrompt();
     } catch (error: unknown) {
       const detail =
         error instanceof Error
