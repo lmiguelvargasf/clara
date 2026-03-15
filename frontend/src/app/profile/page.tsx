@@ -345,10 +345,10 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!loading && user?.user_type === "cleaner") {
-      if (
-        user.cleaner_profile?.background_check_status === "verified" &&
-        !hasUnlockedCleanerProfile(user)
-      ) {
+      const status = user.cleaner_profile?.background_check_status;
+      if (status !== "verified") {
+        router.replace("/cleaner/application-status");
+      } else if (!hasUnlockedCleanerProfile(user)) {
         router.replace("/cleaner/onboarding");
       } else {
         router.replace("/cleaner/settings");

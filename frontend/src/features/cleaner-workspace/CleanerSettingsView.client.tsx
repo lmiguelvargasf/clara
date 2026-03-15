@@ -208,12 +208,11 @@ export default function CleanerSettingsView() {
         return;
       }
 
-      const trimmedPhone = formState.phoneNumber.trim();
       const updated = await restUpdateMe({
         firstName: formState.firstName.trim(),
         lastName: formState.lastName.trim(),
         email: formState.email.trim(),
-        ...(trimmedPhone ? { phoneNumber: trimmedPhone } : {}),
+        phoneNumber: formState.phoneNumber.trim(),
         ...(formState.password ? { password: formState.password } : {}),
         bio: formState.bio,
         ...(hourlyRateCents !== null ? { hourlyRateCents } : {}),

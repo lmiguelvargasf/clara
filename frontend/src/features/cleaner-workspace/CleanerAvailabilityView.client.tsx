@@ -38,6 +38,8 @@ type OverrideFormState = {
   startHour: string;
 };
 
+import { buildCurrentWeekRange } from "./dateUtils";
+
 const CARD =
   "rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
 const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
@@ -86,25 +88,6 @@ function formatOverrideSummary(override: RestAvailabilityOverride): string {
   if (override.start_hour === null || override.end_hour === null)
     return "Special hours";
   return `${formatHour(override.start_hour)} to ${formatHour(override.end_hour)}`;
-}
-
-function formatLocalDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function buildCurrentWeekRange(): { endDate: string; startDate: string } {
-  const today = new Date();
-  const dayOfWeek = today.getDay();
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const start = new Date(today);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(today.getDate() + mondayOffset);
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  return { endDate: formatLocalDate(end), startDate: formatLocalDate(start) };
 }
 
 function getHeatmapHours(days: RestAvailabilityDisplayDay[]): number[] {
@@ -623,7 +606,7 @@ export default function CleanerAvailabilityView() {
             <button
               type="button"
               onClick={handleOverrideSubmit}
-              disabled={overrideSaving}
+              disabled={overrideSaving || !overrideForm.date}
               className="mt-5 inline-flex w-full justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
             >
               {overrideSaving ? "Saving..." : "Save exception"}

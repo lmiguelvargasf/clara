@@ -46,10 +46,14 @@ export default function CleanerWorkspaceShell({
       .then((response) => {
         if (!active) return;
 
-        if (
-          response.cleaner_profile?.background_check_status === "verified" &&
-          !hasUnlockedCleanerProfile(response)
-        ) {
+        const status = response.cleaner_profile?.background_check_status;
+
+        if (status !== "verified") {
+          router.replace("/cleaner/application-status");
+          return;
+        }
+
+        if (!hasUnlockedCleanerProfile(response)) {
           router.replace("/cleaner/onboarding");
           return;
         }
