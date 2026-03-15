@@ -1,11 +1,15 @@
 import asyncio
+import base64
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
 
 from backend.apps.addresses.models import AddressModel
-from backend.apps.onboarding.controllers import OnboardingController
+from backend.apps.onboarding.controllers import (
+    INITIAL_CUSTOMER_GREETING,
+    OnboardingController,
+)
 from backend.apps.onboarding.gemini_live import GeminiLiveGateway
 from backend.apps.users.services import UserService
 from backend.config.base import settings
@@ -32,6 +36,8 @@ class _FakeGeminiSession:
     ) -> None:
         payload = kwargs.get("input")
         if isinstance(payload, str) and payload.strip():
+            if "Start the customer account creation conversation now" in payload:
+                return
             await self._queue.put(
                 SimpleNamespace(
                     text=f"Echo: {payload}",
@@ -169,6 +175,28 @@ class _InterruptedResponseSession(_FakeGeminiSession):
         )
 
 
+class _GreetingSession(_FakeGeminiSession):
+    async def send(
+        self,
+        *,
+        end_of_turn: bool = False,
+        **kwargs: object,
+    ) -> None:
+        payload = kwargs.get("input")
+        if not isinstance(payload, str):
+            return
+        if "Start the customer account creation conversation now" not in payload:
+            return
+        await self._queue.put(
+            SimpleNamespace(
+                text=INITIAL_CUSTOMER_GREETING,
+                data=b"\x00\x00",
+                tool_call=None,
+                server_content=None,
+            )
+        )
+
+
 @pytest.mark.asyncio
 async def test_onboarding_live_ws_accepts_and_processes_text(
     onboarding_client,
@@ -202,6 +230,49 @@ async def test_onboarding_live_ws_accepts_and_processes_text(
         assert assistant["text"] == "Echo: Hello Clara"
 
         ws.send_json({"type": "session.close"})
+        ws.close()
+
+
+@pytest.mark.asyncio
+async def test_onboarding_live_ws_starts_customer_account_creation_with_intro(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _GreetingSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    with await onboarding_client.websocket_connect("/api/onboarding/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "session.start"})
+
+        ready = ws.receive_json()
+        assert ready["type"] == "status"
+        assert ready["status"] == "ready"
+
+        profile = ws.receive_json()
+        assert profile == {
+            "type": "profile.patch",
+            "profile": {},
+        }
+
+        ws.send_json({"type": "onboarding.begin"})
+
+        assistant = ws.receive_json()
+        assert assistant == {
+            "type": "assistant.text",
+            "text": INITIAL_CUSTOMER_GREETING,
+        }
+
+        assistant_audio = ws.receive_json()
+        assert assistant_audio == {
+            "type": "assistant.audio.chunk",
+            "mime_type": "audio/pcm;rate=24000",
+            "data": base64.b64encode(b"\x00\x00").decode("utf-8"),
+        }
         ws.close()
 
 

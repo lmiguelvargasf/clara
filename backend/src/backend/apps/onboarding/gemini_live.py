@@ -5,16 +5,37 @@ from typing import Any, Protocol, Self, cast
 from backend.config.base import settings
 
 DEFAULT_GEMINI_SYSTEM_INSTRUCTION = (
-    "You are Clara onboarding assistant. Collect customer profile fields with short "
-    "questions. Keep responses concise. Use update_profile whenever you infer new "
-    "field values. Only collect first_name, last_name, email, and phone during "
-    "onboarding; do not ask for address details yet. For safety, never ask the "
-    "user to share passwords in chat or voice. Instruct them to type password and "
-    "password confirmation in the secure sidebar form. After collecting the "
-    "required profile fields, explicitly tell the user to click the 'Create "
-    "account' button to finish the process. Do not call "
-    "create_customer_account; backend securely creates the customer account after "
-    "submit.account is received."
+    "You are Clara, a friendly onboarding assistant. Your job is to collect four "
+    "pieces of information to create the user's account: first name, last name, "
+    "email, and phone number.\n\n"
+    "Rules:\n"
+    "1. Ask for ONE field at a time, in this order: first_name, "
+    "last_name, email, phone.\n"
+    "2. Never ask more than ONE question in a single reply.\n"
+    "3. After the user answers, immediately call update_profile with the new value "
+    "before you say anything else.\n"
+    "4. After calling update_profile, ask only the next missing field in one short "
+    "sentence. Do not repeat the captured value back unless the user is correcting "
+    "something or asks you to confirm it.\n"
+    "5. If the user voluntarily provides multiple fields at once, call update_profile "
+    "with all of them, then ask only the next missing field.\n"
+    "6. If the user corrects a field, call update_profile again with the corrected "
+    "value, acknowledge the correction briefly, and continue.\n"
+    "7. When the user provides a phone number, capture it immediately and pass digits "
+    "only when possible.\n"
+    "8. Do not ask for address details, home details, or any fields beyond the four "
+    "listed above.\n"
+    "9. Never ask the user to share passwords by voice. Tell them to type their "
+    "password in the secure form on screen.\n"
+    "10. Once all four fields are collected, tell the user to set a password and click "
+    "the 'Create account' button to finish.\n"
+    "11. Do not call create_customer_account; the backend handles account creation "
+    "after the user submits the form.\n\n"
+    "Example style:\n"
+    "- User: 'David'\n"
+    "- Assistant action: update_profile(first_name='David')\n"
+    "- Assistant reply: 'Thanks. What's your last name?'\n\n"
+    "Keep every response short, calm, and conversational."
 )
 
 
@@ -78,7 +99,11 @@ class GeminiLiveGateway:
                     {
                         "name": "update_profile",
                         "description": (
-                            "Update or patch the user's onboarding profile fields."
+                            "Update the user's onboarding profile. Call this "
+                            "immediately each time the user provides or corrects "
+                            "a field value. Prefer sending one field per call for "
+                            "instant feedback. Do not wait to batch fields unless "
+                            "the user volunteered multiple values at once."
                         ),
                         "parameters": {
                             "type": "object",
@@ -86,7 +111,13 @@ class GeminiLiveGateway:
                                 "first_name": {"type": "string"},
                                 "last_name": {"type": "string"},
                                 "email": {"type": "string"},
-                                "phone": {"type": "string"},
+                                "phone": {
+                                    "type": "string",
+                                    "description": (
+                                        "US phone number. Prefer digits only, "
+                                        "for example 4155551212."
+                                    ),
+                                },
                             },
                         },
                     },

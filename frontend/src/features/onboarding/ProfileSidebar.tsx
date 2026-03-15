@@ -4,6 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import type { OnboardingProfile } from "@/features/onboarding/types";
+import {
+  PASSWORD_RULES,
+  PasswordChecklist,
+} from "@/features/shared/passwordRules";
+import {
+  formatUSPhoneDisplay,
+  normalizeUSPhoneInput,
+} from "@/lib/phoneFormatting";
 
 type ProfileSidebarProps = {
   profile: OnboardingProfile;
@@ -13,6 +21,7 @@ type ProfileSidebarProps = {
     passwordConfirmation: string,
     profilePatch: OnboardingProfile,
   ) => void;
+  showGuidedField?: boolean;
 };
 
 const requiredFields: Array<keyof OnboardingProfile> = [
@@ -49,14 +58,13 @@ const fieldConfigs: FieldConfig[] = [
   },
 ];
 
-const CIRCLE_RADIUS = 18;
-const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
-
 export default function ProfileSidebar({
   profile,
   isSubmitting,
   onSubmitAccount,
+  showGuidedField = false,
 }: ProfileSidebarProps) {
+  const confirmPasswordErrorId = "onboarding-confirm-password-error";
   const [draftProfile, setDraftProfile] = useState<OnboardingProfile>({});
   const [dirtyFields, setDirtyFields] = useState<
     Partial<Record<keyof OnboardingProfile, boolean>>
@@ -74,8 +82,11 @@ export default function ProfileSidebar({
       let changed = false;
       const next: OnboardingProfile = { ...prev };
       for (const field of fieldConfigs) {
-        if (dirtyFields[field.key]) continue;
         const incomingValue = profile[field.key] ?? "";
+        const prevIncoming = prevProfileRef.current[field.key] ?? "";
+
+        if (dirtyFields[field.key] && incomingValue === prevIncoming) continue;
+
         if ((next[field.key] ?? "") === incomingValue) continue;
         changed = true;
         if (incomingValue) {
@@ -86,6 +97,25 @@ export default function ProfileSidebar({
       }
       return changed ? next : prev;
     });
+
+    const dirtyFieldsToClear: Array<keyof OnboardingProfile> = [];
+    for (const field of fieldConfigs) {
+      if (!dirtyFields[field.key]) continue;
+      const incomingValue = profile[field.key] ?? "";
+      const prevIncoming = prevProfileRef.current[field.key] ?? "";
+      if (incomingValue !== prevIncoming) {
+        dirtyFieldsToClear.push(field.key);
+      }
+    }
+    if (dirtyFieldsToClear.length > 0) {
+      setDirtyFields((prev) => {
+        const next = { ...prev };
+        for (const key of dirtyFieldsToClear) {
+          delete next[key];
+        }
+        return next;
+      });
+    }
 
     const newRevealed = new Set(revealedFields);
     let didChange = false;
@@ -108,19 +138,56 @@ export default function ProfileSidebar({
   const isProfileComplete = missingRequiredFields.length === 0;
   const completedFieldCount =
     requiredFields.length - missingRequiredFields.length;
-  const completionValueText = `${completedFieldCount} of ${requiredFields.length} required fields completed`;
-
-  const progressOffset =
-    CIRCLE_CIRCUMFERENCE -
-    (completedFieldCount / requiredFields.length) * CIRCLE_CIRCUMFERENCE;
+  const nextMissingRequiredField = missingRequiredFields[0];
+  const hasAnyFilledField = fieldConfigs.some((field) => {
+    const value = draftProfile[field.key];
+    return !!value && !!value.trim();
+  });
+  const shouldShowNextRequiredField = showGuidedField || hasAnyFilledField;
 
   const visibleFields = fieldConfigs.filter(
     (f) =>
       revealedFields.has(f.key) ||
       dirtyFields[f.key] ||
-      (draftProfile[f.key] && draftProfile[f.key]?.trim()),
+      (draftProfile[f.key] && draftProfile[f.key]?.trim()) ||
+      (f.key === nextMissingRequiredField && shouldShowNextRequiredField),
   );
-  const hasAnyField = visibleFields.length > 0;
+  const hasHiddenFields = visibleFields.length < fieldConfigs.length;
+
+  const handleFillManually = () => {
+    const next = new Set(revealedFields);
+    for (const field of fieldConfigs) {
+      next.add(field.key);
+    }
+    setRevealedFields(next);
+  };
+
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [confirmPasswordError, setConfirmPasswordError] = useState<
+    string | null
+  >(null);
+  const normalizedPassword = password.trim();
+  const showPasswordHints = passwordFocused || normalizedPassword.length > 0;
+
+  useEffect(() => {
+    if (!confirmPasswordError) {
+      return;
+    }
+    const trimmedConfirm = confirmPassword.trim();
+    if (!trimmedConfirm || trimmedConfirm === normalizedPassword) {
+      setConfirmPasswordError(null);
+    }
+  }, [confirmPassword, confirmPasswordError, normalizedPassword]);
+
+  const handleConfirmPasswordBlur = () => {
+    const trimmedConfirm = confirmPassword.trim();
+    if (!trimmedConfirm) return;
+    if (trimmedConfirm !== normalizedPassword) {
+      setConfirmPasswordError("Passwords do not match.");
+    } else {
+      setConfirmPasswordError(null);
+    }
+  };
 
   const handleCreate = () => {
     setLocalError(null);
@@ -131,12 +198,13 @@ export default function ProfileSidebar({
       setLocalError("Please enter a password.");
       return;
     }
-    if (trimmedPassword.length < 8) {
-      setLocalError("Password must be at least 8 characters.");
+    const failing = PASSWORD_RULES.filter((r) => !r.test(trimmedPassword));
+    if (failing.length > 0) {
+      setLocalError("Password does not meet all requirements.");
       return;
     }
     if (trimmedPassword !== trimmedConfirmPassword) {
-      setLocalError("Passwords do not match.");
+      setConfirmPasswordError("Passwords do not match.");
       return;
     }
     onSubmitAccount(trimmedPassword, trimmedConfirmPassword, draftProfile);
@@ -144,96 +212,7 @@ export default function ProfileSidebar({
 
   return (
     <aside className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="shrink-0 border-b border-border px-6 py-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-              Your cleaning profile
-            </p>
-            <h2 className="mt-1.5 text-xl font-semibold tracking-tight">
-              Create account
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Clara fills these from your conversation so you can start booking.
-            </p>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-label="Profile completion"
-            aria-valuemin={0}
-            aria-valuemax={requiredFields.length}
-            aria-valuenow={completedFieldCount}
-            aria-valuetext={completionValueText}
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 44 44"
-              className="h-12 w-12 -rotate-90"
-            >
-              <circle
-                cx="22"
-                cy="22"
-                r={CIRCLE_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                className="text-border"
-              />
-              <motion.circle
-                cx="22"
-                cy="22"
-                r={CIRCLE_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray={CIRCLE_CIRCUMFERENCE}
-                strokeDashoffset={CIRCLE_CIRCUMFERENCE}
-                className="text-teal dark:text-teal-bright"
-                animate={{ strokeDashoffset: progressOffset }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-              />
-            </svg>
-            <span aria-hidden="true" className="absolute text-xs font-semibold">
-              {completedFieldCount}/{requiredFields.length}
-            </span>
-          </div>
-        </div>
-      </div>
-
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <AnimatePresence initial={false}>
-          {!hasAnyField ? (
-            <motion.div
-              key="waiting"
-              className="flex flex-col items-center gap-3 py-12 text-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.3 }}
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface-alt">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  className="h-5 w-5 text-muted-foreground"
-                >
-                  <rect x="7" y="2" width="6" height="10" rx="3" />
-                  <path d="M4 9a6 6 0 0012 0h-1.5a4.5 4.5 0 01-9 0H4z" />
-                  <rect x="9.25" y="15" width="1.5" height="3" rx="0.75" />
-                </svg>
-              </div>
-              <p className="text-sm text-muted">
-                Start talking or typing — your cleaning profile builds itself as
-                Clara listens.
-              </p>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-
         <div className="space-y-3">
           <AnimatePresence initial={false}>
             {visibleFields.map((fieldConfig) => {
@@ -259,9 +238,17 @@ export default function ProfileSidebar({
                     autoComplete={fieldConfig.autoComplete}
                     inputMode={fieldConfig.inputMode}
                     type={fieldConfig.type ?? "text"}
-                    value={value}
+                    value={
+                      fieldConfig.key === "phone"
+                        ? formatUSPhoneDisplay(value)
+                        : value
+                    }
                     onChange={(event) => {
-                      const nextValue = event.target.value;
+                      const raw = event.target.value;
+                      const nextValue =
+                        fieldConfig.key === "phone"
+                          ? normalizeUSPhoneInput(raw)
+                          : raw;
                       setDraftProfile((prev) => ({
                         ...prev,
                         [fieldConfig.key]: nextValue,
@@ -277,10 +264,27 @@ export default function ProfileSidebar({
               );
             })}
           </AnimatePresence>
+
+          {hasHiddenFields ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3, delay: 0.1 }}
+              className="pt-2"
+            >
+              <button
+                type="button"
+                onClick={handleFillManually}
+                className="text-sm font-medium text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal dark:text-teal-bright dark:decoration-teal-bright/40 dark:hover:decoration-teal-bright"
+              >
+                Fill remaining fields manually
+              </button>
+            </motion.div>
+          ) : null}
         </div>
 
         <AnimatePresence>
-          {hasAnyField ? (
+          {hasAnyFilledField ? (
             <motion.div
               key="password-section"
               className="mt-5 space-y-3 rounded-2xl border border-border bg-surface-alt p-4"
@@ -290,7 +294,7 @@ export default function ProfileSidebar({
             >
               <p className="text-sm font-semibold">Set password</p>
               <p className="text-xs text-muted">
-                Type your password here — do not share it in chat or voice.
+                Type your password here — do not share it by voice.
               </p>
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold tracking-[0.12em] uppercase text-muted">
@@ -300,8 +304,13 @@ export default function ProfileSidebar({
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setPasswordFocused(false)}
                   className="block w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)] focus:outline-none"
                 />
+                {showPasswordHints ? (
+                  <PasswordChecklist password={normalizedPassword} />
+                ) : null}
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold tracking-[0.12em] uppercase text-muted">
@@ -310,9 +319,30 @@ export default function ProfileSidebar({
                 <input
                   type="password"
                   value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="block w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)] focus:outline-none"
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value);
+                    if (confirmPasswordError) setConfirmPasswordError(null);
+                  }}
+                  onBlur={handleConfirmPasswordBlur}
+                  aria-invalid={!!confirmPasswordError}
+                  aria-describedby={
+                    confirmPasswordError ? confirmPasswordErrorId : undefined
+                  }
+                  className={`block w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:outline-none ${
+                    confirmPasswordError
+                      ? "border-rose-500 focus:border-rose-500 focus:shadow-[0_0_0_2px_rgba(244,63,94,0.25)]"
+                      : "border-border focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)]"
+                  }`}
                 />
+                {confirmPasswordError ? (
+                  <p
+                    id={confirmPasswordErrorId}
+                    role="alert"
+                    className="mt-2 text-sm text-rose-500 dark:text-rose-400"
+                  >
+                    {confirmPasswordError}
+                  </p>
+                ) : null}
               </label>
             </motion.div>
           ) : null}
@@ -320,18 +350,6 @@ export default function ProfileSidebar({
       </div>
 
       <div className="shrink-0 border-t border-border p-5">
-        <AnimatePresence>
-          {missingRequiredFields.length > 0 && hasAnyField ? (
-            <motion.p
-              className="mb-3 text-xs text-amber-600 dark:text-amber-400"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              Missing: {missingRequiredFields.join(", ").replaceAll("_", " ")}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
         {localError ? (
           <p className="mb-3 text-xs text-rose-600 dark:text-rose-400">
             {localError}
@@ -341,9 +359,13 @@ export default function ProfileSidebar({
           type="button"
           onClick={handleCreate}
           disabled={!isProfileComplete || isSubmitting}
-          className="w-full rounded-full bg-gradient-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_var(--teal-glow)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+          className="w-full rounded-full bg-linear-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_var(--teal-glow)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
         >
-          {isSubmitting ? "Creating account..." : "Create account"}
+          {isSubmitting
+            ? "Creating account..."
+            : isProfileComplete
+              ? "Create account"
+              : `Create account (${completedFieldCount}/${requiredFields.length})`}
         </button>
       </div>
     </aside>

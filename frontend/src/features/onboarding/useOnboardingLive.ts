@@ -174,6 +174,8 @@ export function useOnboardingLive(
   const keepaliveIntervalRef = useRef<number | null>(null);
   const shouldReconnectRef = useRef(true);
   const pendingSubmitRef = useRef<SubmitAccountMessage | null>(null);
+  const pendingOpeningPromptRef = useRef(false);
+  const hasRequestedOpeningPromptRef = useRef(false);
   const profileRef = useRef<OnboardingProfile>({});
   const isActiveRef = useRef(true);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -338,7 +340,30 @@ export function useOnboardingLive(
     setIsVoiceActive(false);
   }, []);
 
+  const requestOpeningPrompt = useCallback(() => {
+    if (hasRequestedOpeningPromptRef.current) {
+      return;
+    }
+    if (profileRef.current.first_name?.trim()) {
+      hasRequestedOpeningPromptRef.current = true;
+      pendingOpeningPromptRef.current = false;
+      return;
+    }
+
+    const sent = sendMessage(
+      { type: "onboarding.begin" },
+      { suppressError: true },
+    );
+    if (sent) {
+      hasRequestedOpeningPromptRef.current = true;
+      pendingOpeningPromptRef.current = false;
+      return;
+    }
+    pendingOpeningPromptRef.current = true;
+  }, [sendMessage]);
+
   const startVoice = useCallback(async () => {
+    requestOpeningPrompt();
     if (!microphoneSupported) {
       setErrorMessage("Microphone is not supported in this browser.");
       return;
@@ -367,7 +392,7 @@ export function useOnboardingLive(
       setErrorMessage(detail);
       setIsVoiceActive(false);
     }
-  }, [microphoneSupported, sendMessage]);
+  }, [microphoneSupported, requestOpeningPrompt, sendMessage]);
 
   const toggleVoice = useCallback(() => {
     if (isVoiceActive) {
@@ -486,6 +511,17 @@ export function useOnboardingLive(
         startMessage.profile = currentProfile;
       }
       socket.send(JSON.stringify(startMessage));
+      if (
+        pendingOpeningPromptRef.current &&
+        !hasRequestedOpeningPromptRef.current &&
+        !currentProfile.first_name?.trim()
+      ) {
+        socket.send(
+          JSON.stringify({ type: "onboarding.begin" } satisfies ClientMessage),
+        );
+        pendingOpeningPromptRef.current = false;
+        hasRequestedOpeningPromptRef.current = true;
+      }
       const pendingSubmit = pendingSubmitRef.current;
       if (!pendingSubmit) {
         return;

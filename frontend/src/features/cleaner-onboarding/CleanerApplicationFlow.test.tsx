@@ -182,6 +182,28 @@ test("redirects an existing approved cleaner session to the cleaner onboarding f
   });
 });
 
+test("formats the cleaner phone number in US format while typing", () => {
+  render(<CleanerApplicationFlow />);
+
+  const phoneInput = screen.getByLabelText("Phone number");
+  fireEvent.change(phoneInput, {
+    target: { value: "22345678901" },
+  });
+
+  expect(phoneInput).toHaveValue("(223) 456-7890");
+});
+
+test("drops a leading US country code in the cleaner phone number field", () => {
+  render(<CleanerApplicationFlow />);
+
+  const phoneInput = screen.getByLabelText("Phone number");
+  fireEvent.change(phoneInput, {
+    target: { value: "+1 (415) 555-1212" },
+  });
+
+  expect(phoneInput).toHaveValue("(415) 555-1212");
+});
+
 test("only describes the password input when password hints are visible", () => {
   render(<CleanerApplicationFlow />);
 

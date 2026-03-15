@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -64,6 +65,26 @@ class OnboardingPasswordTooShortError(OnboardingSessionError):
         super().__init__("Password must be at least 8 characters.")
 
 
+class OnboardingPasswordMissingUppercaseError(OnboardingSessionError):
+    def __init__(self) -> None:
+        super().__init__("Password must contain at least one uppercase letter.")
+
+
+class OnboardingPasswordMissingLowercaseError(OnboardingSessionError):
+    def __init__(self) -> None:
+        super().__init__("Password must contain at least one lowercase letter.")
+
+
+class OnboardingPasswordMissingNumberError(OnboardingSessionError):
+    def __init__(self) -> None:
+        super().__init__("Password must contain at least one number.")
+
+
+class OnboardingPasswordMissingSpecialCharError(OnboardingSessionError):
+    def __init__(self) -> None:
+        super().__init__("Password must contain at least one special character.")
+
+
 class OnboardingDuplicateEmailError(OnboardingSessionError):
     def __init__(self) -> None:
         super().__init__("User already exists.")
@@ -103,6 +124,14 @@ class OnboardingSessionState:
             raise OnboardingPasswordRequiredError
         if len(cleaned_password) < 8:
             raise OnboardingPasswordTooShortError
+        if not re.search(r"[A-Z]", cleaned_password):
+            raise OnboardingPasswordMissingUppercaseError
+        if not re.search(r"[a-z]", cleaned_password):
+            raise OnboardingPasswordMissingLowercaseError
+        if not re.search(r"[0-9]", cleaned_password):
+            raise OnboardingPasswordMissingNumberError
+        if not re.search(r"[^A-Za-z0-9]", cleaned_password):
+            raise OnboardingPasswordMissingSpecialCharError
         cleaned_confirmation = password_confirmation.strip()
         if not cleaned_confirmation:
             raise OnboardingPasswordConfirmationRequiredError

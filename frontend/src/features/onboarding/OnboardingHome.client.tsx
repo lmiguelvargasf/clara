@@ -16,7 +16,7 @@ import {
   restGetMe,
 } from "@/lib/restClient";
 
-type MobileTab = "chat" | "profile";
+type MobileTab = "talk" | "profile";
 
 const trustSignals = [
   {
@@ -43,7 +43,7 @@ const trustSignals = [
 
 export default function OnboardingHome() {
   const router = useRouter();
-  const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
+  const [mobileTab, setMobileTab] = useState<MobileTab>("talk");
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const experienceRef = useRef<HTMLDivElement>(null);
@@ -83,7 +83,6 @@ export default function OnboardingHome() {
     isVoiceActive,
     isSubmitting,
     microphoneSupported,
-    sendText,
     submitAccount,
     toggleVoice,
     clearError,
@@ -91,25 +90,28 @@ export default function OnboardingHome() {
     onAccountCreated: handleAccountCreated,
   });
 
-  const handleHeroVoiceClick = useCallback(() => {
-    toggleVoice();
-    if (!hasStarted) {
+  const handleVoiceToggle = useCallback(() => {
+    if (!isVoiceActive) {
       setHasStarted(true);
+    }
+    toggleVoice();
+  }, [isVoiceActive, toggleVoice]);
+
+  const handleHeroVoiceClick = useCallback(() => {
+    handleVoiceToggle();
+    if (!hasStarted) {
       setTimeout(() => {
         experienceRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 300);
     }
-  }, [toggleVoice, hasStarted]);
-
-  const handleHeroTypeClick = useCallback(() => {
-    if (!hasStarted) setHasStarted(true);
-    setTimeout(() => {
-      experienceRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, 200);
-  }, [hasStarted]);
+  }, [handleVoiceToggle, hasStarted]);
 
   const shouldShowProfileDot =
     mobileTab !== "profile" && status !== "connecting";
+  const hasAssistantStarted = messages.some(
+    (message) => message.sender === "assistant",
+  );
+  const shouldShowGuidedField = hasStarted || hasAssistantStarted;
 
   if (redirectingCleaner) {
     return (
@@ -179,20 +181,7 @@ export default function OnboardingHome() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
             >
-              {isVoiceActive ? (
-                "Listening..."
-              ) : (
-                <>
-                  Tap the orb to start with voice, or{" "}
-                  <button
-                    type="button"
-                    onClick={handleHeroTypeClick}
-                    className="font-semibold text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal"
-                  >
-                    type instead
-                  </button>
-                </>
-              )}
+              {isVoiceActive ? "Listening..." : "Tap the orb to start talking"}
             </motion.p>
           </motion.div>
 
@@ -223,7 +212,7 @@ export default function OnboardingHome() {
           ref={experienceRef}
           className="px-4 pb-16 pt-8 sm:px-6 lg:px-8 lg:pb-20"
         >
-          <div className="mx-auto max-w-7xl space-y-6">
+          <div className="mx-auto max-w-2xl space-y-6">
             <motion.div
               className="max-w-3xl"
               initial={{ opacity: 0, y: 20 }}
@@ -232,14 +221,14 @@ export default function OnboardingHome() {
               transition={{ duration: 0.6 }}
             >
               <p className="text-sm font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-                Get started
+                Create your account
               </p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                Describe your home, Clara does the rest
+                Just speak. Clara does the rest.
               </h2>
               <p className="mt-3 text-base leading-7 text-muted">
-                Talk or type — Clara picks up your details and builds your
-                cleaning profile while you go. Ready to book in minutes.
+                Share a few details out loud and Clara builds your account in
+                real time. Review it, add a password, and start booking.
               </p>
             </motion.div>
 
@@ -251,16 +240,15 @@ export default function OnboardingHome() {
               transition={{ duration: 0.7, delay: 0.1 }}
             >
               <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-teal animate-pulse" />
-                    <p className="text-xs font-semibold tracking-[0.16em] uppercase text-teal dark:text-teal-bright">
-                      Your cleaning profile
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted">
-                    {status}
-                  </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      status === "connecting"
+                        ? "bg-amber-400 animate-pulse"
+                        : "bg-teal"
+                    }`}
+                  />
+                  <p className="text-sm font-semibold text-foreground">Clara</p>
                 </div>
               </div>
 
@@ -268,14 +256,14 @@ export default function OnboardingHome() {
                 <div className="grid grid-cols-2 rounded-full border border-border bg-surface p-1">
                   <button
                     type="button"
-                    onClick={() => setMobileTab("chat")}
+                    onClick={() => setMobileTab("talk")}
                     className={`relative rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                      mobileTab === "chat"
+                      mobileTab === "talk"
                         ? "bg-gradient-to-r from-teal-light to-teal-bright text-white shadow-sm"
                         : "text-muted"
                     }`}
                   >
-                    Chat
+                    Talk
                   </button>
                   <button
                     type="button"
@@ -309,28 +297,27 @@ export default function OnboardingHome() {
 
               {!microphoneSupported ? (
                 <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  Voice streaming is unavailable in this browser. Text chat
-                  remains fully supported.
+                  Voice streaming is unavailable in this browser. You can still
+                  fill in your profile manually below.
                 </div>
               ) : null}
 
-              <div className="flex min-h-[44rem] flex-col lg:min-h-[50rem] lg:flex-row">
-                <main
-                  className={`min-h-[32rem] min-w-0 flex-1 overflow-hidden ${
-                    mobileTab === "chat" ? "block" : "hidden lg:block"
+              <div className="flex flex-col">
+                <div
+                  className={`${
+                    mobileTab === "talk" ? "block" : "hidden lg:block"
                   }`}
                 >
                   <ChatInterface
                     messages={messages}
                     status={status}
                     isVoiceActive={isVoiceActive}
-                    onSendText={sendText}
-                    onToggleVoice={toggleVoice}
+                    onToggleVoice={handleVoiceToggle}
                   />
-                </main>
+                </div>
 
                 <div
-                  className={`min-h-0 w-full border-t border-border lg:w-[420px] lg:border-l lg:border-t-0 xl:w-[480px] ${
+                  className={`border-t border-border ${
                     mobileTab === "profile" ? "block" : "hidden lg:block"
                   }`}
                 >
@@ -338,6 +325,7 @@ export default function OnboardingHome() {
                     profile={profile}
                     isSubmitting={isSubmitting}
                     onSubmitAccount={submitAccount}
+                    showGuidedField={shouldShowGuidedField}
                   />
                 </div>
               </div>

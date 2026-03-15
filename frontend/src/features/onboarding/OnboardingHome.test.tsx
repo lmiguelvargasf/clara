@@ -47,11 +47,16 @@ const mockedGetStoredUserType = vi.mocked(getStoredUserType);
 const mockedRestGetMe = vi.mocked(restGetMe);
 
 function buildUseOnboardingLiveState(overrides?: {
+  messages?: Array<{
+    id: string;
+    sender: "assistant" | "user";
+    text: string;
+  }>;
   profile?: OnboardingProfile;
   status?: string;
 }) {
   return {
-    messages: [],
+    messages: overrides?.messages ?? [],
     profile: overrides?.profile ?? {},
     status: overrides?.status ?? "ready",
     errorMessage: null,
@@ -81,16 +86,51 @@ test("renders onboarding layout and supports mobile tab switching", () => {
 
   render(<OnboardingHome />);
 
-  const chatTab = screen.getByRole("button", { name: "Chat" });
+  const talkTab = screen.getByRole("button", { name: "Talk" });
   const profileTab = screen.getByRole("button", { name: "Profile" });
 
-  expect(chatTab.className).toContain("from-teal-light");
+  expect(talkTab.className).toContain("from-teal-light");
   fireEvent.click(profileTab);
   expect(profileTab.className).toContain("from-teal-light");
-  expect(
-    screen.getByRole("heading", { name: /Create account/i }),
-  ).toBeInTheDocument();
+  expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument();
 }, 10000);
+
+test("reveals the first field after Clara asks the first question", () => {
+  mockedUseOnboardingLive.mockReturnValue(
+    buildUseOnboardingLiveState({
+      messages: [
+        {
+          id: "assistant-1",
+          sender: "assistant",
+          text: "Hi, I'm Clara. What's your first name?",
+        },
+      ],
+    }),
+  );
+
+  render(<OnboardingHome />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+});
+
+test("reveals the first field as soon as voice onboarding starts", () => {
+  mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
+
+  render(<OnboardingHome />);
+
+  const [startVoiceButton] = screen.getAllByRole("button", {
+    name: "Start voice input",
+  });
+  if (!startVoiceButton) {
+    throw new Error("Expected at least one start voice button.");
+  }
+
+  fireEvent.click(startVoiceButton);
+  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+});
 
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
@@ -111,6 +151,9 @@ test("renders profile values and keeps create button disabled until required fie
   expect(
     screen.getByRole("button", { name: /Create account/i }),
   ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: /Create account/i }),
+  ).toHaveTextContent(/\d\/\d/);
 });
 
 test("enables create account button when required profile fields are complete", async () => {
