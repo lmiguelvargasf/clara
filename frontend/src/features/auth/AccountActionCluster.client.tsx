@@ -118,17 +118,21 @@ export default function AccountActionCluster({
           </Link>
         ) : null}
         <Link
-          href="/bookings"
+          href={
+            resolvedUserType === "cleaner" ? "/cleaner/bookings" : "/bookings"
+          }
           className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 sm:w-auto"
         >
           Bookings
         </Link>
         {showProfileLink ? (
           <Link
-            href="/profile"
+            href={
+              resolvedUserType === "cleaner" ? "/cleaner/settings" : "/profile"
+            }
             className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 sm:w-auto"
           >
-            Profile
+            {resolvedUserType === "cleaner" ? "Settings" : "Profile"}
           </Link>
         ) : null}
         <button

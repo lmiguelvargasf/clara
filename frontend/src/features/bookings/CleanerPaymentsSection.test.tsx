@@ -274,7 +274,7 @@ test("continues Stripe onboarding from the profile when the Stripe account alrea
 
   await waitFor(() => {
     expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalledWith({
-      returnPath: "/profile",
+      returnPath: "/cleaner/bookings",
     });
   });
   expect(mockedRedirectToUrl).toHaveBeenCalledWith(

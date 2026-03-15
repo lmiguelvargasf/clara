@@ -150,7 +150,7 @@ export default function CleanerPaymentsSection({
 
     try {
       const result = await restCreateConnectOnboardingLink({
-        returnPath: "/profile",
+        returnPath: "/cleaner/bookings",
       });
       redirectToUrl(result.url);
     } catch (error: unknown) {

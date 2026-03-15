@@ -831,7 +831,7 @@ export default function CleanerSetupOnboarding() {
         attemptedStripeRedirect = true;
         fireCelebration();
         const result = await restCreateConnectOnboardingLink({
-          returnPath: "/profile",
+          returnPath: "/cleaner/dashboard",
           ...(needsInitialStripePrefill
             ? {
                 dateOfBirth: formState.dateOfBirth.trim(),

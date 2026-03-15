@@ -1,68 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-import { ErrorMessage } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
-import CleanerPaymentsSection from "@/features/bookings/CleanerPaymentsSection.client";
 import CustomerBookingsSection from "@/features/bookings/CustomerBookingsSection.client";
-import { restGetMe, type User } from "@/lib/restClient";
 
 const panelClasses =
   "rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8";
 
 export default function BookingsPage() {
+  const router = useRouter();
   const { isReady, userId, userType } = useAuthSession();
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isReady) {
-      return;
+    if (isReady && userType === "cleaner") {
+      router.replace("/cleaner/bookings");
     }
+  }, [isReady, userType, router]);
 
-    if (!userId || userType !== "cleaner") {
-      setUser(null);
-      setLoading(false);
-      setErrorMessage(null);
-      return;
-    }
-
-    let active = true;
-    setLoading(true);
-    setErrorMessage(null);
-
-    restGetMe()
-      .then((response) => {
-        if (!active) {
-          return;
-        }
-        setUser(response);
-      })
-      .catch((error: unknown) => {
-        if (!active) {
-          return;
-        }
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : "Unable to load your booking workspace.",
-        );
-      })
-      .finally(() => {
-        if (!active) {
-          return;
-        }
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isReady, userId, userType]);
+  if (!isReady || userType === "cleaner") {
+    return (
+      <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
+        />
+        <main className="relative mx-auto max-w-7xl">
+          <section className={panelClasses}>
+            <p className="text-sm text-slate-600">
+              Loading your booking workspace...
+            </p>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -87,15 +62,7 @@ export default function BookingsPage() {
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-6">
-            {!isReady || loading ? (
-              <section className={panelClasses}>
-                <p className="text-sm text-slate-600">
-                  Loading your booking workspace...
-                </p>
-              </section>
-            ) : null}
-
-            {isReady && !userId ? (
+            {!userId ? (
               <section className={panelClasses}>
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
                   Sign in to see your bookings
@@ -107,36 +74,7 @@ export default function BookingsPage() {
               </section>
             ) : null}
 
-            {errorMessage ? (
-              <section className={panelClasses}>
-                <ErrorMessage message={errorMessage} />
-              </section>
-            ) : null}
-
-            {isReady && userType === "customer" ? (
-              <CustomerBookingsSection />
-            ) : null}
-
-            {isReady && userType === "cleaner" && user?.cleaner_profile ? (
-              <CleanerPaymentsSection cleanerProfile={user.cleaner_profile} />
-            ) : null}
-
-            {isReady &&
-            userType === "cleaner" &&
-            !loading &&
-            !errorMessage &&
-            user &&
-            !user.cleaner_profile ? (
-              <section className={panelClasses}>
-                <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
-                  Cleaner booking access is not ready yet
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                  Finish setting up the cleaner profile before Clara can attach
-                  assigned bookings and payout tracking to this account.
-                </p>
-              </section>
-            ) : null}
+            {userType === "customer" ? <CustomerBookingsSection /> : null}
           </div>
 
           <aside className="space-y-6">
@@ -145,18 +83,14 @@ export default function BookingsPage() {
                 Next step
               </p>
               <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
-                {userType === "cleaner"
-                  ? "Keep payout setup and assigned jobs in sync."
-                  : userType === "customer"
-                    ? "Need another cleaning?"
-                    : "Sign in to review or start a booking."}
+                {userType === "customer"
+                  ? "Need another cleaning?"
+                  : "Sign in to review or start a booking."}
               </p>
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                {userType === "cleaner"
-                  ? "Cleaner accounts track confirmed jobs and completion from this workspace, while the full profile stays available for setup changes."
-                  : userType === "customer"
-                    ? "Start a new booking whenever you need another visit. Clara will reuse your saved address and current account details."
-                    : "Once you sign in, Clara can show the jobs attached to your account and guide you back into booking."}
+                {userType === "customer"
+                  ? "Start a new booking whenever you need another visit. Clara will reuse your saved address and current account details."
+                  : "Once you sign in, Clara can show the jobs attached to your account and guide you back into booking."}
               </p>
               <div className="mt-6 flex flex-col gap-3">
                 {userType === "customer" ? (
@@ -165,13 +99,6 @@ export default function BookingsPage() {
                     className="inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105"
                   >
                     Book a cleaning
-                  </Link>
-                ) : userType === "cleaner" ? (
-                  <Link
-                    href="/profile"
-                    className="inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105"
-                  >
-                    Open profile
                   </Link>
                 ) : (
                   <Link

@@ -92,7 +92,7 @@ test("getPostAuthRedirect routes by signed-in account access", () => {
         stripe_payouts_enabled: false,
       },
     }),
-  ).toBe("/profile");
+  ).toBe("/cleaner/dashboard");
   expect(
     getPostAuthRedirect({
       user_type: "cleaner",
@@ -104,7 +104,7 @@ test("getPostAuthRedirect routes by signed-in account access", () => {
         stripe_payouts_enabled: true,
       },
     }),
-  ).toBe("/profile");
+  ).toBe("/cleaner/dashboard");
 });
 
 test("hasUnlockedCleanerProfile only requires the saved hourly rate", () => {

@@ -3,13 +3,15 @@ import { render, screen, waitFor } from "@testing-library/react";
 import BookingsPage from "@/app/bookings/page";
 import { restGetMe, storeAuthSession } from "@/lib/restClient";
 
-const { pushMock } = vi.hoisted(() => ({
+const { pushMock, replaceMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
+  replaceMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
+    replace: replaceMock,
   }),
 }));
 
@@ -52,6 +54,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   pushMock.mockReset();
+  replaceMock.mockReset();
   mockedRestGetMe.mockReset();
 });
 
@@ -73,43 +76,18 @@ test("shows the customer bookings workspace for signed-in customers", async () =
   );
 });
 
-test("loads the cleaner profile and shows assigned bookings for cleaners", async () => {
+test("redirects cleaners to the cleaner workspace bookings page", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "7",
     userType: "cleaner",
   });
-  mockedRestGetMe.mockResolvedValue({
-    id: 7,
-    email: "cleaner@example.com",
-    first_name: "Casey",
-    last_name: "Cleaner",
-    user_type: "cleaner",
-    phone_number: "+15555550188",
-    profile_picture_url: null,
-    bio: "Reliable and detail-oriented.",
-    cleaner_profile: {
-      id: 7,
-      background_check_status: "verified",
-      hourly_rate_cents: 6500,
-      currency: "USD",
-      stripe_charges_enabled: true,
-      stripe_payouts_enabled: true,
-    },
-  });
 
   render(<BookingsPage />);
 
   await waitFor(() => {
-    expect(mockedRestGetMe).toHaveBeenCalled();
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/bookings");
   });
-  expect(
-    await screen.findByTestId("cleaner-payments-section"),
-  ).toHaveTextContent("Cleaner payments 7");
-  expect(screen.getByRole("link", { name: "Open profile" })).toHaveAttribute(
-    "href",
-    "/profile",
-  );
 });
 
 test("asks signed-out users to log in before showing bookings", async () => {
