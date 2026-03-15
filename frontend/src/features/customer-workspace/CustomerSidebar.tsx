@@ -12,7 +12,8 @@ import { clearStoredAuth } from "@/lib/restClient";
 const navItems = [
   {
     href: "/bookings",
-    label: "Bookings",
+    label: "Home",
+    activeMatch: "bookings",
     icon: (
       <svg
         aria-hidden="true"
@@ -23,26 +24,11 @@ const navItems = [
         <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
       </svg>
     ),
-    primary: false,
-  },
-  {
-    href: "/bookings/new",
-    label: "Book a cleaning",
-    icon: (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        className="h-5 w-5"
-      >
-        <path d="M5 2a2 2 0 00-2 2v14l3.5-2 3.5 2 3.5-2 3.5 2V4a2 2 0 00-2-2H5zm2.5 3a.5.5 0 01.5.5V7h1.5a.5.5 0 010 1H8v1.5a.5.5 0 01-1 0V8H5.5a.5.5 0 010-1H7V5.5a.5.5 0 01.5-.5z" />
-      </svg>
-    ),
-    primary: true,
   },
   {
     href: "/profile",
-    label: "Profile",
+    label: "Settings",
+    activeMatch: "profile",
     icon: (
       <svg
         aria-hidden="true"
@@ -52,12 +38,11 @@ const navItems = [
       >
         <path
           fillRule="evenodd"
-          d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+          d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z"
           clipRule="evenodd"
         />
       </svg>
     ),
-    primary: false,
   },
 ] as const;
 
@@ -100,27 +85,35 @@ export default function CustomerSidebar({
           </p>
         </Link>
 
-        <nav className="mt-8 flex flex-1 flex-col gap-1">
+        <div className="mt-6 px-2">
+          <Link
+            href="/bookings/new"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(15,118,110,0.3)] hover:brightness-105"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+            >
+              <path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z" />
+            </svg>
+            Book a cleaning
+          </Link>
+        </div>
+
+        <div className="mt-4 border-t border-border-subtle" />
+
+        <nav className="mt-4 flex flex-1 flex-col gap-1">
           {navItems.map((item) => {
             const isActive =
-              item.href === "/bookings"
-                ? pathname === "/bookings"
-                : pathname.startsWith(item.href);
-
-            if (item.primary && !isActive) {
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group relative mt-1 mb-1 flex items-center gap-3 rounded-xl bg-teal/10 px-3 py-2.5 text-sm font-semibold text-teal shadow-[0_0_20px_rgba(20,100,93,0.1)] transition-all duration-200 hover:bg-teal/15 hover:shadow-[0_0_28px_rgba(20,100,93,0.2)] dark:text-teal-bright dark:shadow-[0_0_20px_rgba(45,212,191,0.08)] dark:hover:bg-teal/20 dark:hover:shadow-[0_0_28px_rgba(45,212,191,0.15)]"
-                >
-                  <span className="text-teal dark:text-teal-bright">
-                    {item.icon}
-                  </span>
-                  {item.label}
-                </Link>
-              );
-            }
+              item.activeMatch === "bookings"
+                ? pathname === "/bookings" || pathname.startsWith("/bookings/")
+                : pathname === "/profile";
 
             return (
               <Link
@@ -136,7 +129,11 @@ export default function CustomerSidebar({
                   <motion.span
                     layoutId="customer-nav-indicator"
                     className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-teal dark:bg-teal-bright"
-                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 400,
+                      damping: 30,
+                    }}
                   />
                 ) : null}
                 <span

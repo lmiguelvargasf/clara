@@ -97,27 +97,36 @@ export default function CustomerMobileDrawer({
                 </button>
               </div>
 
-              <nav className="mt-8 flex flex-1 flex-col gap-1">
+              <div className="mt-6 px-2">
+                <Link
+                  href="/bookings/new"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:brightness-105"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z" />
+                  </svg>
+                  Book a cleaning
+                </Link>
+              </div>
+
+              <div className="mt-4 border-t border-border-subtle" />
+
+              <nav className="mt-4 flex flex-1 flex-col gap-1">
                 {navItems.map((item) => {
                   const isActive =
-                    item.href === "/bookings"
-                      ? pathname === "/bookings"
-                      : pathname.startsWith(item.href);
-
-                  if (item.primary && !isActive) {
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className="group relative mt-1 mb-1 flex items-center gap-3 rounded-xl bg-teal/10 px-3 py-2.5 text-sm font-semibold text-teal transition hover:bg-teal/15 dark:text-teal-bright dark:hover:bg-teal/20"
-                      >
-                        <span className="text-teal dark:text-teal-bright">
-                          {item.icon}
-                        </span>
-                        {item.label}
-                      </Link>
-                    );
-                  }
+                    item.activeMatch === "bookings"
+                      ? pathname === "/bookings" ||
+                        pathname.startsWith("/bookings/")
+                      : pathname === "/profile";
 
                   return (
                     <Link
