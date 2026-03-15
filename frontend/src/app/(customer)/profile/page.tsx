@@ -387,13 +387,13 @@ export default function ProfilePage() {
                 <Image
                   src={picSrc}
                   alt={`${displayName || user.email} profile`}
-                  width={64}
-                  height={64}
+                  width={80}
+                  height={80}
                   unoptimized
-                  className="h-16 w-16 rounded-2xl object-cover ring-1 ring-border"
+                  className="h-20 w-20 rounded-2xl object-cover ring-1 ring-border"
                 />
               ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-lg font-semibold text-white">
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white">
                   {getMonogram(user, formState)}
                 </div>
               )}
