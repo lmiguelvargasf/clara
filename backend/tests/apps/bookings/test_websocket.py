@@ -14,10 +14,21 @@ from backend.apps import models as app_models
 from backend.apps.bookings.gemini_live import BookingGeminiLiveGateway
 from backend.apps.bookings.services import BookingRecommendation, BookingService
 from backend.apps.users.models import UserModel, UserType
-from backend.auth.jwt import jwt_auth
+from backend.auth.jwt import (
+    BOOKING_ASSISTANT_SUBPROTOCOL,
+    build_connection_auth_subprotocol,
+    jwt_auth,
+)
 from backend.config.alchemy import build_connection_string, session_config
 
 pytestmark = pytest.mark.integration
+
+
+def _booking_ws_subprotocols(token: str) -> list[str]:
+    return [
+        BOOKING_ASSISTANT_SUBPROTOCOL,
+        build_connection_auth_subprotocol(token),
+    ]
 
 
 class _FakeBookingGeminiSession:
@@ -314,7 +325,7 @@ async def test_booking_live_ws_emits_draft_patch_recommendations_and_checkout(
 
     with await booking_client.websocket_connect(
         "/api/bookings/live",
-        headers={"Authorization": f"Bearer {token}"},
+        subprotocols=_booking_ws_subprotocols(token),
     ) as ws:
         connected = ws.receive_json()
         assert connected == {"type": "status", "status": "connected"}
@@ -478,7 +489,7 @@ async def test_booking_live_ws_marks_audio_stream_end_for_voice_turns(
 
     with await booking_client.websocket_connect(
         "/api/bookings/live",
-        headers={"Authorization": f"Bearer {token}"},
+        subprotocols=_booking_ws_subprotocols(token),
     ) as ws:
         ws.receive_json()
         ws.send_json({"type": "session.start"})
@@ -511,7 +522,7 @@ async def test_booking_live_ws_can_fetch_saved_addresses_before_switching(
 
     with await booking_client.websocket_connect(
         "/api/bookings/live",
-        headers={"Authorization": f"Bearer {token}"},
+        subprotocols=_booking_ws_subprotocols(token),
     ) as ws:
         ws.receive_json()
         ws.send_json(
@@ -696,7 +707,7 @@ async def test_booking_live_ws_rechecks_availability_when_time_changes(
 
     with await booking_client.websocket_connect(
         "/api/bookings/live",
-        headers={"Authorization": f"Bearer {token}"},
+        subprotocols=_booking_ws_subprotocols(token),
     ) as ws:
         ws.receive_json()
         ws.send_json(

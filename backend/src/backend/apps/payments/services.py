@@ -30,6 +30,7 @@ from backend.config.base import settings
 
 _CHECKOUT_EXPIRATION_MINUTES = 30
 _CHECKOUT_DESCRIPTION_MAX_LENGTH = 120
+_CHECKOUT_DESCRIPTION_PARAM = "line_items[0][price_data][product_data][description]"
 _DEFAULT_CONNECT_MCC = "7349"
 _MINIMUM_STRIPE_CONNECT_AGE = 13
 _DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
@@ -182,6 +183,16 @@ def _build_checkout_description(booking: BookingModel, *, include_address: bool)
     if address_summary is None:
         return schedule_summary
     return _truncate_checkout_description(f"{schedule_summary} - {address_summary}")
+
+
+def _is_invalid_checkout_description_error(exc: stripe.InvalidRequestError) -> bool:
+    if exc.param == _CHECKOUT_DESCRIPTION_PARAM:
+        return True
+
+    detail = str(exc).lower()
+    return "description" in detail and (
+        "invalid string" in detail or "too long" in detail
+    )
 
 
 def _is_at_least_years_old(
@@ -572,7 +583,10 @@ class StripeService:
                 build_session_params(description=description_with_address),
             )
         except stripe.InvalidRequestError as exc:
-            if description_with_address == description_without_address:
+            if (
+                description_with_address == description_without_address
+                or not _is_invalid_checkout_description_error(exc)
+            ):
                 raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
             logger.warning(
                 "Stripe rejected checkout description with address for booking %s; "

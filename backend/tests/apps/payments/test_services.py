@@ -13,6 +13,7 @@ from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
 from backend.apps.payments.services import (
     ConnectOnboardingPrefill,
     PaymentAccessError,
+    PaymentOperationError,
     PaymentService,
     PaymentValidationError,
     StripeService,
@@ -139,16 +140,16 @@ class _FakeCheckoutSessionsResource:
         self.last_params: dict[str, object] | None = None
         self.all_params: list[dict[str, object]] = []
         self.fail_first_request = False
+        self.first_error_message = "Invalid string for description"
+        self.first_error_param = "line_items[0][price_data][product_data][description]"
 
     def create(self, params: dict[str, object]) -> dict[str, object]:
         self.last_params = params
         self.all_params.append(params)
         if self.fail_first_request and len(self.all_params) == 1:
-            error_message = "Invalid string for description"
-            error_param = "line_items[0][price_data][product_data][description]"
             raise stripe.InvalidRequestError(
-                error_message,
-                error_param,
+                self.first_error_message,
+                self.first_error_param,
             )
         return {
             "id": "cs_checkout_test_123",
@@ -462,6 +463,30 @@ async def test_checkout_session_retries_without_address_on_invalid_description(
             second_price_data["product_data"],
         )
         assert second_product_data["description"] == expected_schedule_only
+
+
+@pytest.mark.asyncio
+async def test_checkout_session_does_not_retry_unrelated_invalid_request_errors(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        booking, payment, _cleaner_profile = await _create_booking_with_payment(session)
+        stripe_service = _StubCheckoutStripeService()
+        stripe_service.checkout_sessions.fail_first_request = True
+        stripe_service.checkout_sessions.first_error_message = "Invalid currency value"
+        stripe_service.checkout_sessions.first_error_param = (
+            "line_items[0][price_data][currency]"
+        )
+
+        with pytest.raises(PaymentOperationError, match="Invalid currency value"):
+            await stripe_service.create_checkout_session(
+                booking=booking,
+                payment=payment,
+                customer_id="cus_test_123",
+                cleaner_name="Nanci Abarca",
+            )
+
+        assert len(stripe_service.checkout_sessions.all_params) == 1
 
 
 @pytest.mark.asyncio

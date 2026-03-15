@@ -33,7 +33,11 @@ from backend.apps.bookings.services import (
     BookingService,
     BookingValidationError,
 )
-from backend.auth.jwt import authenticate_connection
+from backend.auth.jwt import (
+    BOOKING_ASSISTANT_SUBPROTOCOL,
+    authenticate_connection,
+    select_requested_connection_subprotocol,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +57,12 @@ class BookingAssistantController(Controller):
             await socket.close(code=4401)
             return
 
-        await socket.accept()
+        await socket.accept(
+            subprotocols=select_requested_connection_subprotocol(
+                socket,
+                expected_subprotocol=BOOKING_ASSISTANT_SUBPROTOCOL,
+            )
+        )
         gateway = BookingGeminiLiveGateway()
         state = BookingAssistantSessionState()
         booking_service = BookingService(db_session)

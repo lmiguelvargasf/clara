@@ -36,22 +36,34 @@ class MockWebSocket {
   static instances: MockWebSocket[] = [];
 
   readonly url: string;
+  readonly protocols: string[];
   readyState = MockWebSocket.CONNECTING;
   sent: string[] = [];
-  private readonly listeners = new Map<string, Array<() => void>>();
+  private readonly listeners = new Map<
+    string,
+    Array<(event?: { data: string }) => void>
+  >();
 
-  constructor(url: string) {
+  constructor(url: string, protocols?: string | string[]) {
     this.url = url;
+    this.protocols = Array.isArray(protocols)
+      ? protocols
+      : protocols
+        ? [protocols]
+        : [];
     MockWebSocket.instances.push(this);
   }
 
-  addEventListener(type: string, listener: () => void) {
+  addEventListener(type: string, listener: (event?: { data: string }) => void) {
     const existing = this.listeners.get(type) ?? [];
     existing.push(listener);
     this.listeners.set(type, existing);
   }
 
-  removeEventListener(type: string, listener: () => void) {
+  removeEventListener(
+    type: string,
+    listener: (event?: { data: string }) => void,
+  ) {
     const existing = this.listeners.get(type) ?? [];
     this.listeners.set(
       type,
@@ -68,6 +80,10 @@ class MockWebSocket {
     this.emit("open");
   }
 
+  message(payload: unknown) {
+    this.emit("message", { data: JSON.stringify(payload) });
+  }
+
   error() {
     this.emit("error");
   }
@@ -77,10 +93,10 @@ class MockWebSocket {
     this.emit("close");
   }
 
-  private emit(type: string) {
+  private emit(type: string, event?: { data: string }) {
     const callbacks = this.listeners.get(type) ?? [];
     callbacks.forEach((callback) => {
-      callback();
+      callback(event);
     });
   }
 }
@@ -90,6 +106,7 @@ function HookHarness() {
 
   return (
     <div>
+      <span data-testid="message-count">{state.messages.length}</span>
       <span data-testid="status">{state.status}</span>
       <span data-testid="error">{state.errorMessage ?? ""}</span>
       <span data-testid="voice-active">
@@ -123,6 +140,11 @@ test("stops voice capture when the booking websocket errors during recording", a
 
   const socket = MockWebSocket.instances[0];
   expect(socket).toBeDefined();
+  expect(socket.url).toBe("ws://localhost:8000/api/bookings/live");
+  expect(socket.protocols).toEqual([
+    "clara-bookings.v1",
+    "clara-auth.jwt-token",
+  ]);
 
   act(() => {
     socket.open();
@@ -146,4 +168,22 @@ test("stops voice capture when the booking websocket errors during recording", a
   expect(screen.getByTestId("error")).toHaveTextContent(
     "WebSocket error while communicating with Clara.",
   );
+});
+
+test("ignores malformed server messages without crashing the booking chat", () => {
+  render(<HookHarness />);
+
+  const socket = MockWebSocket.instances[0];
+  expect(socket).toBeDefined();
+
+  act(() => {
+    socket.open();
+  });
+
+  act(() => {
+    socket.message({ type: "assistant.text" });
+  });
+
+  expect(screen.getByTestId("message-count")).toHaveTextContent("0");
+  expect(screen.getByTestId("error")).toHaveTextContent("");
 });

@@ -45,17 +45,24 @@ const restEndpoint =
   process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "http://localhost:8000/api";
 const reconnectDelayMs = 1_000;
 const keepaliveIntervalMs = 20_000;
+const bookingAssistantSubprotocol = "clara-bookings.v1";
+const bookingAssistantAuthSubprotocolPrefix = "clara-auth.";
 
 function buildWebSocketEndpoint(): string {
   const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
   const endpoint = new URL(
     `${normalizedRestEndpoint.replace(/^http/i, "ws")}/bookings/live`,
   );
+  return endpoint.toString();
+}
+
+function buildWebSocketProtocols(): string[] {
+  const protocols = [bookingAssistantSubprotocol];
   const token = getStoredAuthToken();
   if (token) {
-    endpoint.searchParams.set("token", token);
+    protocols.push(`${bookingAssistantAuthSubprotocolPrefix}${token}`);
   }
-  return endpoint.toString();
+  return protocols;
 }
 
 function parseServerMessage(
@@ -72,17 +79,70 @@ function parseServerMessage(
   }
   switch (candidate.type) {
     case "assistant.text":
+      return typeof candidate.text === "string"
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
     case "assistant.audio.chunk":
+      return typeof candidate.data === "string" &&
+        (candidate.mime_type === undefined ||
+          typeof candidate.mime_type === "string")
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
     case "assistant.interrupted":
-    case "draft.patch":
-    case "recommendations.updated":
-    case "checkout.requested":
-    case "status":
-    case "assistant.error":
       return candidate as BookingAssistantServerMessage;
+    case "draft.patch":
+      return isPlainObject(candidate.draft)
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
+    case "recommendations.updated":
+      return Array.isArray(candidate.recommendations) &&
+        candidate.recommendations.every(isBookingAssistantRecommendation)
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
+    case "checkout.requested":
+      return candidate.draft === undefined || isPlainObject(candidate.draft)
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
+    case "status":
+      return typeof candidate.status === "string" &&
+        (candidate.detail === undefined || typeof candidate.detail === "string")
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
+    case "assistant.error":
+      return typeof candidate.detail === "string"
+        ? (candidate as BookingAssistantServerMessage)
+        : null;
     default:
       return null;
   }
+}
+
+function isBookingAssistantRecommendation(
+  value: unknown,
+): value is BookingAssistantRecommendation {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+
+  return (
+    (value.label === "best_fit" ||
+      value.label === "budget" ||
+      value.label === "fastest") &&
+    typeof value.cleaner_id === "number" &&
+    typeof value.cleaner_first_name === "string" &&
+    typeof value.cleaner_last_name === "string" &&
+    (value.average_rating === null ||
+      typeof value.average_rating === "number") &&
+    (value.bio === null || typeof value.bio === "string") &&
+    typeof value.service_date === "string" &&
+    typeof value.start_hour === "number" &&
+    typeof value.end_hour === "number" &&
+    typeof value.duration_hours === "number" &&
+    typeof value.total_amount_cents === "number" &&
+    typeof value.hourly_rate_cents === "number" &&
+    typeof value.currency === "string" &&
+    typeof value.rationale === "string"
+  );
 }
 
 function createMessageId(prefix: "assistant" | "user"): string {
@@ -515,7 +575,10 @@ export function useBookingAssistantLive(
       setStatus("connecting");
     }
     clearKeepaliveInterval();
-    const socket = new WebSocket(buildWebSocketEndpoint());
+    const socket = new WebSocket(
+      buildWebSocketEndpoint(),
+      buildWebSocketProtocols(),
+    );
     socketRef.current = socket;
     const isCurrentSocket = () => socketRef.current === socket;
 
