@@ -317,28 +317,34 @@ export default function ProfilePage() {
           transition={{ duration: 0.35 }}
           className={CARD}
         >
-          <h2 className="text-sm font-semibold text-foreground">
-            Personal information
-          </h2>
+          <div className="flex items-center gap-3">
+            <div className={SECTION_ICON}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4 text-teal dark:text-teal-bright"
+              >
+                <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+                <path d="M2 12h2M20 12h2M12 2v2M12 20v2" />
+              </svg>
+            </div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Profile photo
+            </h2>
+          </div>
 
-          <div className="mt-5 grid gap-5 sm:grid-cols-[auto_1fr_1fr]">
-            <div className="row-span-2 shrink-0 sm:row-span-1 sm:self-end">
-              {picSrc ? (
-                <Image
-                  src={picSrc}
-                  alt={`${displayName || user.email} profile`}
-                  width={64}
-                  height={64}
-                  unoptimized
-                  className="h-16 w-16 rounded-2xl object-cover ring-1 ring-border"
-                />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-lg font-semibold text-white">
-                  {getMonogram(user, formState)}
-                </div>
-              )}
-              <div className="mt-1.5 flex items-center gap-2">
-                <label className="cursor-pointer text-[11px] font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+          <div className="mt-5 flex items-center justify-between">
+            <div>
+              <p className="text-sm text-muted">
+                This photo is shown on your bookings and profile.
+              </p>
+              <div className="mt-2 flex items-center gap-3">
+                <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
                   {photoUploading ? "Uploading..." : "Upload"}
                   <input
                     type="file"
@@ -352,7 +358,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={handleTakePhoto}
                   disabled={photoUploading}
-                  className="text-[11px] font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
+                  className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
                 >
                   Camera
                 </button>
@@ -368,14 +374,59 @@ export default function ProfilePage() {
                 />
               </div>
               {photoUploading || picLoading ? (
-                <p className="mt-1 text-[11px] text-muted">Updating...</p>
+                <p className="mt-1.5 text-[11px] text-muted">Updating...</p>
               ) : null}
               {photoError || picLoadError ? (
-                <div className="mt-1">
+                <div className="mt-1.5">
                   <ErrorMessage message={photoError ?? picLoadError ?? ""} />
                 </div>
               ) : null}
             </div>
+            <div className="shrink-0">
+              {picSrc ? (
+                <Image
+                  src={picSrc}
+                  alt={`${displayName || user.email} profile`}
+                  width={64}
+                  height={64}
+                  unoptimized
+                  className="h-16 w-16 rounded-2xl object-cover ring-1 ring-border"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-lg font-semibold text-white">
+                  {getMonogram(user, formState)}
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.section>
+
+        <motion.section
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className={CARD}
+        >
+          <div className="flex items-center gap-3">
+            <div className={SECTION_ICON}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-4 w-4 text-teal dark:text-teal-bright"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Personal details
+            </h2>
+          </div>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className={LABEL}>First name</span>
               <input
@@ -396,34 +447,6 @@ export default function ProfilePage() {
                 className={INPUT}
               />
             </label>
-          </div>
-        </motion.section>
-
-        <motion.section
-          variants={fadeUp}
-          transition={{ duration: 0.35 }}
-          className={CARD}
-        >
-          <div className="flex items-center gap-3">
-            <div className={SECTION_ICON}>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4 text-teal dark:text-teal-bright"
-              >
-                <rect width="20" height="16" x="2" y="4" rx="2" />
-                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-              </svg>
-            </div>
-            <h2 className="text-sm font-semibold text-foreground">Contact</h2>
-          </div>
-
-          <div className="mt-5 grid gap-4">
             <label className="block">
               <span className={LABEL}>Email</span>
               <input
