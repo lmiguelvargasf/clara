@@ -338,66 +338,59 @@ export default function ProfilePage() {
             </h2>
           </div>
 
-          <div className="-m-5 mt-4 flex items-stretch sm:-m-6 sm:mt-4">
-            <div className="flex flex-1 flex-col justify-center p-5 sm:p-6">
-              <p className="text-sm text-muted">
-                This photo is shown on your bookings and profile.
-              </p>
-              <div className="mt-2 flex items-center gap-3">
-                <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
-                  {photoUploading ? "Uploading..." : "Upload"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoChange}
-                    className="sr-only"
-                  />
-                </label>
-                <span className="text-[10px] text-border">|</span>
-                <button
-                  type="button"
-                  onClick={handleTakePhoto}
-                  disabled={photoUploading}
-                  className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
-                >
-                  Camera
-                </button>
+          <div className="mt-5 flex flex-col items-center">
+            {picSrc ? (
+              <Image
+                src={picSrc}
+                alt={`${displayName || user.email} profile`}
+                width={96}
+                height={96}
+                unoptimized
+                className="h-24 w-24 rounded-full object-cover ring-1 ring-border"
+              />
+            ) : (
+              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright text-2xl font-semibold text-white">
+                {getMonogram(user, formState)}
+              </div>
+            )}
+            <div className="mt-3 flex items-center gap-3">
+              <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+                {photoUploading ? "Uploading..." : "Upload photo"}
                 <input
-                  ref={takePhotoRef}
                   type="file"
                   accept="image/*"
-                  capture="user"
                   onChange={handlePhotoChange}
                   className="sr-only"
-                  tabIndex={-1}
-                  aria-hidden="true"
                 />
+              </label>
+              <span className="text-[10px] text-border">|</span>
+              <button
+                type="button"
+                onClick={handleTakePhoto}
+                disabled={photoUploading}
+                className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
+              >
+                Take photo
+              </button>
+              <input
+                ref={takePhotoRef}
+                type="file"
+                accept="image/*"
+                capture="user"
+                onChange={handlePhotoChange}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+            </div>
+            {photoUploading || picLoading ? (
+              <p className="mt-1.5 text-[11px] text-muted">Updating...</p>
+            ) : null}
+            {photoError || picLoadError ? (
+              <div className="mt-1.5">
+                <ErrorMessage message={photoError ?? picLoadError ?? ""} />
               </div>
-              {photoUploading || picLoading ? (
-                <p className="mt-1.5 text-[11px] text-muted">Updating...</p>
-              ) : null}
-              {photoError || picLoadError ? (
-                <div className="mt-1.5">
-                  <ErrorMessage message={photoError ?? picLoadError ?? ""} />
-                </div>
-              ) : null}
-            </div>
-            <div className="shrink-0">
-              {picSrc ? (
-                <Image
-                  src={picSrc}
-                  alt={`${displayName || user.email} profile`}
-                  width={128}
-                  height={128}
-                  unoptimized
-                  className="h-full w-28 rounded-r-2xl object-cover sm:w-32"
-                />
-              ) : (
-                <div className="flex h-full w-28 items-center justify-center rounded-r-2xl bg-linear-to-br from-teal-light to-teal-bright text-2xl font-semibold text-white sm:w-32">
-                  {getMonogram(user, formState)}
-                </div>
-              )}
-            </div>
+            ) : null}
           </div>
         </motion.section>
 
