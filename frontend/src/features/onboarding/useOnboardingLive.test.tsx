@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   isMicrophoneStreamingSupported,
   startPcm16Recorder,
+  warmMicPermission,
 } from "@/features/onboarding/audioRecorder";
 import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
@@ -9,6 +10,7 @@ import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
 vi.mock("@/features/onboarding/audioRecorder", () => ({
   isMicrophoneStreamingSupported: vi.fn(() => false),
   startPcm16Recorder: vi.fn(),
+  warmMicPermission: vi.fn().mockResolvedValue(undefined),
 }));
 
 class MockWebSocket {
@@ -207,6 +209,16 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+test("warms microphone permission on mount", async () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(warmMicPermission).toHaveBeenCalledTimes(1);
 });
 
 test("applies profile patches and sends submit.account when required fields exist", () => {

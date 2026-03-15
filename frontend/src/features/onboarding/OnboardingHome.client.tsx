@@ -16,8 +16,6 @@ import {
   restGetMe,
 } from "@/lib/restClient";
 
-type MobileTab = "talk" | "profile";
-
 const trustSignals = [
   {
     title: "Background-checked cleaners",
@@ -43,7 +41,6 @@ const trustSignals = [
 
 export default function OnboardingHome() {
   const router = useRouter();
-  const [mobileTab, setMobileTab] = useState<MobileTab>("talk");
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const experienceRef = useRef<HTMLDivElement>(null);
@@ -106,8 +103,6 @@ export default function OnboardingHome() {
     }
   }, [handleVoiceToggle, hasStarted]);
 
-  const shouldShowProfileDot =
-    mobileTab !== "profile" && status !== "connecting";
   const hasAssistantStarted = messages.some(
     (message) => message.sender === "assistant",
   );
@@ -252,36 +247,6 @@ export default function OnboardingHome() {
                 </div>
               </div>
 
-              <div className="border-b border-border bg-surface-alt/60 px-4 py-3 lg:hidden">
-                <div className="grid grid-cols-2 rounded-full border border-border bg-surface p-1">
-                  <button
-                    type="button"
-                    onClick={() => setMobileTab("talk")}
-                    className={`relative rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                      mobileTab === "talk"
-                        ? "bg-gradient-to-r from-teal-light to-teal-bright text-white shadow-sm"
-                        : "text-muted"
-                    }`}
-                  >
-                    Talk
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileTab("profile")}
-                    className={`relative rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                      mobileTab === "profile"
-                        ? "bg-gradient-to-r from-teal-light to-teal-bright text-white shadow-sm"
-                        : "text-muted"
-                    }`}
-                  >
-                    Profile
-                    {shouldShowProfileDot ? (
-                      <span className="absolute right-3 top-2 inline-block h-2 w-2 rounded-full bg-amber-400" />
-                    ) : null}
-                  </button>
-                </div>
-              </div>
-
               {errorMessage ? (
                 <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
                   <ErrorMessage message={errorMessage} />
@@ -303,24 +268,14 @@ export default function OnboardingHome() {
               ) : null}
 
               <div className="flex flex-col">
-                <div
-                  className={`${
-                    mobileTab === "talk" ? "block" : "hidden lg:block"
-                  }`}
-                >
-                  <ChatInterface
-                    messages={messages}
-                    status={status}
-                    isVoiceActive={isVoiceActive}
-                    onToggleVoice={handleVoiceToggle}
-                  />
-                </div>
+                <ChatInterface
+                  messages={messages}
+                  status={status}
+                  isVoiceActive={isVoiceActive}
+                  onToggleVoice={handleVoiceToggle}
+                />
 
-                <div
-                  className={`border-t border-border ${
-                    mobileTab === "profile" ? "block" : "hidden lg:block"
-                  }`}
-                >
+                <div className="border-t border-border">
                   <ProfileSidebar
                     profile={profile}
                     isSubmitting={isSubmitting}
