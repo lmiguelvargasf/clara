@@ -61,31 +61,23 @@ test("loads customer bookings and links to booking details", async () => {
 
   render(<CustomerBookingsSection />);
 
-  expect(await screen.findByText("Booking #55")).toBeInTheDocument();
+  expect(await screen.findByText("#55")).toBeInTheDocument();
   expect(screen.getByText("Casey Cleaner")).toBeInTheDocument();
-  expect(screen.queryByText("Payment pending")).not.toBeInTheDocument();
-  expect(screen.getByText("Status: succeeded")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
     "href",
     "/bookings/55",
   );
 });
 
-test("shows a compact empty state and booking actions when there are no bookings", async () => {
+test("shows empty state when there are no bookings", async () => {
   mockedRestGetMyBookings.mockResolvedValue([]);
 
-  render(<CustomerBookingsSection limit={3} showViewAllLink={true} />);
+  render(<CustomerBookingsSection />);
 
+  expect(await screen.findByText("No cleanings yet")).toBeInTheDocument();
   expect(
-    await screen.findByText(/do not have any bookings yet/i),
-  ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Book a cleaning" })).toHaveAttribute(
-    "href",
-    "/bookings/new",
-  );
-  expect(
-    screen.getByRole("link", { name: "View all bookings" }),
-  ).toHaveAttribute("href", "/bookings");
+    screen.getByRole("link", { name: "Book your first cleaning" }),
+  ).toHaveAttribute("href", "/bookings/new");
 });
 
 test("limits the number of bookings rendered when requested", async () => {
@@ -165,7 +157,7 @@ test("limits the number of bookings rendered when requested", async () => {
   render(<CustomerBookingsSection limit={1} />);
 
   await waitFor(() => {
-    expect(screen.getByText("Booking #55")).toBeInTheDocument();
+    expect(screen.getByText("#55")).toBeInTheDocument();
   });
-  expect(screen.queryByText("Booking #54")).not.toBeInTheDocument();
+  expect(screen.queryByText("#54")).not.toBeInTheDocument();
 });

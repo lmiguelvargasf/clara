@@ -9,11 +9,23 @@ applyTo: "frontend/src/app/**/page.tsx, frontend/src/features/**/Header.tsx, fro
 Every user-facing page MUST include a `ThemeToggle`.
 Clara uses two placement patterns.
 
-### Navigation pages (home, profile, bookings)
+### Public navigation pages (landing, public home)
 
 Use `Header` (`@/features/onboarding/Header`). It includes the
 Clara logo with tagline, nav links, `ThemeToggle`, and auth
 actions in a sticky bordered bar.
+
+### Authenticated workspace pages
+
+Covers customer bookings/settings and cleaner
+dashboard/bookings/settings.
+
+Use a workspace shell (`CustomerWorkspaceShell` or
+`CleanerWorkspaceShell`). The shell provides a sidebar
+(desktop) or mobile header + drawer with `ThemeToggle`,
+navigation, and logout built in. Pages inside the shell
+render content only -- no header bar or standalone
+`ThemeToggle` needed.
 
 ### Focused flow pages (login, cleaner application, status, onboarding)
 

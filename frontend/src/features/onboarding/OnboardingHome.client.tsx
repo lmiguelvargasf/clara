@@ -69,7 +69,7 @@ export default function OnboardingHome() {
   }, [router]);
 
   const handleAccountCreated = () => {
-    router.push("/bookings/new");
+    router.push("/onboarding/customer");
   };
 
   const {

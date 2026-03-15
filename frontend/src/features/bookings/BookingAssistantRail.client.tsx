@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
@@ -12,6 +13,7 @@ import type {
 } from "@/features/bookings/bookingAssistantTypes";
 import VoiceOrb from "@/features/onboarding/VoiceOrb";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
+import { fadeUp, scaleIn, staggerContainer } from "@/lib/motionVariants";
 
 type BookingAssistantRailProps = {
   messages: BookingAssistantChatMessage[];
@@ -152,12 +154,22 @@ export default function BookingAssistantRail({
     photoState.estimate?.estimation.estimated_time_minutes;
 
   return (
-    <section className="rounded-[30px] border border-border bg-surface/95 p-6 shadow-[0_22px_60px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-[0_22px_60px_rgba(0,0,0,0.28)]">
+    <section
+      className={`rounded-2xl border bg-surface/95 p-6 shadow-[0_22px_60px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-[0_22px_60px_rgba(0,0,0,0.28)] ${isConnected ? "animate-[glow-border_4s_ease-in-out_infinite]" : "border-border"}`}
+    >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
-            Booking assistant
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
+              Booking assistant
+            </p>
+            {isConnected ? (
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inset-0 animate-ping rounded-full bg-teal opacity-50 dark:bg-teal-bright" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal dark:bg-teal-bright" />
+              </span>
+            ) : null}
+          </div>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
             Clara can help narrow the booking.
           </h2>
@@ -266,92 +278,108 @@ export default function BookingAssistantRail({
               </p>
             ) : null}
 
-            {photoState.estimate ? (
-              <div className="mt-4 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                      Estimated time
-                    </p>
-                    <p className="mt-2 text-lg font-semibold text-foreground">
-                      {displayedEstimatedTimeMinutes} minutes
-                    </p>
-                    <p className="mt-2 text-sm text-muted">
-                      {photoState.estimate.analyses.length} cleaning{" "}
-                      {photoState.estimate.analyses.length === 1
-                        ? "area"
-                        : "areas"}{" "}
-                      analyzed
-                    </p>
-                    <p className="mt-2 text-sm text-muted">
-                      {estimatedTimeConfirmed
-                        ? "Confirmed for booking."
-                        : "Clara will ask whether this duration looks right or should be adjusted."}
-                    </p>
-                  </div>
-                  <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                      Equipment
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-foreground">
-                      {photoState.estimate.estimation.special_equipment_needed
-                        .length > 0
-                        ? photoState.estimate.estimation.special_equipment_needed.join(
-                            ", ",
-                          )
-                        : "No special equipment suggested."}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {photoState.estimate.analyses.map((analysis, index) => (
-                    <div
-                      key={[
-                        analysis.room_type,
-                        analysis.room_size,
-                        analysis.dirt_severity,
-                        analysis.clutter_multiplier,
-                        analysis.identified_obstacles.join("-"),
-                      ].join("|")}
-                      className="rounded-[18px] border border-border bg-surface-alt/80 p-4"
-                    >
+            <AnimatePresence>
+              {photoState.estimate ? (
+                <motion.div
+                  className="mt-4 space-y-3"
+                  variants={scaleIn}
+                  initial="hidden"
+                  animate="visible"
+                  exit="hidden"
+                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                        Area {index + 1}
+                        Estimated time
                       </p>
-                      <p className="mt-2 text-sm font-semibold text-foreground">
-                        {analysis.room_size} {analysis.room_type}
+                      <p className="mt-2 text-lg font-semibold text-foreground">
+                        {displayedEstimatedTimeMinutes} minutes
                       </p>
                       <p className="mt-2 text-sm text-muted">
-                        Dirt severity {analysis.dirt_severity}/3 · Clutter{" "}
-                        {analysis.clutter_multiplier.toFixed(1)}x
+                        {photoState.estimate.analyses.length} cleaning{" "}
+                        {photoState.estimate.analyses.length === 1
+                          ? "area"
+                          : "areas"}{" "}
+                        analyzed
                       </p>
-                      <p className="mt-2 text-sm leading-6 text-muted">
-                        {analysis.identified_obstacles.length > 0
-                          ? analysis.identified_obstacles.join(", ")
-                          : "No visible obstacles called out."}
+                      <p className="mt-2 text-sm text-muted">
+                        {estimatedTimeConfirmed
+                          ? "Confirmed for booking."
+                          : "Clara will ask whether this duration looks right or should be adjusted."}
                       </p>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+                    <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                        Equipment
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-foreground">
+                        {photoState.estimate.estimation.special_equipment_needed
+                          .length > 0
+                          ? photoState.estimate.estimation.special_equipment_needed.join(
+                              ", ",
+                            )
+                          : "No special equipment suggested."}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {photoState.estimate.analyses.map((analysis, index) => (
+                      <div
+                        key={[
+                          analysis.room_type,
+                          analysis.room_size,
+                          analysis.dirt_severity,
+                          analysis.clutter_multiplier,
+                          analysis.identified_obstacles.join("-"),
+                        ].join("|")}
+                        className="rounded-[18px] border border-border bg-surface-alt/80 p-4"
+                      >
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                          Area {index + 1}
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-foreground">
+                          {analysis.room_size} {analysis.room_type}
+                        </p>
+                        <p className="mt-2 text-sm text-muted">
+                          Dirt severity {analysis.dirt_severity}/3 · Clutter{" "}
+                          {analysis.clutter_multiplier.toFixed(1)}x
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-muted">
+                          {analysis.identified_obstacles.length > 0
+                            ? analysis.identified_obstacles.join(", ")
+                            : "No visible obstacles called out."}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </div>
         </div>
 
         <div className="max-h-80 overflow-y-auto px-4 py-4">
           {messages.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
+            <div className="rounded-2xl border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
               Start with a typed or voice prompt like “I need the fastest
               cleaner for a deep kitchen clean under $180.”
             </div>
           ) : (
-            <div className="space-y-3">
+            <motion.div
+              className="space-y-3"
+              variants={staggerContainer}
+              initial="hidden"
+              animate="visible"
+            >
               {messages.map((message) => {
                 const isAssistant = message.sender === "assistant";
                 return (
-                  <article
+                  <motion.article
                     key={message.id}
+                    variants={fadeUp}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
                     className={`flex ${isAssistant ? "justify-start" : "justify-end"}`}
                   >
                     <div
@@ -363,10 +391,25 @@ export default function BookingAssistantRail({
                     >
                       {message.text}
                     </div>
-                  </article>
+                  </motion.article>
                 );
               })}
-            </div>
+              {status === "thinking" ? (
+                <div className="flex justify-start">
+                  <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-border bg-surface-alt px-5 py-3">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="inline-block h-2 w-2 rounded-full bg-teal dark:bg-teal-bright"
+                        style={{
+                          animation: `pulse-dot 1.2s ease-in-out ${i * 0.15}s infinite`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </motion.div>
           )}
           <div ref={listBottomRef} />
         </div>
@@ -568,10 +611,10 @@ export default function BookingAssistantRail({
                   key={recommendation.label}
                   type="button"
                   onClick={() => onRecommendationSelected(recommendation)}
-                  className={`w-full rounded-[24px] border p-4 text-left transition ${
+                  className={`w-full rounded-2xl border p-4 text-left transition-all duration-200 ${
                     isSelected
                       ? "border-teal/50 bg-linear-to-b from-teal-light/10 via-surface to-surface shadow-[0_18px_40px_var(--teal-glow)]"
-                      : "border-border bg-surface hover:border-teal/30 hover:bg-surface-alt/70"
+                      : "border-border bg-surface hover:-translate-y-1 hover:border-teal/30 hover:bg-surface-alt/70 hover:shadow-[0_24px_50px_var(--teal-glow)]"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
