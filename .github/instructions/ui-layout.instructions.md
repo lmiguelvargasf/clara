@@ -64,6 +64,13 @@ visible without scrolling on mobile.
 - **Inside card:** heading + subtitle + form only.
 - **Below card:** navigation links (create account, apply).
 
+## Typography
+
+Primary font: Inter (`font-sans`). No serif fonts.
+Use `font-bold` for headings, `font-medium` or `font-normal`
+for body. Use `tracking-tight` for large headings and
+`tracking-wider` for eyebrows/labels.
+
 ## Styling tokens
 
 Always use semantic CSS variables for automatic dark-mode
@@ -76,7 +83,9 @@ surfaces, text, or borders.
 | Text | `text-foreground`, `text-muted` |
 | Border | `border-border`, `border-border/60` |
 | Teal | `text-teal`, `from-teal-light to-teal-bright` |
-| Card | `rounded-3xl bg-surface/60 backdrop-blur-xl` |
+| Card | `rounded-2xl bg-surface shadow-sm` |
 | Input | `rounded-xl border-border bg-surface-alt/80` |
 | Button | `rounded-xl bg-linear-to-r from-teal-light …` |
-| Eyebrow | `text-xs font-semibold uppercase text-teal` |
+| Eyebrow | `text-xs font-semibold uppercase tracking-wider text-teal` |
+| Shadow | `shadow-sm` or `shadow-md` (never custom `shadow-[…]`) |
+| Focus | `focus:ring-2 focus:ring-teal/50 focus:outline-none` |

@@ -71,7 +71,7 @@ export default function CustomerMobileDrawer({
                       className="h-full w-full object-contain"
                     />
                   </div>
-                  <p className="font-display text-lg font-semibold leading-none tracking-tight text-foreground">
+                  <p className="text-lg font-semibold leading-none tracking-tight text-foreground">
                     Clara
                   </p>
                 </Link>
@@ -100,7 +100,7 @@ export default function CustomerMobileDrawer({
               <div className="mt-6 px-2">
                 <Link
                   href="/bookings/new"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:brightness-105"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:brightness-105"
                 >
                   <svg
                     aria-hidden="true"

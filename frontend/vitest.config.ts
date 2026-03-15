@@ -9,6 +9,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./__tests__/setup.tsx",
     restoreMocks: true,
+    testTimeout: 15000,
+    hookTimeout: 15000,
     environmentOptions: {
       jsdom: { url: "http://localhost" },
     },

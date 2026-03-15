@@ -46,9 +46,7 @@ export default function CustomerMobileHeader({
             className="h-full w-full object-contain"
           />
         </div>
-        <span className="font-display text-base font-semibold text-foreground">
-          Clara
-        </span>
+        <span className="text-base font-semibold text-foreground">Clara</span>
       </Link>
 
       <ThemeToggle />
