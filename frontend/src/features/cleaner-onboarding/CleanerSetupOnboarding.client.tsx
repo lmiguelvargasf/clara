@@ -1100,35 +1100,6 @@ export default function CleanerSetupOnboarding() {
                             />
                           </svg>
                         )}
-
-                        {hasPhoto && !photoUploading ? (
-                          <motion.div
-                            className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-teal text-white shadow-lg sm:h-9 sm:w-9"
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 300,
-                              delay: 0.2,
-                            }}
-                            role="img"
-                            aria-label="Photo uploaded"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 20 20"
-                              fill="currentColor"
-                              className="h-4 w-4 sm:h-5 sm:w-5"
-                              aria-hidden="true"
-                            >
-                              <path
-                                fillRule="evenodd"
-                                d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
-                                clipRule="evenodd"
-                              />
-                            </svg>
-                          </motion.div>
-                        ) : null}
                       </div>
 
                       {/* Action buttons — tight to circle */}
