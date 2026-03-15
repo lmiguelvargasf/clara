@@ -509,6 +509,17 @@ export default function CleanerSetupOnboarding() {
   >({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const takePhotoFallbackRef = useRef<HTMLInputElement>(null);
+  const celebrationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (celebrationTimerRef.current !== null) {
+        clearTimeout(celebrationTimerRef.current);
+      }
+    };
+  }, []);
 
   // Core state
   const [user, setUser] = useState<User | null>(null);
@@ -562,7 +573,7 @@ export default function CleanerSetupOnboarding() {
   const [hasUploadedPhoto, setHasUploadedPhoto] = useState(false);
 
   const profilePicture = useProfilePicture({
-    enabled: user !== null,
+    enabled: hasUploadedPhoto || Boolean(user?.profile_picture_url),
     refreshKey: photoRefreshKey,
   });
 
@@ -809,7 +820,10 @@ export default function CleanerSetupOnboarding() {
 
       if (hasCompletedCleanerOnboarding(updatedUser)) {
         fireCelebration();
-        setTimeout(() => router.replace("/profile"), 1800);
+        celebrationTimerRef.current = setTimeout(
+          () => router.replace("/profile"),
+          1800,
+        );
         return;
       }
 
@@ -1469,6 +1483,11 @@ export default function CleanerSetupOnboarding() {
                                   aria-invalid={
                                     fieldErrors.dateOfBirth ? "true" : undefined
                                   }
+                                  aria-describedby={
+                                    fieldErrors.dateOfBirth
+                                      ? getFieldErrorId("dateOfBirth")
+                                      : undefined
+                                  }
                                   className={getSelectClasses(
                                     Boolean(fieldErrors.dateOfBirth),
                                   )}
@@ -1494,6 +1513,11 @@ export default function CleanerSetupOnboarding() {
                                   aria-label="Day"
                                   aria-invalid={
                                     fieldErrors.dateOfBirth ? "true" : undefined
+                                  }
+                                  aria-describedby={
+                                    fieldErrors.dateOfBirth
+                                      ? getFieldErrorId("dateOfBirth")
+                                      : undefined
                                   }
                                   className={getSelectClasses(
                                     Boolean(fieldErrors.dateOfBirth),
@@ -1526,6 +1550,11 @@ export default function CleanerSetupOnboarding() {
                                     )
                                   }
                                   aria-label="Year"
+                                  aria-describedby={
+                                    fieldErrors.dateOfBirth
+                                      ? getFieldErrorId("dateOfBirth")
+                                      : undefined
+                                  }
                                   aria-invalid={
                                     fieldErrors.dateOfBirth ? "true" : undefined
                                   }
