@@ -317,7 +317,7 @@ export default function CleanerBookingsView() {
 
                   <div className="mt-3 flex flex-col gap-2">
                     <Link
-                      href={`/bookings/assigned/${booking.id}`}
+                      href={`/cleaner/bookings/assigned/${booking.id}`}
                       className="inline-flex w-full justify-center rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
                     >
                       View details

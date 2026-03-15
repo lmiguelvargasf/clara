@@ -548,7 +548,7 @@ export default function DashboardOverview() {
             {upcomingBookings.map((booking) => (
               <Link
                 key={booking.id}
-                href={`/bookings/assigned/${booking.id}`}
+                href={`/cleaner/bookings/assigned/${booking.id}`}
                 className={`${CARD} block transition hover:border-teal/40`}
               >
                 <div className="flex items-start justify-between gap-4">

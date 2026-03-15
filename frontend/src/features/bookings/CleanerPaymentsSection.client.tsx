@@ -328,7 +328,7 @@ export default function CleanerPaymentsSection({
                     Payout: {booking.payout_status ?? "not started"}
                   </p>
                   <Link
-                    href={`/bookings/assigned/${booking.id}`}
+                    href={`/cleaner/bookings/assigned/${booking.id}`}
                     className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100"
                   >
                     View details

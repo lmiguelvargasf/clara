@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
-import AssignedBookingDetailPage from "@/app/(cleaner-routes)/bookings/assigned/[bookingId]/page";
+import AssignedBookingDetailPage from "@/app/cleaner/(workspace)/bookings/assigned/[bookingId]/page";
 import { restGetAssignedBooking, storeAuthSession } from "@/lib/restClient";
 
 const { pushMock } = vi.hoisted(() => ({
