@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   isMicrophoneStreamingSupported,
   startPcm16Recorder,
+  warmMicPermission,
 } from "@/features/onboarding/audioRecorder";
 import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
@@ -208,6 +209,16 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+test("warms microphone permission on mount", async () => {
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(warmMicPermission).toHaveBeenCalledTimes(1);
 });
 
 test("applies profile patches and sends submit.account when required fields exist", () => {
