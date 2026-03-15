@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from advanced_alchemy.base import IdentityAuditBase
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Date,
     ForeignKey,
@@ -100,6 +101,16 @@ class BookingModel(IdentityAuditBase):
     formatted: Mapped[str | None] = mapped_column(Text, default=None)
     address_instructions: Mapped[str | None] = mapped_column(Text, default=None)
     notes: Mapped[str | None] = mapped_column(Text, default=None)
+    cleaning_photo_storage_uri: Mapped[str | None] = mapped_column(
+        String(2048), default=None
+    )
+    cleaning_photo_storage_uris_json: Mapped[list[str] | None] = mapped_column(
+        JSON, default=None
+    )
+    cleaning_estimate_payload_json: Mapped[dict[str, object] | None] = mapped_column(
+        JSON, default=None
+    )
+    mission_brief: Mapped[str | None] = mapped_column(Text, default=None)
     status: Mapped[BookingStatus] = mapped_column(
         SQLAlchemyEnum(
             BookingStatus,

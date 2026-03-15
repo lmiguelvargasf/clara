@@ -56,6 +56,7 @@ test("loads assigned bookings and marks a confirmed booking completed", async ()
       platform_fee_cents: 3000,
       cleaner_payout_cents: 12000,
       notes: "Please focus on the kitchen.",
+      mission_brief: null,
       address: {
         address_line1: "123 Main St",
         address_line2: null,
@@ -90,6 +91,7 @@ test("loads assigned bookings and marks a confirmed booking completed", async ()
     platform_fee_cents: 3000,
     cleaner_payout_cents: 12000,
     notes: "Please focus on the kitchen.",
+    mission_brief: null,
     address: {
       address_line1: "123 Main St",
       address_line2: null,

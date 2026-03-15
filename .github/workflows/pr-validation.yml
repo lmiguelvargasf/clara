@@ -18,7 +18,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      issues: write
+    outputs:
+      is_large: ${{ steps.pr_size.outputs.is_large }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -84,8 +85,16 @@ jobs:
           fi
         shell: bash
 
+  comment-large-pr:
+    name: Comment on large PR
+    runs-on: ubuntu-latest
+    needs: [validate-pr]
+    if: ${{ needs.validate-pr.outputs.is_large == 'true' }}
+    permissions:
+      issues: write
+    steps:
       - name: Comment on large PR
-        if: ${{ steps.pr_size.outputs.is_large == 'true' }}
+        continue-on-error: true
         uses: actions/github-script@v8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

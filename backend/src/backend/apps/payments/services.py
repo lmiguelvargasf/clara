@@ -29,6 +29,8 @@ from backend.apps.users.models import (
 from backend.config.base import settings
 
 _CHECKOUT_EXPIRATION_MINUTES = 30
+_CHECKOUT_DESCRIPTION_MAX_LENGTH = 120
+_CHECKOUT_DESCRIPTION_PARAM = "line_items[0][price_data][product_data][description]"
 _DEFAULT_CONNECT_MCC = "7349"
 _MINIMUM_STRIPE_CONNECT_AGE = 13
 _DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
@@ -136,6 +138,61 @@ def _normalize_optional_text(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+def _build_checkout_address_summary(booking: BookingModel) -> str | None:
+    address_parts = [booking.address_line1]
+    if booking.address_line2:
+        address_parts.append(booking.address_line2)
+    city = booking.city.strip()
+    state = booking.state.strip()
+    if city and state:
+        address_parts.append(f"{city}, {state}")
+    elif city:
+        address_parts.append(city)
+    elif state:
+        address_parts.append(state)
+
+    normalized_parts = [
+        " ".join(part.split()) for part in address_parts if part.strip()
+    ]
+    if not normalized_parts:
+        return None
+    return ", ".join(normalized_parts)
+
+
+def _build_checkout_schedule_summary(booking: BookingModel) -> str:
+    return (
+        f"{booking.service_date.isoformat()} "
+        f"{booking.start_hour}:00-{booking.end_hour}:00"
+    )
+
+
+def _truncate_checkout_description(value: str) -> str:
+    if len(value) <= _CHECKOUT_DESCRIPTION_MAX_LENGTH:
+        return value
+    truncated = value[: _CHECKOUT_DESCRIPTION_MAX_LENGTH - 3].rstrip(" ,;-")
+    return f"{truncated}..."
+
+
+def _build_checkout_description(booking: BookingModel, *, include_address: bool) -> str:
+    schedule_summary = _build_checkout_schedule_summary(booking)
+    if not include_address:
+        return schedule_summary
+    address_summary = _build_checkout_address_summary(booking)
+    if address_summary is None:
+        return schedule_summary
+    return _truncate_checkout_description(f"{schedule_summary} - {address_summary}")
+
+
+def _is_invalid_checkout_description_error(exc: stripe.InvalidRequestError) -> bool:
+    if exc.param == _CHECKOUT_DESCRIPTION_PARAM:
+        return True
+
+    detail = str(exc).lower()
+    return "description" in detail and (
+        "invalid string" in detail or "too long" in detail
+    )
 
 
 def _is_at_least_years_old(
@@ -479,45 +536,72 @@ class StripeService:
                 + datetime.timedelta(minutes=_CHECKOUT_EXPIRATION_MINUTES)
             ).timestamp()
         )
-        try:
-            session = await asyncio.to_thread(
-                client.v1.checkout.sessions.create,
-                {
-                    "mode": "payment",
-                    "customer": customer_id,
-                    "success_url": success_url,
-                    "cancel_url": cancel_url,
-                    "expires_at": expires_at,
-                    "payment_method_types": ["card"],
+        description_with_address = _build_checkout_description(
+            booking, include_address=True
+        )
+        description_without_address = _build_checkout_description(
+            booking, include_address=False
+        )
+
+        def build_session_params(*, description: str) -> dict[str, object]:
+            return {
+                "mode": "payment",
+                "customer": customer_id,
+                "success_url": success_url,
+                "cancel_url": cancel_url,
+                "expires_at": expires_at,
+                "payment_method_types": ["card"],
+                "metadata": {
+                    "booking_id": str(booking.id),
+                    "payment_id": str(payment.id),
+                },
+                "payment_intent_data": {
                     "metadata": {
                         "booking_id": str(booking.id),
                         "payment_id": str(payment.id),
                     },
-                    "payment_intent_data": {
-                        "metadata": {
-                            "booking_id": str(booking.id),
-                            "payment_id": str(payment.id),
-                        },
-                        "transfer_group": f"booking:{booking.id}",
-                    },
-                    "line_items": [
-                        {
-                            "quantity": booking.duration_hours,
-                            "price_data": {
-                                "currency": booking.currency.lower(),
-                                "unit_amount": booking.quoted_hourly_rate_cents,
-                                "product_data": {
-                                    "name": f"Clara cleaning with {cleaner_name}",
-                                    "description": (
-                                        f"{booking.service_date.isoformat()} "
-                                        f"{booking.start_hour}:00-{booking.end_hour}:00"
-                                    ),
-                                },
-                            },
-                        }
-                    ],
+                    "transfer_group": f"booking:{booking.id}",
                 },
+                "line_items": [
+                    {
+                        "quantity": booking.duration_hours,
+                        "price_data": {
+                            "currency": booking.currency.lower(),
+                            "unit_amount": booking.quoted_hourly_rate_cents,
+                            "product_data": {
+                                "name": f"Clara cleaning with {cleaner_name}",
+                                "description": description,
+                            },
+                        },
+                    }
+                ],
+            }
+
+        try:
+            session = await asyncio.to_thread(
+                client.v1.checkout.sessions.create,
+                build_session_params(description=description_with_address),
             )
+        except stripe.InvalidRequestError as exc:
+            if (
+                description_with_address == description_without_address
+                or not _is_invalid_checkout_description_error(exc)
+            ):
+                raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
+            logger.warning(
+                "Stripe rejected checkout description with address for booking %s; "
+                "retrying with schedule-only description.",
+                booking.id,
+            )
+            try:
+                session = await asyncio.to_thread(
+                    client.v1.checkout.sessions.create,
+                    build_session_params(description=description_without_address),
+                )
+            except stripe.StripeError as retry_exc:
+                raise PaymentOperationError.stripe_error(
+                    detail=str(retry_exc)
+                ) from retry_exc
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
         payload = _as_mapping(session)

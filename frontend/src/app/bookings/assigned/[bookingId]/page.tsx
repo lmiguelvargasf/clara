@@ -242,6 +242,16 @@ export default function AssignedBookingDetailPage() {
                 <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
                   Booking notes
                 </h2>
+                {booking.mission_brief ? (
+                  <div className="mt-4 rounded-[24px] border border-border bg-surface-alt/80 p-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                      Mission brief
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-foreground">
+                      {booking.mission_brief}
+                    </p>
+                  </div>
+                ) : null}
                 <p className="mt-4 text-sm leading-6 text-slate-700">
                   {booking.notes ??
                     "No extra cleaning notes were attached to this booking."}

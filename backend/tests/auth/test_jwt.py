@@ -1,6 +1,12 @@
+from types import SimpleNamespace
+from typing import cast
+
 import pytest
 from advanced_alchemy.extensions.litestar import SQLAlchemyAsyncConfig
 from argon2 import PasswordHasher
+from jwt import InvalidTokenError
+from litestar.connection import ASGIConnection
+from litestar.exceptions import NotAuthorizedException
 from litestar.status_codes import (
     HTTP_200_OK,
     HTTP_400_BAD_REQUEST,
@@ -11,7 +17,13 @@ from litestar.testing import AsyncTestClient
 from backend.application import create_app
 from backend.apps import models as app_models
 from backend.apps.users.models import UserModel, UserType
-from backend.auth.jwt import jwt_auth
+from backend.auth.jwt import (
+    BOOKING_ASSISTANT_SUBPROTOCOL,
+    authenticate_connection,
+    build_connection_auth_subprotocol,
+    extract_connection_token,
+    jwt_auth,
+)
 from backend.config.alchemy import build_connection_string, session_config
 
 
@@ -89,3 +101,50 @@ async def test_jwt_auth_excludes_payment_webhooks(
         HTTP_400_BAD_REQUEST,
         HTTP_503_SERVICE_UNAVAILABLE,
     }
+
+
+def test_extract_connection_token_reads_websocket_auth_subprotocol() -> None:
+    token = "jwt-token"
+    connection = cast(
+        "ASGIConnection",
+        SimpleNamespace(
+            headers={
+                "sec-websocket-protocol": ", ".join(
+                    [
+                        BOOKING_ASSISTANT_SUBPROTOCOL,
+                        build_connection_auth_subprotocol(token),
+                    ]
+                )
+            }
+        ),
+    )
+
+    assert extract_connection_token(connection) == token
+
+
+@pytest.mark.asyncio
+async def test_authenticate_connection_normalizes_invalid_token_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = cast(
+        "ASGIConnection",
+        SimpleNamespace(
+            headers={
+                "sec-websocket-protocol": ", ".join(
+                    [
+                        BOOKING_ASSISTANT_SUBPROTOCOL,
+                        build_connection_auth_subprotocol("bad-token"),
+                    ]
+                )
+            },
+            app=SimpleNamespace(state={}),
+        ),
+    )
+
+    def _raise_invalid_token(**_: object) -> None:
+        raise InvalidTokenError
+
+    monkeypatch.setattr(jwt_auth.token_cls, "decode", _raise_invalid_token)
+
+    with pytest.raises(NotAuthorizedException, match=r"Invalid JWT token\."):
+        await authenticate_connection(connection)

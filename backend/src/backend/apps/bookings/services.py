@@ -1,13 +1,20 @@
 import datetime
+import math
+import re
 from dataclasses import dataclass
+from decimal import Decimal
+from typing import cast
 
 from asyncpg.exceptions import UniqueViolationError
+from litestar.datastructures import UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.apps.availability.schemas import AvailabilityDayView
 from backend.apps.availability.services import AvailabilityService
 from backend.apps.bookings.models import BookingModel, BookingSlotModel, BookingStatus
+from backend.apps.bookings.photo_storage import BookingPhotoStorage
 from backend.apps.bookings.schemas import (
     AssignedBookingResponse,
     BookableCleanerResponse,
@@ -18,6 +25,12 @@ from backend.apps.bookings.schemas import (
     BookingCustomerSummary,
     BookingSummaryResponse,
 )
+from backend.apps.cleaning_estimator.schemas import (
+    CleaningAnalysis,
+    CleaningEstimateResponse,
+    CleaningEstimation,
+)
+from backend.apps.cleaning_estimator.services import CleaningEstimatorService
 from backend.apps.payments.models import (
     PaymentModel,
     PaymentStatus,
@@ -34,6 +47,12 @@ from backend.apps.users.models import (
 )
 
 _PLATFORM_FEE_BASIS_POINTS = 2000
+_BOOKING_RECOMMENDATION_HORIZON_DAYS = 14
+_NON_ALPHANUMERIC_PATTERN = re.compile(r"[^a-z0-9]+")
+
+
+def _current_local_date() -> datetime.date:
+    return datetime.datetime.now().astimezone().date()
 
 
 @dataclass(frozen=True)
@@ -42,6 +61,61 @@ class PriceBreakdown:
     gross_amount_cents: int
     platform_fee_cents: int
     cleaner_payout_cents: int
+
+
+@dataclass(frozen=True)
+class BookingRecommendationContext:
+    preferred_cleaner_name: str | None = None
+    selected_cleaner_id: int | None = None
+    service_date: str | None = None
+    start_hour: int | None = None
+    end_hour: int | None = None
+    estimated_time_minutes: int | None = None
+    budget_cap_cents: int | None = None
+    time_cap_hours: int | None = None
+    context_summary: str | None = None
+    identified_obstacles: tuple[str, ...] = ()
+    special_equipment_needed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BookingRecommendation:
+    label: str
+    cleaner_id: int
+    cleaner_first_name: str
+    cleaner_last_name: str
+    average_rating: float | None
+    bio: str | None
+    service_date: datetime.date
+    start_hour: int
+    end_hour: int
+    duration_hours: int
+    total_amount_cents: int
+    hourly_rate_cents: int
+    currency: str
+    rationale: str
+
+
+@dataclass(frozen=True)
+class _CandidateSlot:
+    service_date: datetime.date
+    start_hour: int
+    end_hour: int
+    duration_hours: int
+
+
+@dataclass(frozen=True)
+class _RecommendationCandidate:
+    cleaner_profile: CleanerProfileModel
+    user: UserModel
+    slot: _CandidateSlot
+    total_amount_cents: int
+    hourly_rate_cents: int
+    currency: str
+    average_rating: float | None
+    explicit_cleaner_match: bool
+    keyword_overlap: int
+    within_budget: bool
 
 
 class BookingError(ValueError):
@@ -105,6 +179,12 @@ class BookingValidationError(BookingError):
     def hourly_rate_required(cls) -> BookingValidationError:
         return cls("Cleaner hourly rate must be configured before booking.")
 
+    @classmethod
+    def recommendation_duration_required(cls) -> BookingValidationError:
+        return cls(
+            "Recommendations need either a selected time window or a cleaning estimate."
+        )
+
 
 class BookingConflictError(BookingError):
     @classmethod
@@ -116,6 +196,10 @@ class BookingNotFoundError(BookingError):
     @classmethod
     def booking_not_found(cls, *, booking_id: int) -> BookingNotFoundError:
         return cls(f"Booking not found: {booking_id}.")
+
+    @classmethod
+    def booking_photo_not_found(cls, *, booking_id: int) -> BookingNotFoundError:
+        return cls(f"Booking photo not found: {booking_id}.")
 
 
 class BookingService:
@@ -149,7 +233,9 @@ class BookingService:
             cleaner_payout_cents=cleaner_payout_cents,
         )
 
-    async def list_bookable_cleaners(self) -> list[BookableCleanerResponse]:
+    async def _list_bookable_cleaner_rows(
+        self,
+    ) -> list[tuple[CleanerProfileModel, UserModel]]:
         rows = await self.db_session.execute(
             select(CleanerProfileModel, UserModel)
             .join(UserModel, CleanerProfileModel.user_id == UserModel.id)
@@ -169,8 +255,11 @@ class BookingService:
                 UserModel.id.asc(),
             )
         )
+        return list(rows.tuples())
+
+    async def list_bookable_cleaners(self) -> list[BookableCleanerResponse]:
         cleaners: list[BookableCleanerResponse] = []
-        for cleaner_profile, user in rows.tuples():
+        for cleaner_profile, user in await self._list_bookable_cleaner_rows():
             if cleaner_profile.hourly_rate_cents is None:
                 continue
             cleaners.append(
@@ -182,6 +271,9 @@ class BookingService:
                     profile_picture_url=cleaner_profile.profile_picture_url,
                     hourly_rate_cents=cleaner_profile.hourly_rate_cents,
                     currency=cleaner_profile.currency,
+                    average_rating=self._as_rating_float(
+                        cleaner_profile.average_rating
+                    ),
                 )
             )
         return cleaners
@@ -213,6 +305,9 @@ class BookingService:
         customer_user: UserModel,
         data: BookingCheckoutSessionRequest,
         stripe_service: StripeService,
+        photo_uploads: list[UploadFile] | None = None,
+        photo_storage: BookingPhotoStorage | None = None,
+        cleaning_estimator_service: CleaningEstimatorService | None = None,
     ) -> BookingCheckoutSessionResponse:
         customer_profile = self.require_customer_profile(customer_user)
         cleaner_profile = await self._require_bookable_cleaner(
@@ -221,7 +316,7 @@ class BookingService:
         service_date = self._parse_service_date(data.service_date)
         self._validate_address(data)
         self._validate_hour_range(start_hour=data.start_hour, end_hour=data.end_hour)
-        if service_date < datetime.datetime.now(datetime.UTC).date():
+        if service_date < _current_local_date():
             raise BookingValidationError.service_date_in_past(service_date=service_date)
 
         if cleaner_profile.hourly_rate_cents is None:
@@ -272,6 +367,18 @@ class BookingService:
         )
         self.db_session.add(booking)
         self.db_session.add(payment)
+        resolved_photo_uploads = list(photo_uploads or [])
+        uploaded_photo_storage_uris: list[str] = []
+        resolved_photo_storage = (
+            None
+            if not resolved_photo_uploads
+            else (photo_storage or BookingPhotoStorage())
+        )
+        resolved_cleaning_estimator = (
+            None
+            if not resolved_photo_uploads
+            else (cleaning_estimator_service or CleaningEstimatorService())
+        )
 
         try:
             await self.db_session.flush()
@@ -285,6 +392,31 @@ class BookingService:
                     )
                 )
             await self.db_session.flush()
+
+            estimate: CleaningEstimateResponse | None = None
+            if (
+                resolved_photo_uploads
+                and resolved_photo_storage is not None
+                and resolved_cleaning_estimator is not None
+            ):
+                for upload in resolved_photo_uploads:
+                    uploaded_photo_storage_uris.append(
+                        await resolved_photo_storage.upload_photo(upload)
+                    )
+                estimate = (
+                    await resolved_cleaning_estimator.estimate_from_uploads(
+                        uploads=resolved_photo_uploads
+                    )
+                ).estimate
+                booking.cleaning_photo_storage_uri = uploaded_photo_storage_uris[0]
+                booking.cleaning_photo_storage_uris_json = uploaded_photo_storage_uris
+                booking.cleaning_estimate_payload_json = (
+                    self._serialize_cleaning_estimate_payload(estimate)
+                )
+            booking.mission_brief = self._build_mission_brief(
+                estimate=estimate,
+                notes=booking.notes,
+            )
 
             if customer_profile.stripe_customer_id is None:
                 customer_profile.stripe_customer_id = (
@@ -314,11 +446,19 @@ class BookingService:
             await self.db_session.commit()
         except IntegrityError as exc:
             await self.db_session.rollback()
+            await self._delete_uploaded_photos(
+                photo_storage=resolved_photo_storage,
+                storage_uris=uploaded_photo_storage_uris,
+            )
             if self._is_booking_slot_conflict(exc):
                 raise BookingConflictError.slot_unavailable() from None
             raise
         except Exception:
             await self.db_session.rollback()
+            await self._delete_uploaded_photos(
+                photo_storage=resolved_photo_storage,
+                storage_uris=uploaded_photo_storage_uris,
+            )
             raise
 
         return BookingCheckoutSessionResponse(
@@ -326,21 +466,121 @@ class BookingService:
             checkout_url=payment.checkout_url or "",
         )
 
+    @staticmethod
+    async def _delete_uploaded_photos(
+        *,
+        photo_storage: BookingPhotoStorage | None,
+        storage_uris: list[str],
+    ) -> None:
+        if photo_storage is None:
+            return
+        for storage_uri in storage_uris:
+            await photo_storage.delete_photo(storage_uri)
+
+    async def recommend_bookable_cleaners(
+        self,
+        *,
+        context: BookingRecommendationContext,
+    ) -> list[BookingRecommendation]:
+        requested_slot = self._resolve_requested_slot(context)
+        if requested_slot is None:
+            duration_hours = self._resolve_recommendation_duration(context)
+        else:
+            duration_hours = requested_slot.duration_hours
+
+        candidates: list[_RecommendationCandidate] = []
+        preference_tokens = self._build_preference_tokens(context)
+        for cleaner_profile, user in await self._list_bookable_cleaner_rows():
+            if cleaner_profile.hourly_rate_cents is None:
+                continue
+            slot = await self._find_recommendation_slot(
+                cleaner_id=cleaner_profile.id,
+                duration_hours=duration_hours,
+                requested_slot=requested_slot,
+            )
+            if slot is None:
+                continue
+            price = self.calculate_price(
+                hourly_rate_cents=cleaner_profile.hourly_rate_cents,
+                duration_hours=slot.duration_hours,
+            )
+            candidates.append(
+                _RecommendationCandidate(
+                    cleaner_profile=cleaner_profile,
+                    user=user,
+                    slot=slot,
+                    total_amount_cents=price.gross_amount_cents,
+                    hourly_rate_cents=cleaner_profile.hourly_rate_cents,
+                    currency=cleaner_profile.currency,
+                    average_rating=self._as_rating_float(
+                        cleaner_profile.average_rating
+                    ),
+                    explicit_cleaner_match=self._has_explicit_cleaner_match(
+                        preferred_cleaner_name=context.preferred_cleaner_name,
+                        selected_cleaner_id=context.selected_cleaner_id,
+                        cleaner_profile=cleaner_profile,
+                        user=user,
+                    ),
+                    keyword_overlap=self._count_keyword_overlap(
+                        preference_tokens,
+                        cleaner_profile.bio,
+                    ),
+                    within_budget=(
+                        context.budget_cap_cents is None
+                        or price.gross_amount_cents <= context.budget_cap_cents
+                    ),
+                )
+            )
+
+        if not candidates:
+            return []
+
+        recommendations: list[BookingRecommendation] = []
+        remaining = list(candidates)
+        selection_specs = (
+            ("best_fit", self._best_fit_sort_key),
+            ("budget", self._budget_sort_key),
+            ("fastest", self._fastest_sort_key),
+        )
+        for label, sort_key in selection_specs:
+            if not remaining:
+                break
+            winner = min(remaining, key=sort_key)
+            recommendations.append(
+                self._build_recommendation(label=label, candidate=winner)
+            )
+            remaining = [
+                candidate
+                for candidate in remaining
+                if candidate.cleaner_profile.id != winner.cleaner_profile.id
+            ]
+        return recommendations
+
+    async def get_customer_booking_photo_storage_uri(
+        self,
+        *,
+        customer_user: UserModel,
+        booking_id: int,
+    ) -> str:
+        booking = await self._get_customer_booking_model(
+            customer_user=customer_user,
+            booking_id=booking_id,
+        )
+        storage_uris = self._get_booking_photo_storage_uris(booking)
+        if not storage_uris:
+            raise BookingNotFoundError.booking_photo_not_found(booking_id=booking_id)
+        return storage_uris[0]
+
     async def get_customer_booking(
         self,
         *,
         customer_user: UserModel,
         booking_id: int,
     ) -> BookingSummaryResponse:
-        customer_profile = self.require_customer_profile(customer_user)
-        booking = await self.db_session.scalar(
-            select(BookingModel).where(
-                BookingModel.id == booking_id,
-                BookingModel.customer_profile_id == customer_profile.id,
-            )
+        booking = await self._get_customer_booking_model(
+            customer_user=customer_user,
+            booking_id=booking_id,
         )
-        if booking is None:
-            raise BookingNotFoundError.booking_not_found(booking_id=booking_id)
         return self._serialize_customer_booking(booking)
 
     async def list_customer_bookings(
@@ -393,6 +633,23 @@ class BookingService:
         if booking is None:
             raise BookingNotFoundError.booking_not_found(booking_id=booking_id)
         return self._serialize_assigned_booking(booking)
+
+    async def is_cleaner_available_for_slot(
+        self,
+        *,
+        cleaner_id: int,
+        service_date: str,
+        start_hour: int,
+        end_hour: int,
+    ) -> bool:
+        parsed_service_date = self._parse_service_date(service_date)
+        self._validate_hour_range(start_hour=start_hour, end_hour=end_hour)
+        open_hours = await self.availability_service.get_open_slot_hours(
+            cleaner_id=cleaner_id,
+            target_date=parsed_service_date,
+        )
+        required_hours = list(range(start_hour, end_hour))
+        return all(hour in open_hours for hour in required_hours)
 
     async def complete_booking(
         self,
@@ -452,6 +709,444 @@ class BookingService:
             payout.failure_reason = str(exc)
         await self.db_session.commit()
         return self._serialize_assigned_booking(booking)
+
+    async def _get_customer_booking_model(
+        self,
+        *,
+        customer_user: UserModel,
+        booking_id: int,
+    ) -> BookingModel:
+        customer_profile = self.require_customer_profile(customer_user)
+        booking = await self.db_session.scalar(
+            select(BookingModel).where(
+                BookingModel.id == booking_id,
+                BookingModel.customer_profile_id == customer_profile.id,
+            )
+        )
+        if booking is None:
+            raise BookingNotFoundError.booking_not_found(booking_id=booking_id)
+        return booking
+
+    def _resolve_requested_slot(
+        self,
+        context: BookingRecommendationContext,
+    ) -> _CandidateSlot | None:
+        if (
+            context.service_date is None
+            or context.start_hour is None
+            or context.end_hour is None
+        ):
+            return None
+        service_date = self._parse_service_date(context.service_date)
+        self._validate_hour_range(
+            start_hour=context.start_hour,
+            end_hour=context.end_hour,
+        )
+        return _CandidateSlot(
+            service_date=service_date,
+            start_hour=context.start_hour,
+            end_hour=context.end_hour,
+            duration_hours=context.end_hour - context.start_hour,
+        )
+
+    @staticmethod
+    def _resolve_recommendation_duration(
+        context: BookingRecommendationContext,
+    ) -> int:
+        if context.start_hour is not None and context.end_hour is not None:
+            return context.end_hour - context.start_hour
+        if (
+            context.estimated_time_minutes is None
+            or context.estimated_time_minutes <= 0
+        ):
+            raise BookingValidationError.recommendation_duration_required()
+        resolved_duration = max(1, math.ceil(context.estimated_time_minutes / 60))
+        if context.time_cap_hours is not None and context.time_cap_hours > 0:
+            return min(resolved_duration, context.time_cap_hours)
+        return resolved_duration
+
+    async def _find_recommendation_slot(
+        self,
+        *,
+        cleaner_id: int,
+        duration_hours: int,
+        requested_slot: _CandidateSlot | None,
+    ) -> _CandidateSlot | None:
+        if requested_slot is not None:
+            open_hours = await self.availability_service.get_open_slot_hours(
+                cleaner_id=cleaner_id,
+                target_date=requested_slot.service_date,
+            )
+            required_hours = list(
+                range(requested_slot.start_hour, requested_slot.end_hour)
+            )
+            if all(hour in open_hours for hour in required_hours):
+                return requested_slot
+            return None
+
+        start_date = _current_local_date()
+        end_date = start_date + datetime.timedelta(
+            days=_BOOKING_RECOMMENDATION_HORIZON_DAYS - 1
+        )
+        schedule = await self.availability_service.build_display(
+            cleaner_id=cleaner_id,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return self._find_earliest_contiguous_slot(
+            duration_hours=duration_hours,
+            schedule=schedule.schedule,
+        )
+
+    @staticmethod
+    def _find_earliest_contiguous_slot(
+        *,
+        duration_hours: int,
+        schedule: list[AvailabilityDayView],
+    ) -> _CandidateSlot | None:
+        for day in schedule:
+            if not day.slots:
+                continue
+            slot_hours = [slot.hour for slot in day.slots]
+            slot_hour_set = set(slot_hours)
+            for start_hour in slot_hours:
+                if all(
+                    hour in slot_hour_set
+                    for hour in range(start_hour, start_hour + duration_hours)
+                ):
+                    return _CandidateSlot(
+                        service_date=day.date,
+                        start_hour=start_hour,
+                        end_hour=start_hour + duration_hours,
+                        duration_hours=duration_hours,
+                    )
+        return None
+
+    @classmethod
+    def _normalize_tokens(cls, *values: str | None) -> set[str]:
+        tokens: set[str] = set()
+        for value in values:
+            if not value:
+                continue
+            for raw_token in _NON_ALPHANUMERIC_PATTERN.split(value.lower()):
+                token = raw_token.strip()
+                if len(token) < 3:
+                    continue
+                tokens.add(token)
+        return tokens
+
+    def _build_preference_tokens(
+        self,
+        context: BookingRecommendationContext,
+    ) -> set[str]:
+        joined_obstacles = " ".join(context.identified_obstacles)
+        joined_equipment = " ".join(context.special_equipment_needed)
+        return self._normalize_tokens(
+            context.context_summary,
+            joined_obstacles,
+            joined_equipment,
+        )
+
+    def _count_keyword_overlap(self, tokens: set[str], bio: str | None) -> int:
+        if not tokens or not bio:
+            return 0
+        bio_tokens = self._normalize_tokens(bio)
+        return len(tokens.intersection(bio_tokens))
+
+    def _has_explicit_cleaner_match(
+        self,
+        *,
+        preferred_cleaner_name: str | None,
+        selected_cleaner_id: int | None,
+        cleaner_profile: CleanerProfileModel,
+        user: UserModel,
+    ) -> bool:
+        if (
+            selected_cleaner_id is not None
+            and selected_cleaner_id == cleaner_profile.id
+        ):
+            return True
+        if not preferred_cleaner_name:
+            return False
+        preferred_name_tokens = self._normalize_tokens(preferred_cleaner_name)
+        cleaner_name_tokens = self._normalize_tokens(
+            user.first_name,
+            user.last_name,
+            f"{user.first_name} {user.last_name}",
+        )
+        return bool(preferred_name_tokens.intersection(cleaner_name_tokens))
+
+    @staticmethod
+    def _rating_value(candidate: _RecommendationCandidate) -> float:
+        return candidate.average_rating or 0.0
+
+    def _best_fit_sort_key(
+        self,
+        candidate: _RecommendationCandidate,
+    ) -> tuple[int, int, float, datetime.date, int, int]:
+        return (
+            0 if candidate.explicit_cleaner_match else 1,
+            -candidate.keyword_overlap,
+            -self._rating_value(candidate),
+            candidate.slot.service_date,
+            candidate.slot.start_hour,
+            candidate.total_amount_cents,
+        )
+
+    def _budget_sort_key(
+        self,
+        candidate: _RecommendationCandidate,
+    ) -> tuple[int, int, float, datetime.date, int]:
+        return (
+            0 if candidate.within_budget else 1,
+            candidate.total_amount_cents,
+            -self._rating_value(candidate),
+            candidate.slot.service_date,
+            candidate.slot.start_hour,
+        )
+
+    def _fastest_sort_key(
+        self,
+        candidate: _RecommendationCandidate,
+    ) -> tuple[datetime.date, int, float, int]:
+        return (
+            candidate.slot.service_date,
+            candidate.slot.start_hour,
+            -self._rating_value(candidate),
+            candidate.total_amount_cents,
+        )
+
+    def _build_recommendation(
+        self,
+        *,
+        label: str,
+        candidate: _RecommendationCandidate,
+    ) -> BookingRecommendation:
+        return BookingRecommendation(
+            label=label,
+            cleaner_id=candidate.cleaner_profile.id,
+            cleaner_first_name=candidate.user.first_name,
+            cleaner_last_name=candidate.user.last_name,
+            average_rating=candidate.average_rating,
+            bio=candidate.cleaner_profile.bio,
+            service_date=candidate.slot.service_date,
+            start_hour=candidate.slot.start_hour,
+            end_hour=candidate.slot.end_hour,
+            duration_hours=candidate.slot.duration_hours,
+            total_amount_cents=candidate.total_amount_cents,
+            hourly_rate_cents=candidate.hourly_rate_cents,
+            currency=candidate.currency,
+            rationale=self._build_recommendation_rationale(
+                label=label,
+                candidate=candidate,
+            ),
+        )
+
+    @staticmethod
+    def _build_recommendation_rationale(
+        *,
+        label: str,
+        candidate: _RecommendationCandidate,
+    ) -> str:
+        if label == "best_fit":
+            if candidate.explicit_cleaner_match:
+                return "Matches the requested cleaner."
+            if candidate.keyword_overlap > 0:
+                return "Best fit for the requested cleaning details."
+            return "Strong overall fit based on rating and availability."
+        if label == "budget":
+            if candidate.within_budget:
+                return "Lowest total within the current budget."
+            return "Lowest total among the available options."
+        return "Earliest available visit window."
+
+    @staticmethod
+    def _as_rating_float(value: Decimal | None) -> float | None:
+        if value is None:
+            return None
+        return float(value)
+
+    @staticmethod
+    def _deduplicate_strings(values: list[str]) -> list[str]:
+        seen: set[str] = set()
+        unique_values: list[str] = []
+        for value in values:
+            normalized = value.strip()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            unique_values.append(normalized)
+        return unique_values
+
+    @classmethod
+    def _get_booking_photo_storage_uris(cls, booking: BookingModel) -> list[str]:
+        storage_uris: list[str] = []
+        if booking.cleaning_photo_storage_uri:
+            storage_uris.append(booking.cleaning_photo_storage_uri)
+
+        raw_storage_uris = booking.cleaning_photo_storage_uris_json
+        if isinstance(raw_storage_uris, list):
+            storage_uris.extend(
+                item for item in raw_storage_uris if isinstance(item, str)
+            )
+
+        return cls._deduplicate_strings(storage_uris)
+
+    @staticmethod
+    def _serialize_cleaning_analysis(
+        analysis: CleaningAnalysis,
+    ) -> dict[str, object]:
+        return {
+            "room_type": analysis.room_type,
+            "room_size": analysis.room_size,
+            "dirt_severity": analysis.dirt_severity,
+            "clutter_multiplier": analysis.clutter_multiplier,
+            "identified_obstacles": list(analysis.identified_obstacles),
+        }
+
+    @staticmethod
+    def _deserialize_cleaning_analysis(
+        payload: object,
+    ) -> CleaningAnalysis | None:
+        if not isinstance(payload, dict):
+            return None
+        analysis = cast(dict[str, object], payload)
+        room_type = analysis.get("room_type")
+        room_size = analysis.get("room_size")
+        dirt_severity = analysis.get("dirt_severity")
+        clutter_multiplier = analysis.get("clutter_multiplier")
+        identified_obstacles = analysis.get("identified_obstacles", [])
+
+        if not isinstance(room_type, str) or not isinstance(room_size, str):
+            return None
+        if (
+            not isinstance(dirt_severity, int)
+            or isinstance(dirt_severity, bool)
+            or not isinstance(clutter_multiplier, int | float)
+            or isinstance(clutter_multiplier, bool)
+        ):
+            return None
+        if not isinstance(identified_obstacles, list) or any(
+            not isinstance(item, str) for item in identified_obstacles
+        ):
+            return None
+
+        return CleaningAnalysis(
+            room_type=room_type,
+            room_size=room_size,
+            dirt_severity=dirt_severity,
+            clutter_multiplier=float(clutter_multiplier),
+            identified_obstacles=cast(list[str], identified_obstacles),
+        )
+
+    @staticmethod
+    def _serialize_cleaning_estimate_payload(
+        estimate: CleaningEstimateResponse,
+    ) -> dict[str, object]:
+        return {
+            "analysis": BookingService._serialize_cleaning_analysis(estimate.analysis),
+            "analyses": [
+                BookingService._serialize_cleaning_analysis(analysis)
+                for analysis in estimate.analyses
+            ],
+            "estimation": {
+                "estimated_time_minutes": estimate.estimation.estimated_time_minutes,
+                "special_equipment_needed": list(
+                    estimate.estimation.special_equipment_needed
+                ),
+            },
+        }
+
+    @staticmethod
+    def _deserialize_cleaning_estimate_payload(
+        payload: dict[str, object] | None,
+    ) -> CleaningEstimateResponse | None:
+        if not payload:
+            return None
+        analyses_raw = payload.get("analyses")
+        analyses: list[CleaningAnalysis] = []
+        if isinstance(analyses_raw, list):
+            for entry in analyses_raw:
+                analysis = BookingService._deserialize_cleaning_analysis(entry)
+                if analysis is None:
+                    return None
+                analyses.append(analysis)
+
+        analysis_raw = payload.get("analysis")
+        estimation_raw = payload.get("estimation")
+        if analyses:
+            primary_analysis = analyses[0]
+        else:
+            primary_analysis = BookingService._deserialize_cleaning_analysis(
+                analysis_raw
+            )
+            if primary_analysis is None:
+                return None
+            analyses = [primary_analysis]
+        if not isinstance(estimation_raw, dict):
+            return None
+        estimation = cast(dict[str, object], estimation_raw)
+        estimated_time_minutes = estimation.get("estimated_time_minutes")
+        special_equipment_needed = estimation.get("special_equipment_needed", [])
+
+        if not isinstance(estimated_time_minutes, int) or isinstance(
+            estimated_time_minutes, bool
+        ):
+            return None
+        if not isinstance(special_equipment_needed, list) or any(
+            not isinstance(item, str) for item in special_equipment_needed
+        ):
+            return None
+        special_equipment_needed_list = cast(list[str], special_equipment_needed)
+
+        return CleaningEstimateResponse(
+            analysis=primary_analysis,
+            analyses=analyses,
+            estimation=CleaningEstimation(
+                estimated_time_minutes=estimated_time_minutes,
+                special_equipment_needed=special_equipment_needed_list,
+            ),
+        )
+
+    @staticmethod
+    def _build_mission_brief(
+        *,
+        estimate: CleaningEstimateResponse | None,
+        notes: str | None,
+    ) -> str | None:
+        sections: list[str] = []
+        if estimate is not None:
+            sections.append(
+                "Estimated cleaning time: "
+                f"{estimate.estimation.estimated_time_minutes} minutes."
+            )
+            identified_obstacles = BookingService._deduplicate_strings(
+                [
+                    obstacle
+                    for analysis in estimate.analyses
+                    for obstacle in analysis.identified_obstacles
+                ]
+            )
+            if identified_obstacles:
+                sections.append(
+                    "Visible obstacles: " + ", ".join(identified_obstacles) + "."
+                )
+            if estimate.estimation.special_equipment_needed:
+                sections.append(
+                    "Suggested equipment: "
+                    + ", ".join(estimate.estimation.special_equipment_needed)
+                    + "."
+                )
+        if notes:
+            cleaned_notes = notes.strip()
+            trailing_punctuation = cleaned_notes[-1] if cleaned_notes else ""
+            if trailing_punctuation in {".", "!", "?"}:
+                sections.append(f"Booking notes: {cleaned_notes}")
+            else:
+                sections.append(f"Booking notes: {cleaned_notes}.")
+        if not sections:
+            return None
+        return " ".join(sections)
 
     async def _require_bookable_cleaner(
         self, *, cleaner_id: int
@@ -551,6 +1246,11 @@ class BookingService:
             platform_fee_cents=booking.platform_fee_cents,
             cleaner_payout_cents=booking.cleaner_payout_cents,
             notes=booking.notes,
+            mission_brief=booking.mission_brief,
+            cleaning_estimate=cls._deserialize_cleaning_estimate_payload(
+                booking.cleaning_estimate_payload_json
+            ),
+            has_private_photo=bool(cls._get_booking_photo_storage_uris(booking)),
             address=cls._serialize_address(booking),
             cleaner=BookingCleanerSummary(
                 cleaner_id=booking.cleaner_profile.id,
@@ -580,6 +1280,7 @@ class BookingService:
             platform_fee_cents=booking.platform_fee_cents,
             cleaner_payout_cents=booking.cleaner_payout_cents,
             notes=booking.notes,
+            mission_brief=booking.mission_brief,
             address=cls._serialize_address(booking),
             customer=BookingCustomerSummary(
                 customer_id=booking.customer_profile.id,

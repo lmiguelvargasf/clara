@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .apps.addresses.controllers import AddressController
 from .apps.availability.controllers import AvailabilityController
 from .apps.bookings.controllers import BookingController
+from .apps.bookings.live_controller import BookingAssistantController
 from .apps.cleaner_onboarding.controllers import CleanerOnboardingController
 from .apps.cleaning_estimator.controllers import CleaningEstimatorController
 from .apps.onboarding.controllers import OnboardingController
@@ -39,6 +40,7 @@ def create_app(
         UserController,
         AddressController,
         BookingController,
+        BookingAssistantController,
         PaymentController,
         AvailabilityController,
         CleanerOnboardingController,

@@ -2,11 +2,20 @@
 
 import Link from "next/link";
 import type { ChangeEvent, FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import BookingAssistantRail from "@/features/bookings/BookingAssistantRail.client";
+import type {
+  BookingAssistantDraft,
+  BookingAssistantPhotoState,
+  BookingAssistantRecommendation,
+  BookingAssistantSavedAddressOption,
+  BookingRecommendationLabel,
+} from "@/features/bookings/bookingAssistantTypes";
+import { useBookingAssistantLive } from "@/features/bookings/useBookingAssistantLive";
 import {
   formatSavedAddressLabel,
   formatSavedAddressLines,
@@ -19,6 +28,7 @@ import {
   type RestBookableCleaner,
   type RestSavedAddress,
   restCreateCheckoutSession,
+  restEstimateCleaning,
   restGetAvailabilityDisplay,
   restGetBookableCleaners,
   restGetMe,
@@ -27,6 +37,7 @@ import {
 } from "@/lib/restClient";
 
 type AddressMode = "saved" | "new";
+type BookingFlowMode = "assistant" | "form";
 
 type BookingFormState = {
   addressInstructions: string;
@@ -36,6 +47,25 @@ type BookingFormState = {
   notes: string;
   postalCode: string;
   state: string;
+};
+
+type AssistantDraftState = {
+  preferredCleanerName: string;
+  budgetCapCents: number | null;
+  timeCapHours: number | null;
+  contextSummary: string;
+  identifiedObstacles: string[];
+  specialEquipmentNeeded: string[];
+  estimatedTimeMinutes: number | null;
+  estimatedTimeConfirmed: boolean;
+  selectedRecommendationLabel: BookingRecommendationLabel | null;
+};
+
+type PendingSlotSelection = {
+  cleanerId: number | null;
+  serviceDate: string;
+  startHour: string;
+  endHour: string;
 };
 
 const panelClasses =
@@ -55,6 +85,90 @@ const initialFormState: BookingFormState = {
   postalCode: "",
   state: "",
 };
+
+const initialAssistantDraftState: AssistantDraftState = {
+  preferredCleanerName: "",
+  budgetCapCents: null,
+  timeCapHours: null,
+  contextSummary: "",
+  identifiedObstacles: [],
+  specialEquipmentNeeded: [],
+  estimatedTimeMinutes: null,
+  estimatedTimeConfirmed: false,
+  selectedRecommendationLabel: null,
+};
+
+function buildPhotoContextSummary(
+  estimate: BookingAssistantPhotoState["estimate"],
+): string | null {
+  if (!estimate) {
+    return null;
+  }
+  const cleaningAreas = estimate.analyses.map(
+    (analysis) => `${analysis.room_size} ${analysis.room_type}`,
+  );
+  const identifiedObstacles = Array.from(
+    new Set(
+      estimate.analyses.flatMap((analysis) => analysis.identified_obstacles),
+    ),
+  );
+  const summaryParts = [
+    `${cleaningAreas.length} cleaning ${cleaningAreas.length === 1 ? "area" : "areas"}`,
+    `visible spaces: ${cleaningAreas.join(", ")}`,
+    `estimated booking time ${estimate.estimation.estimated_time_minutes} minutes`,
+  ];
+  if (identifiedObstacles.length > 0) {
+    summaryParts.push(`visible obstacles: ${identifiedObstacles.join(", ")}`);
+  }
+  if (estimate.estimation.special_equipment_needed.length > 0) {
+    summaryParts.push(
+      `suggested equipment: ${estimate.estimation.special_equipment_needed.join(", ")}`,
+    );
+  }
+  return summaryParts.join(", ");
+}
+
+function buildPhotoEstimateNotes(
+  estimate: NonNullable<BookingAssistantPhotoState["estimate"]>,
+): string {
+  const cleaningAreas = estimate.analyses.map(
+    (analysis) => `${analysis.room_size} ${analysis.room_type}`,
+  );
+  const identifiedObstacles = Array.from(
+    new Set(
+      estimate.analyses.flatMap((analysis) => analysis.identified_obstacles),
+    ),
+  );
+  const noteParts = [
+    `Photo analysis suggests ${cleaningAreas.length} cleaning ${cleaningAreas.length === 1 ? "area" : "areas"}: ${cleaningAreas.join(", ")}.`,
+    `Estimated time: ${estimate.estimation.estimated_time_minutes} minutes.`,
+  ];
+  if (identifiedObstacles.length > 0) {
+    noteParts.push(`Obstacles: ${identifiedObstacles.join(", ")}.`);
+  }
+  if (estimate.estimation.special_equipment_needed.length > 0) {
+    noteParts.push(
+      `Equipment: ${estimate.estimation.special_equipment_needed.join(", ")}.`,
+    );
+  }
+  return noteParts.join(" ");
+}
+
+function buildRecommendationNotes(
+  existingNotes: string,
+  recommendation: BookingAssistantRecommendation,
+  contextSummary: string,
+): string {
+  const trimmedExistingNotes = existingNotes.trim();
+  if (trimmedExistingNotes) {
+    return trimmedExistingNotes;
+  }
+  const trimmedContextSummary = contextSummary.trim();
+  if (trimmedContextSummary) {
+    return trimmedContextSummary;
+  }
+  return recommendation.rationale;
+}
 
 function getDisplayName(user: User | null): string {
   return `${user?.first_name ?? ""} ${user?.last_name ?? ""}`.trim();
@@ -120,6 +234,18 @@ function getSelectedDay(
   return days.find((day) => day.date === date) ?? null;
 }
 
+function buildAssistantSavedAddressOptions(
+  savedAddresses: RestSavedAddress[],
+): BookingAssistantSavedAddressOption[] {
+  return savedAddresses.map((address) => ({
+    assignment_id: address.assignment_id,
+    label: formatSavedAddressLabel(address.label),
+    summary: formatSavedAddressLines(address),
+    is_default: address.is_default,
+    address_instructions: address.address_instructions,
+  }));
+}
+
 export default function NewBookingPage() {
   const { isReady, userId, userType } = useAuthSession();
   const canUseSavedAddresses = userType === "customer";
@@ -130,9 +256,12 @@ export default function NewBookingPage() {
     null,
   );
   const [addressMode, setAddressMode] = useState<AddressMode>("new");
+  const [bookingFlowMode, setBookingFlowMode] =
+    useState<BookingFlowMode>("assistant");
   const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<
     number | null
   >(null);
+  const [serviceAddressConfirmed, setServiceAddressConfirmed] = useState(false);
   const [selectedCleanerId, setSelectedCleanerId] = useState<number | null>(
     null,
   );
@@ -144,6 +273,9 @@ export default function NewBookingPage() {
   const [endHour, setEndHour] = useState("");
   const [formState, setFormState] =
     useState<BookingFormState>(initialFormState);
+  const [hasExplicitServiceDate, setHasExplicitServiceDate] = useState(false);
+  const [hasExplicitAssistantTimeWindow, setHasExplicitAssistantTimeWindow] =
+    useState(false);
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -152,6 +284,34 @@ export default function NewBookingPage() {
   );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [assistantDraftState, setAssistantDraftState] = useState(
+    initialAssistantDraftState,
+  );
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoState, setPhotoState] = useState<BookingAssistantPhotoState>({
+    estimate: null,
+    errorMessage: null,
+    isAnalyzing: false,
+  });
+  const photoRequestIdRef = useRef(0);
+  const generatedPhotoNotesRef = useRef<string | null>(null);
+  const pendingSlotSelectionRef = useRef<PendingSlotSelection | null>(null);
+
+  const rememberPendingSlotSelection = useCallback(
+    (nextSelection: PendingSlotSelection) => {
+      if (
+        !nextSelection.cleanerId ||
+        !nextSelection.serviceDate ||
+        !nextSelection.startHour
+      ) {
+        pendingSlotSelectionRef.current = null;
+        return;
+      }
+
+      pendingSlotSelectionRef.current = nextSelection;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!isReady) {
@@ -165,8 +325,11 @@ export default function NewBookingPage() {
       setSavedAddressesError(null);
       setAddressMode("new");
       setSelectedSavedAddressId(null);
+      setServiceAddressConfirmed(false);
       setSelectedCleanerId(null);
       setAvailabilityDays([]);
+      setHasExplicitServiceDate(false);
+      setHasExplicitAssistantTimeWindow(false);
       setLoading(false);
       setPageError(null);
       return;
@@ -258,6 +421,7 @@ export default function NewBookingPage() {
     if (!selectedCleanerId) {
       setAvailabilityDays([]);
       setSelectedDate("");
+      setHasExplicitServiceDate(false);
       setStartHour("");
       setEndHour("");
       setAvailabilityLoading(false);
@@ -312,6 +476,14 @@ export default function NewBookingPage() {
   useEffect(() => {
     const selectedDay = getSelectedDay(availabilityDays, selectedDate);
     if (!selectedDay || selectedDay.slots.length === 0) {
+      const pendingSelection = pendingSlotSelectionRef.current;
+      if (
+        pendingSelection &&
+        pendingSelection.cleanerId === selectedCleanerId &&
+        pendingSelection.serviceDate === selectedDate
+      ) {
+        return;
+      }
       setStartHour("");
       setEndHour("");
       return;
@@ -319,16 +491,33 @@ export default function NewBookingPage() {
 
     const slotHours = selectedDay.slots.map((slot) => slot.hour);
     setStartHour((currentStartHour) => {
+      const pendingSelection = pendingSlotSelectionRef.current;
+      if (
+        pendingSelection &&
+        pendingSelection.cleanerId === selectedCleanerId &&
+        pendingSelection.serviceDate === selectedDate &&
+        slotHours.includes(Number(pendingSelection.startHour))
+      ) {
+        return pendingSelection.startHour;
+      }
       if (slotHours.includes(Number(currentStartHour))) {
         return currentStartHour;
       }
       return String(slotHours[0] ?? "");
     });
-  }, [availabilityDays, selectedDate]);
+  }, [availabilityDays, selectedCleanerId, selectedDate]);
 
   useEffect(() => {
     const selectedDay = getSelectedDay(availabilityDays, selectedDate);
     if (!selectedDay || !startHour) {
+      const pendingSelection = pendingSlotSelectionRef.current;
+      if (
+        pendingSelection &&
+        pendingSelection.cleanerId === selectedCleanerId &&
+        pendingSelection.serviceDate === selectedDate
+      ) {
+        return;
+      }
       setEndHour("");
       return;
     }
@@ -338,22 +527,30 @@ export default function NewBookingPage() {
       Number(startHour),
     );
     setEndHour((currentEndHour) => {
+      const pendingSelection = pendingSlotSelectionRef.current;
+      if (
+        pendingSelection &&
+        pendingSelection.cleanerId === selectedCleanerId &&
+        pendingSelection.serviceDate === selectedDate &&
+        pendingSelection.endHour &&
+        endHourOptions.includes(Number(pendingSelection.endHour))
+      ) {
+        return pendingSelection.endHour;
+      }
       if (endHourOptions.includes(Number(currentEndHour))) {
         return currentEndHour;
       }
       return String(endHourOptions[0] ?? "");
     });
-  }, [availabilityDays, selectedDate, startHour]);
-
-  const handleInputChange =
-    (field: keyof BookingFormState) =>
-    (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormState((current) => ({
-        ...current,
-        [field]: event.target.value,
-      }));
-      setSubmitError(null);
-    };
+    const pendingSelection = pendingSlotSelectionRef.current;
+    if (
+      pendingSelection &&
+      pendingSelection.cleanerId === selectedCleanerId &&
+      pendingSelection.serviceDate === selectedDate
+    ) {
+      pendingSlotSelectionRef.current = null;
+    }
+  }, [availabilityDays, selectedCleanerId, selectedDate, startHour]);
 
   const selectedSavedAddress =
     addressMode === "saved"
@@ -361,6 +558,8 @@ export default function NewBookingPage() {
           (address) => address.assignment_id === selectedSavedAddressId,
         ) ?? null)
       : null;
+  const assistantSavedAddressOptions =
+    buildAssistantSavedAddressOptions(savedAddresses);
   const manualAddressReady =
     Boolean(formState.addressLine1.trim()) &&
     Boolean(formState.city.trim()) &&
@@ -375,26 +574,154 @@ export default function NewBookingPage() {
     !canUseSavedAddresses ||
     addressMode === "new" ||
     savedAddresses.length === 0;
-  const getAddressPayload = () => {
-    if (addressMode === "saved" && selectedSavedAddress) {
-      return {
-        addressLine1: selectedSavedAddress.address_line1,
-        ...(selectedSavedAddress.address_line2
-          ? { addressLine2: selectedSavedAddress.address_line2 }
-          : {}),
-        city: selectedSavedAddress.city,
-        state: selectedSavedAddress.state ?? "",
-        postalCode: selectedSavedAddress.postal_code ?? "",
-        countryCode: selectedSavedAddress.country_code,
-        ...(selectedSavedAddress.formatted
-          ? { formatted: selectedSavedAddress.formatted }
-          : {}),
-        ...(selectedSavedAddress.address_instructions
-          ? {
-              addressInstructions: selectedSavedAddress.address_instructions,
-            }
-          : {}),
-      };
+
+  const mergeAssistantDraftState = useCallback(
+    (patch: BookingAssistantDraft) => {
+      setAssistantDraftState((current) => ({
+        preferredCleanerName:
+          patch.preferred_cleaner_name !== undefined
+            ? (patch.preferred_cleaner_name ?? "")
+            : current.preferredCleanerName,
+        budgetCapCents:
+          patch.budget_cap_cents !== undefined
+            ? patch.budget_cap_cents
+            : current.budgetCapCents,
+        timeCapHours:
+          patch.time_cap_hours !== undefined
+            ? patch.time_cap_hours
+            : current.timeCapHours,
+        contextSummary:
+          patch.context_summary !== undefined
+            ? (patch.context_summary ?? "")
+            : current.contextSummary,
+        identifiedObstacles:
+          patch.identified_obstacles !== undefined
+            ? patch.identified_obstacles
+            : current.identifiedObstacles,
+        specialEquipmentNeeded:
+          patch.special_equipment_needed !== undefined
+            ? patch.special_equipment_needed
+            : current.specialEquipmentNeeded,
+        estimatedTimeMinutes:
+          patch.estimated_time_minutes !== undefined
+            ? patch.estimated_time_minutes
+            : current.estimatedTimeMinutes,
+        estimatedTimeConfirmed:
+          patch.estimated_time_confirmed !== undefined
+            ? patch.estimated_time_confirmed
+            : current.estimatedTimeConfirmed,
+        selectedRecommendationLabel:
+          patch.selected_recommendation_label !== undefined
+            ? (patch.selected_recommendation_label ?? null)
+            : current.selectedRecommendationLabel,
+      }));
+    },
+    [],
+  );
+
+  const applyAssistantDraftPatch = useCallback(
+    (patch: BookingAssistantDraft) => {
+      rememberPendingSlotSelection({
+        cleanerId:
+          patch.selected_cleaner_id !== undefined
+            ? (patch.selected_cleaner_id ?? null)
+            : selectedCleanerId,
+        serviceDate:
+          patch.service_date !== undefined
+            ? (patch.service_date ?? "")
+            : selectedDate,
+        startHour:
+          patch.start_hour !== undefined
+            ? patch.start_hour === null
+              ? ""
+              : String(patch.start_hour)
+            : startHour,
+        endHour:
+          patch.end_hour !== undefined
+            ? patch.end_hour === null
+              ? ""
+              : String(patch.end_hour)
+            : endHour,
+      });
+      if (patch.selected_cleaner_id !== undefined) {
+        setSelectedCleanerId(patch.selected_cleaner_id ?? null);
+      }
+      if (patch.service_date !== undefined) {
+        setHasExplicitServiceDate(patch.service_date !== null);
+        setSelectedDate(patch.service_date ?? "");
+      }
+      if (patch.start_hour !== undefined) {
+        setHasExplicitAssistantTimeWindow(patch.start_hour !== null);
+        setStartHour(patch.start_hour === null ? "" : String(patch.start_hour));
+      }
+      if (patch.end_hour !== undefined) {
+        setHasExplicitAssistantTimeWindow(patch.end_hour !== null);
+        setEndHour(patch.end_hour === null ? "" : String(patch.end_hour));
+      }
+      if (patch.selected_saved_address_id !== undefined) {
+        const nextSavedAddressId = patch.selected_saved_address_id;
+        if (nextSavedAddressId === null) {
+          setSelectedSavedAddressId(null);
+          setServiceAddressConfirmed(false);
+        } else if (
+          savedAddresses.some(
+            (address) => address.assignment_id === nextSavedAddressId,
+          )
+        ) {
+          setAddressMode("saved");
+          setSelectedSavedAddressId(nextSavedAddressId);
+          setServiceAddressConfirmed(false);
+        }
+      }
+      if (patch.service_address_confirmed !== undefined) {
+        setServiceAddressConfirmed(patch.service_address_confirmed);
+      }
+      if (patch.notes !== undefined) {
+        generatedPhotoNotesRef.current = null;
+        setFormState((current) => ({
+          ...current,
+          notes: patch.notes ?? "",
+        }));
+      }
+      mergeAssistantDraftState(patch);
+      setSubmitError(null);
+    },
+    [
+      endHour,
+      mergeAssistantDraftState,
+      rememberPendingSlotSelection,
+      savedAddresses,
+      selectedCleanerId,
+      selectedDate,
+      startHour,
+    ],
+  );
+
+  const getAddressPayload = useCallback(() => {
+    if (addressMode === "saved" && selectedSavedAddressId !== null) {
+      const savedAddress = savedAddresses.find(
+        (address) => address.assignment_id === selectedSavedAddressId,
+      );
+      if (savedAddress) {
+        return {
+          addressLine1: savedAddress.address_line1,
+          ...(savedAddress.address_line2
+            ? { addressLine2: savedAddress.address_line2 }
+            : {}),
+          city: savedAddress.city,
+          state: savedAddress.state ?? "",
+          postalCode: savedAddress.postal_code ?? "",
+          countryCode: savedAddress.country_code,
+          ...(savedAddress.formatted
+            ? { formatted: savedAddress.formatted }
+            : {}),
+          ...(savedAddress.address_instructions
+            ? {
+                addressInstructions: savedAddress.address_instructions,
+              }
+            : {}),
+        };
+      }
     }
 
     return {
@@ -412,52 +739,415 @@ export default function NewBookingPage() {
           }
         : {}),
     };
-  };
+  }, [addressMode, formState, savedAddresses, selectedSavedAddressId]);
+
+  const startCheckout = useCallback(
+    async (draftOverride?: BookingAssistantDraft) => {
+      const cleanerId =
+        draftOverride?.selected_cleaner_id ?? selectedCleanerId ?? null;
+      const serviceDate =
+        draftOverride?.service_date ??
+        (draftOverride
+          ? hasExplicitServiceDate
+            ? selectedDate
+            : null
+          : selectedDate);
+      const resolvedStartHour =
+        draftOverride?.start_hour ??
+        (draftOverride
+          ? hasExplicitAssistantTimeWindow && startHour
+            ? Number(startHour)
+            : null
+          : startHour
+            ? Number(startHour)
+            : null);
+      const resolvedEndHour =
+        draftOverride?.end_hour ??
+        (draftOverride
+          ? hasExplicitAssistantTimeWindow && endHour
+            ? Number(endHour)
+            : null
+          : endHour
+            ? Number(endHour)
+            : null);
+      const resolvedNotes =
+        draftOverride?.notes !== undefined
+          ? (draftOverride.notes ?? "").trim()
+          : formState.notes.trim();
+
+      if (
+        !cleanerId ||
+        !serviceDate ||
+        !resolvedStartHour ||
+        !resolvedEndHour
+      ) {
+        setSubmitError("Choose a cleaner, a date, and a time window first.");
+        throw new Error("Choose a cleaner, a date, and a time window first.");
+      }
+
+      if (addressMode === "saved" && !savedAddressReady) {
+        setSubmitError(
+          "Choose a complete saved address or switch to a new address.",
+        );
+        throw new Error(
+          "Choose a complete saved address or switch to a new address.",
+        );
+      }
+
+      if (isUsingManualAddress && !manualAddressReady) {
+        setSubmitError("Add a complete service address before checkout.");
+        throw new Error("Add a complete service address before checkout.");
+      }
+
+      setSubmitting(true);
+      setSubmitError(null);
+
+      try {
+        const result = await restCreateCheckoutSession({
+          cleanerId,
+          serviceDate,
+          startHour: resolvedStartHour,
+          endHour: resolvedEndHour,
+          ...getAddressPayload(),
+          ...(resolvedNotes ? { notes: resolvedNotes } : {}),
+          photos: photoFiles,
+        });
+
+        if (!result.checkout_url) {
+          throw new Error("Stripe Checkout URL was missing.");
+        }
+
+        redirectToUrl(result.checkout_url);
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : "Unable to start checkout.";
+        setSubmitError(message);
+        throw error;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [
+      addressMode,
+      endHour,
+      formState.notes,
+      getAddressPayload,
+      isUsingManualAddress,
+      manualAddressReady,
+      photoFiles,
+      savedAddressReady,
+      selectedCleanerId,
+      selectedDate,
+      startHour,
+      hasExplicitAssistantTimeWindow,
+      hasExplicitServiceDate,
+    ],
+  );
+
+  const {
+    messages: assistantMessages,
+    status: assistantStatus,
+    errorMessage: assistantErrorMessage,
+    isConnected: isAssistantConnected,
+    isVoiceActive: isAssistantVoiceActive,
+    isAssistantSpeaking,
+    microphoneSupported,
+    recommendations,
+    sendText: sendAssistantText,
+    sendSilentText,
+    sendDraftPatch,
+    toggleVoice: toggleAssistantVoice,
+    clearError: clearAssistantError,
+  } = useBookingAssistantLive({
+    onDraftPatch: applyAssistantDraftPatch,
+    onCheckoutRequested: startCheckout,
+  });
+
+  const handleAssistantSavedAddressSelected = useCallback(
+    (assignmentId: number) => {
+      const nextSavedAddress = savedAddresses.find(
+        (address) => address.assignment_id === assignmentId,
+      );
+      if (!nextSavedAddress) {
+        return;
+      }
+      setAddressMode("saved");
+      setSelectedSavedAddressId(assignmentId);
+      setServiceAddressConfirmed(false);
+      setSubmitError(null);
+      sendSilentText(
+        `The customer selected the ${formatSavedAddressLabel(
+          nextSavedAddress.label,
+        )} saved address. Confirm that this is the correct service address before checkout.`,
+      );
+    },
+    [savedAddresses, sendSilentText],
+  );
+
+  const handlePhotoSelected = useCallback(
+    async (files: File[]) => {
+      photoRequestIdRef.current += 1;
+      const currentRequestId = photoRequestIdRef.current;
+      const previousGeneratedPhotoNotes = generatedPhotoNotesRef.current;
+      const shouldReplacePhotoGeneratedNotes =
+        !formState.notes.trim() ||
+        formState.notes === previousGeneratedPhotoNotes;
+      setPhotoFiles(files);
+
+      if (files.length === 0) {
+        setPhotoState({
+          estimate: null,
+          errorMessage: null,
+          isAnalyzing: false,
+        });
+        if (shouldReplacePhotoGeneratedNotes) {
+          setFormState((current) => ({
+            ...current,
+            notes: "",
+          }));
+        }
+        generatedPhotoNotesRef.current = null;
+        mergeAssistantDraftState({
+          estimated_time_minutes: null,
+          estimated_time_confirmed: false,
+          identified_obstacles: [],
+          special_equipment_needed: [],
+        });
+        sendDraftPatch({
+          estimated_time_minutes: null,
+          estimated_time_confirmed: false,
+          identified_obstacles: [],
+          special_equipment_needed: [],
+          context_summary: assistantDraftState.contextSummary.trim() || null,
+          ...(shouldReplacePhotoGeneratedNotes ? { notes: null } : {}),
+        });
+        return;
+      }
+
+      setPhotoState({
+        estimate: null,
+        errorMessage: null,
+        isAnalyzing: true,
+      });
+
+      try {
+        const result = await restEstimateCleaning({ images: files });
+        if (photoRequestIdRef.current !== currentRequestId) {
+          return;
+        }
+        const identifiedObstacles = Array.from(
+          new Set(
+            result.estimate.analyses.flatMap(
+              (analysis) => analysis.identified_obstacles,
+            ),
+          ),
+        );
+        const generatedPhotoNotes = buildPhotoEstimateNotes(result.estimate);
+        const photoContextSummary = buildPhotoContextSummary(result.estimate);
+        const combinedContextSummary = [
+          assistantDraftState.contextSummary.trim(),
+          photoContextSummary,
+        ]
+          .filter(Boolean)
+          .join(". ");
+        setPhotoState({
+          estimate: result.estimate,
+          errorMessage: null,
+          isAnalyzing: false,
+        });
+        mergeAssistantDraftState({
+          estimated_time_minutes:
+            result.estimate.estimation.estimated_time_minutes,
+          estimated_time_confirmed: false,
+          identified_obstacles: identifiedObstacles,
+          special_equipment_needed:
+            result.estimate.estimation.special_equipment_needed,
+        });
+        if (shouldReplacePhotoGeneratedNotes) {
+          setFormState((current) => ({
+            ...current,
+            notes: generatedPhotoNotes,
+          }));
+          generatedPhotoNotesRef.current = generatedPhotoNotes;
+        }
+        sendDraftPatch({
+          estimated_time_minutes:
+            result.estimate.estimation.estimated_time_minutes,
+          estimated_time_confirmed: false,
+          identified_obstacles: identifiedObstacles,
+          special_equipment_needed:
+            result.estimate.estimation.special_equipment_needed,
+          context_summary: combinedContextSummary || null,
+          ...(shouldReplacePhotoGeneratedNotes
+            ? { notes: generatedPhotoNotes }
+            : {}),
+        });
+        sendSilentText(
+          `${files.length === 1 ? "A private room photo was analyzed." : `${files.length} private room photos were analyzed.`} Tell the customer what service this seems to be and ask whether they accept the estimated time of ${result.estimate.estimation.estimated_time_minutes} minutes or want to modify it. Do not assume a one-hour cleaning. If they accept, set estimated_time_confirmed to true. If they want a different duration, update estimated_time_minutes, set estimated_time_confirmed to true, update the booking notes with concise service notes from the photo findings, and then recommend up to three matches if the draft is ready.`,
+        );
+      } catch (error: unknown) {
+        if (photoRequestIdRef.current !== currentRequestId) {
+          return;
+        }
+        setPhotoState({
+          estimate: null,
+          errorMessage:
+            error instanceof Error
+              ? error.message
+              : "Unable to analyze the room photo.",
+          isAnalyzing: false,
+        });
+        if (shouldReplacePhotoGeneratedNotes) {
+          setFormState((current) => ({
+            ...current,
+            notes: "",
+          }));
+        }
+        generatedPhotoNotesRef.current = null;
+        mergeAssistantDraftState({
+          estimated_time_minutes: null,
+          estimated_time_confirmed: false,
+          identified_obstacles: [],
+          special_equipment_needed: [],
+        });
+        sendDraftPatch({
+          estimated_time_minutes: null,
+          estimated_time_confirmed: false,
+          identified_obstacles: [],
+          special_equipment_needed: [],
+          context_summary: assistantDraftState.contextSummary.trim() || null,
+          ...(shouldReplacePhotoGeneratedNotes ? { notes: null } : {}),
+        });
+      }
+    },
+    [
+      assistantDraftState.contextSummary,
+      formState.notes,
+      mergeAssistantDraftState,
+      sendDraftPatch,
+      sendSilentText,
+    ],
+  );
+
+  const handleRecommendationSelected = useCallback(
+    (recommendation: BookingAssistantRecommendation) => {
+      rememberPendingSlotSelection({
+        cleanerId: recommendation.cleaner_id,
+        serviceDate: recommendation.service_date,
+        startHour: String(recommendation.start_hour),
+        endHour: String(recommendation.end_hour),
+      });
+      setSelectedCleanerId(recommendation.cleaner_id);
+      setHasExplicitServiceDate(true);
+      setSelectedDate(recommendation.service_date);
+      setStartHour(String(recommendation.start_hour));
+      setEndHour(String(recommendation.end_hour));
+      setHasExplicitAssistantTimeWindow(true);
+      setFormState((current) => ({
+        ...current,
+        notes: buildRecommendationNotes(
+          current.notes,
+          recommendation,
+          assistantDraftState.contextSummary,
+        ),
+      }));
+      setAssistantDraftState((current) => ({
+        ...current,
+        selectedRecommendationLabel: recommendation.label,
+      }));
+      setSubmitError(null);
+    },
+    [assistantDraftState.contextSummary, rememberPendingSlotSelection],
+  );
+
+  const assistantDraftServiceDate = hasExplicitServiceDate
+    ? selectedDate || null
+    : null;
+  const assistantDraftStartHour =
+    hasExplicitAssistantTimeWindow && startHour ? Number(startHour) : null;
+  const assistantDraftEndHour =
+    hasExplicitAssistantTimeWindow && endHour ? Number(endHour) : null;
+
+  useEffect(() => {
+    const photoContextSummary = buildPhotoContextSummary(photoState.estimate);
+    const combinedContextSummary = [
+      assistantDraftState.contextSummary.trim(),
+      photoContextSummary,
+    ]
+      .filter(Boolean)
+      .join(". ");
+
+    sendDraftPatch({
+      selected_cleaner_id: selectedCleanerId,
+      service_date: assistantDraftServiceDate,
+      start_hour: assistantDraftStartHour,
+      end_hour: assistantDraftEndHour,
+      estimated_time_minutes: assistantDraftState.estimatedTimeMinutes,
+      estimated_time_confirmed: assistantDraftState.estimatedTimeConfirmed,
+      identified_obstacles: assistantDraftState.identifiedObstacles,
+      special_equipment_needed: assistantDraftState.specialEquipmentNeeded,
+      preferred_cleaner_name:
+        assistantDraftState.preferredCleanerName.trim() || null,
+      budget_cap_cents: assistantDraftState.budgetCapCents,
+      time_cap_hours: assistantDraftState.timeCapHours,
+      has_service_address:
+        (addressMode === "saved" && savedAddressReady) ||
+        (isUsingManualAddress && manualAddressReady),
+      saved_address_options: assistantSavedAddressOptions,
+      selected_saved_address_id:
+        addressMode === "saved" ? selectedSavedAddressId : null,
+      service_address_confirmed: serviceAddressConfirmed,
+      notes: formState.notes.trim() || null,
+      context_summary: combinedContextSummary || null,
+      selected_recommendation_label:
+        assistantDraftState.selectedRecommendationLabel,
+    });
+  }, [
+    addressMode,
+    assistantDraftState.budgetCapCents,
+    assistantDraftState.contextSummary,
+    assistantDraftState.estimatedTimeMinutes,
+    assistantDraftState.estimatedTimeConfirmed,
+    assistantDraftState.identifiedObstacles,
+    assistantDraftState.preferredCleanerName,
+    assistantDraftState.selectedRecommendationLabel,
+    assistantSavedAddressOptions,
+    assistantDraftState.specialEquipmentNeeded,
+    assistantDraftState.timeCapHours,
+    assistantDraftEndHour,
+    assistantDraftServiceDate,
+    assistantDraftStartHour,
+    formState.notes,
+    isUsingManualAddress,
+    manualAddressReady,
+    photoState.estimate,
+    savedAddressReady,
+    selectedSavedAddressId,
+    selectedCleanerId,
+    sendDraftPatch,
+    serviceAddressConfirmed,
+  ]);
+
+  const handleInputChange =
+    (field: keyof BookingFormState) =>
+    (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setFormState((current) => ({
+        ...current,
+        [field]: event.target.value,
+      }));
+      if (field === "notes") {
+        generatedPhotoNotesRef.current = null;
+      } else {
+        setServiceAddressConfirmed(false);
+      }
+      setSubmitError(null);
+    };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedCleanerId || !selectedDate || !startHour || !endHour) {
-      setSubmitError("Choose a cleaner, a date, and a time window first.");
-      return;
-    }
-
-    if (addressMode === "saved" && !savedAddressReady) {
-      setSubmitError(
-        "Choose a complete saved address or switch to a new address.",
-      );
-      return;
-    }
-
-    if (isUsingManualAddress && !manualAddressReady) {
-      setSubmitError("Add a complete service address before checkout.");
-      return;
-    }
-
-    setSubmitting(true);
-    setSubmitError(null);
-
     try {
-      const result = await restCreateCheckoutSession({
-        cleanerId: selectedCleanerId,
-        serviceDate: selectedDate,
-        startHour: Number(startHour),
-        endHour: Number(endHour),
-        ...getAddressPayload(),
-        ...(formState.notes.trim() ? { notes: formState.notes.trim() } : {}),
-      });
-
-      if (!result.checkout_url) {
-        throw new Error("Stripe Checkout URL was missing.");
-      }
-
-      redirectToUrl(result.checkout_url);
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : "Unable to start checkout.";
-      setSubmitError(message);
-    } finally {
-      setSubmitting(false);
-    }
+      await startCheckout();
+    } catch {}
   };
 
   const selectedCleaner =
@@ -506,6 +1196,7 @@ export default function NewBookingPage() {
       (addressMode === "saved" && savedAddressReady) ||
       (isUsingManualAddress && manualAddressReady)
     );
+  const isAssistantFlowActive = bookingFlowMode === "assistant";
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -589,450 +1280,637 @@ export default function NewBookingPage() {
             ) : null}
 
             {user && user.user_type === "customer" && cleaners.length > 0 ? (
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-6">
                 <section className={panelClasses}>
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    Step 1
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    Choose your cleaner
-                  </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Clara only lists verified cleaners whose booking payouts are
-                    ready to go.
-                  </p>
+                  <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+                    <div className="max-w-2xl">
+                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                        Booking mode
+                      </p>
+                      <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                        Choose how you want to book.
+                      </h2>
+                      <p className="mt-3 text-sm leading-6 text-slate-600">
+                        Use Clara&apos;s assistant to talk through the booking,
+                        or switch to the manual form when you want direct
+                        control over each step.
+                      </p>
+                    </div>
+                    <div
+                      className="inline-flex w-full rounded-full border border-stone-200 bg-stone-100/90 p-1 sm:w-auto"
+                      role="tablist"
+                      aria-label="Booking flow modes"
+                    >
+                      <button
+                        id="booking-flow-tab-assistant"
+                        type="button"
+                        role="tab"
+                        aria-selected={isAssistantFlowActive}
+                        aria-controls="booking-flow-panel-assistant"
+                        onClick={() => setBookingFlowMode("assistant")}
+                        className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold transition sm:flex-none ${
+                          isAssistantFlowActive
+                            ? "bg-white text-slate-950 shadow-[0_12px_30px_rgba(15,34,39,0.08)]"
+                            : "text-slate-600 hover:text-slate-950"
+                        }`}
+                      >
+                        Assistant
+                      </button>
+                      <button
+                        id="booking-flow-tab-form"
+                        type="button"
+                        role="tab"
+                        aria-selected={!isAssistantFlowActive}
+                        aria-controls="booking-flow-panel-form"
+                        onClick={() => setBookingFlowMode("form")}
+                        className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold transition sm:flex-none ${
+                          !isAssistantFlowActive
+                            ? "bg-white text-slate-950 shadow-[0_12px_30px_rgba(15,34,39,0.08)]"
+                            : "text-slate-600 hover:text-slate-950"
+                        }`}
+                      >
+                        Manual form
+                      </button>
+                    </div>
+                  </div>
 
-                  <div className="mt-8 grid gap-4 lg:grid-cols-2">
-                    {cleaners.map((cleaner) => {
-                      const isSelected =
-                        cleaner.cleaner_id === selectedCleanerId;
-                      return (
-                        <button
-                          key={cleaner.cleaner_id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedCleanerId(cleaner.cleaner_id);
-                            setSubmitError(null);
-                          }}
-                          className={`rounded-[28px] border p-5 text-left transition ${
-                            isSelected
-                              ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_20px_45px_rgba(15,118,110,0.12)]"
-                              : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
-                          }`}
-                        >
-                          <div className="flex items-start gap-4">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-[22px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-base font-semibold text-white shadow-[0_16px_35px_rgba(15,118,110,0.18)]">
-                              {`${cleaner.first_name[0] ?? ""}${cleaner.last_name[0] ?? ""}`}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <h3 className="text-xl font-semibold text-slate-950">
-                                  {cleaner.first_name} {cleaner.last_name}
-                                </h3>
-                                <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-sm font-semibold text-slate-700">
-                                  {formatCurrency(
-                                    cleaner.hourly_rate_cents,
-                                    cleaner.currency,
-                                  )}
-                                  /hr
-                                </span>
-                              </div>
-                              <p className="mt-3 text-sm leading-6 text-slate-600">
-                                {cleaner.bio?.trim() ||
-                                  "Verified cleaner ready for direct booking."}
-                              </p>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                  <div className="mt-8 grid gap-4 md:grid-cols-2">
+                    <div className="rounded-[24px] border border-stone-200 bg-[linear-gradient(180deg,_rgba(240,253,250,0.9)_0%,_#ffffff_100%)] p-5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800">
+                        Assistant-led
+                      </p>
+                      <p className="mt-3 text-sm leading-6 text-slate-600">
+                        Best when you want Clara to rank options, react to a
+                        room photo, and move toward checkout from chat or voice.
+                      </p>
+                    </div>
+                    <div className="rounded-[24px] border border-stone-200 bg-white p-5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        Manual form
+                      </p>
+                      <p className="mt-3 text-sm leading-6 text-slate-600">
+                        Best when you already know the cleaner, time window, and
+                        address details you want to enter by hand.
+                      </p>
+                    </div>
                   </div>
                 </section>
 
-                <section className={panelClasses}>
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    Step 2
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    Pick a date and time
-                  </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Select a day with open slots, then choose the start and end
-                    time for the visit.
-                  </p>
-
-                  {availabilityLoading ? (
-                    <div className="mt-8 rounded-[28px] border border-dashed border-stone-200 bg-stone-50 p-5 text-sm text-slate-500">
-                      Loading open booking slots...
-                    </div>
-                  ) : null}
-
-                  {availabilityError ? (
-                    <div className="mt-6">
-                      <ErrorMessage message={availabilityError} />
-                    </div>
-                  ) : null}
-
-                  {!availabilityLoading &&
-                  !availabilityError &&
-                  availabilityDays.length > 0 ? (
-                    <>
-                      <div className="mt-8 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                        {availabilityDays.map((day) => {
-                          const isSelected = day.date === selectedDate;
-                          return (
-                            <button
-                              key={day.date}
-                              type="button"
-                              onClick={() => {
-                                setSelectedDate(day.date);
-                                setSubmitError(null);
-                              }}
-                              disabled={day.slots.length === 0}
-                              className={`rounded-[24px] border px-5 py-4 text-left transition ${
-                                day.slots.length === 0
-                                  ? "cursor-not-allowed border-stone-200 bg-stone-100 text-slate-400"
-                                  : isSelected
-                                    ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                                    : "border-stone-200 bg-white hover:border-teal-300 hover:bg-stone-50"
-                              }`}
-                            >
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                                {day.source === "override"
-                                  ? "Special hours"
-                                  : "Weekly schedule"}
-                              </p>
-                              <p className="mt-2 text-base font-semibold text-slate-950">
-                                {formatDateLabel(day.date)}
-                              </p>
-                              <p className="mt-2 text-sm text-slate-600">
-                                {day.slots.length > 0
-                                  ? `${day.slots.length} open hour${day.slots.length === 1 ? "" : "s"}`
-                                  : "No open slots"}
-                              </p>
-                            </button>
-                          );
-                        })}
+                {isAssistantFlowActive ? (
+                  <div
+                    id="booking-flow-panel-assistant"
+                    role="tabpanel"
+                    aria-labelledby="booking-flow-tab-assistant"
+                    className="space-y-6"
+                  >
+                    <section className={panelClasses}>
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="max-w-2xl">
+                          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                            Main flow
+                          </p>
+                          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                            Start with the booking assistant.
+                          </h2>
+                          <p className="mt-3 text-sm leading-6 text-slate-600">
+                            Clara can gather context, keep your private photo
+                            customer-only, and suggest the best-fit, budget, or
+                            fastest match without moving you away from the live
+                            booking draft.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBookingFlowMode("form")}
+                          className="inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+                        >
+                          Open manual form
+                        </button>
                       </div>
 
-                      {selectedDay && selectedDay.slots.length > 0 ? (
-                        <div className="mt-8 grid gap-5 md:grid-cols-2">
-                          <label className="block">
-                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                              Start time
-                            </span>
-                            <select
-                              value={startHour}
-                              onChange={(event) => {
-                                setStartHour(event.target.value);
-                                setSubmitError(null);
-                              }}
-                              className={inputClasses}
-                            >
-                              {startHourOptions.map((hour) => (
-                                <option key={hour} value={hour}>
-                                  {formatHour(hour)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-
-                          <label className="block">
-                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                              End time
-                            </span>
-                            <select
-                              value={endHour}
-                              onChange={(event) => {
-                                setEndHour(event.target.value);
-                                setSubmitError(null);
-                              }}
-                              className={inputClasses}
-                            >
-                              {endHourOptions.map((hour) => (
-                                <option key={hour} value={hour}>
-                                  {formatHour(hour)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                      {submitError ? (
+                        <div className="mt-6">
+                          <ErrorMessage message={submitError} />
                         </div>
-                      ) : (
-                        <div className="mt-8 rounded-[28px] border border-stone-200 bg-stone-50/70 p-5 text-sm text-slate-600">
-                          The selected day does not have any open slots. Choose
-                          another date to continue.
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-                </section>
+                      ) : null}
 
-                <section id="booking-address-section" className={panelClasses}>
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    Step 3
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    Choose the service address
-                  </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Reuse a saved address from your profile or add a new one for
-                    this booking. Clara stores the final address with the job so
-                    the cleaner gets the exact visit details after payment
-                    clears.
-                  </p>
+                      {submitting ? (
+                        <p className="mt-4 text-sm text-slate-500">
+                          Opening secure checkout...
+                        </p>
+                      ) : null}
+                    </section>
 
-                  {savedAddressesError ? (
-                    <div className="mt-6">
-                      <ErrorMessage message={savedAddressesError} />
-                    </div>
-                  ) : null}
+                    <BookingAssistantRail
+                      messages={assistantMessages}
+                      status={assistantStatus}
+                      errorMessage={assistantErrorMessage}
+                      isConnected={isAssistantConnected}
+                      isVoiceActive={isAssistantVoiceActive}
+                      isAssistantSpeaking={isAssistantSpeaking}
+                      microphoneSupported={microphoneSupported}
+                      savedAddresses={assistantSavedAddressOptions}
+                      selectedSavedAddressId={
+                        addressMode === "saved" ? selectedSavedAddressId : null
+                      }
+                      hasServiceAddress={
+                        (addressMode === "saved" && savedAddressReady) ||
+                        (isUsingManualAddress && manualAddressReady)
+                      }
+                      serviceAddressConfirmed={serviceAddressConfirmed}
+                      usingManualAddress={isUsingManualAddress}
+                      photoFiles={photoFiles}
+                      photoState={photoState}
+                      estimatedTimeMinutes={
+                        assistantDraftState.estimatedTimeMinutes
+                      }
+                      estimatedTimeConfirmed={
+                        assistantDraftState.estimatedTimeConfirmed
+                      }
+                      recommendations={recommendations}
+                      selectedRecommendationLabel={
+                        assistantDraftState.selectedRecommendationLabel
+                      }
+                      onSendText={sendAssistantText}
+                      onToggleVoice={toggleAssistantVoice}
+                      onSelectSavedAddress={handleAssistantSavedAddressSelected}
+                      onPhotoSelected={handlePhotoSelected}
+                      onRecommendationSelected={handleRecommendationSelected}
+                      onClearError={clearAssistantError}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    id="booking-flow-panel-form"
+                    role="tabpanel"
+                    aria-labelledby="booking-flow-tab-form"
+                  >
+                    <form onSubmit={handleSubmit} className="space-y-6">
+                      <section className={panelClasses}>
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                          Step 1
+                        </p>
+                        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                          Choose your cleaner
+                        </h2>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                          Clara only lists verified cleaners whose booking
+                          payouts are ready to go.
+                        </p>
 
-                  {canUseSavedAddresses ? (
-                    savedAddresses.length > 0 ? (
-                      <div className="mt-8 space-y-3">
-                        {savedAddresses.map((address) => {
-                          const checked =
-                            addressMode === "saved" &&
-                            address.assignment_id === selectedSavedAddressId;
-                          return (
-                            <label
-                              key={address.assignment_id}
-                              className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
-                                checked
-                                  ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                                  : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name="service-address"
-                                checked={checked}
-                                onChange={() => {
-                                  setAddressMode("saved");
-                                  setSelectedSavedAddressId(
-                                    address.assignment_id,
-                                  );
+                        <div className="mt-8 grid gap-4 lg:grid-cols-2">
+                          {cleaners.map((cleaner) => {
+                            const isSelected =
+                              cleaner.cleaner_id === selectedCleanerId;
+                            return (
+                              <button
+                                key={cleaner.cleaner_id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCleanerId(cleaner.cleaner_id);
+                                  setHasExplicitServiceDate(false);
+                                  setHasExplicitAssistantTimeWindow(false);
                                   setSubmitError(null);
                                 }}
-                                className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-3">
-                                  <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
-                                    {formatSavedAddressLabel(address.label)}
-                                  </span>
-                                  {address.is_default ? (
-                                    <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
-                                      Default
-                                    </span>
-                                  ) : null}
+                                className={`rounded-[28px] border p-5 text-left transition ${
+                                  isSelected
+                                    ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_20px_45px_rgba(15,118,110,0.12)]"
+                                    : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                                }`}
+                              >
+                                <div className="flex items-start gap-4">
+                                  <div className="flex h-14 w-14 items-center justify-center rounded-[22px] bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] text-base font-semibold text-white shadow-[0_16px_35px_rgba(15,118,110,0.18)]">
+                                    {`${cleaner.first_name[0] ?? ""}${cleaner.last_name[0] ?? ""}`}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                      <h3 className="text-xl font-semibold text-slate-950">
+                                        {cleaner.first_name} {cleaner.last_name}
+                                      </h3>
+                                      <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-sm font-semibold text-slate-700">
+                                        {formatCurrency(
+                                          cleaner.hourly_rate_cents,
+                                          cleaner.currency,
+                                        )}
+                                        /hr
+                                      </span>
+                                    </div>
+                                    <p className="mt-3 text-sm leading-6 text-slate-600">
+                                      {cleaner.bio?.trim() ||
+                                        "Verified cleaner ready for direct booking."}
+                                    </p>
+                                  </div>
                                 </div>
-                                <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
-                                  {formatSavedAddressLines(address)}
-                                </p>
-                                {address.address_instructions ? (
-                                  <p className="mt-3 text-sm leading-6 text-slate-500">
-                                    {address.address_instructions}
-                                  </p>
-                                ) : null}
-                              </div>
-                            </label>
-                          );
-                        })}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
 
-                        <label
-                          className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
-                            addressMode === "new"
-                              ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
-                              : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="service-address"
-                            checked={addressMode === "new"}
-                            onChange={() => {
-                              setAddressMode("new");
-                              setSelectedSavedAddressId(null);
-                              setSubmitError(null);
-                            }}
-                            className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
-                          />
-                          <div>
-                            <p className="text-sm font-semibold text-slate-950">
-                              Add a new address
-                            </p>
-                            <p className="mt-2 text-sm leading-6 text-slate-600">
-                              Use a one-off service address without changing
-                              your saved addresses first.
-                            </p>
+                      <section className={panelClasses}>
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                          Step 2
+                        </p>
+                        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                          Pick a date and time
+                        </h2>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                          Select a day with open slots, then choose the start
+                          and end time for the visit.
+                        </p>
+
+                        {availabilityLoading ? (
+                          <div className="mt-8 rounded-[28px] border border-dashed border-stone-200 bg-stone-50 p-5 text-sm text-slate-500">
+                            Loading open booking slots...
                           </div>
-                        </label>
-                      </div>
-                    ) : (
-                      <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
-                        No saved addresses yet. Add one below for this booking.
-                      </div>
-                    )
-                  ) : null}
+                        ) : null}
 
-                  {isUsingManualAddress ? (
-                    <div className="mt-8 border-t border-stone-200 pt-8">
-                      <div className="space-y-3">
-                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                          New address
+                        {availabilityError ? (
+                          <div className="mt-6">
+                            <ErrorMessage message={availabilityError} />
+                          </div>
+                        ) : null}
+
+                        {!availabilityLoading &&
+                        !availabilityError &&
+                        availabilityDays.length > 0 ? (
+                          <>
+                            <div className="mt-8 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                              {availabilityDays.map((day) => {
+                                const isSelected = day.date === selectedDate;
+                                return (
+                                  <button
+                                    key={day.date}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedDate(day.date);
+                                      setHasExplicitServiceDate(true);
+                                      setHasExplicitAssistantTimeWindow(false);
+                                      setSubmitError(null);
+                                    }}
+                                    disabled={day.slots.length === 0}
+                                    className={`rounded-[24px] border px-5 py-4 text-left transition ${
+                                      day.slots.length === 0
+                                        ? "cursor-not-allowed border-stone-200 bg-stone-100 text-slate-400"
+                                        : isSelected
+                                          ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                                          : "border-stone-200 bg-white hover:border-teal-300 hover:bg-stone-50"
+                                    }`}
+                                  >
+                                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                      {day.source === "override"
+                                        ? "Special hours"
+                                        : "Weekly schedule"}
+                                    </p>
+                                    <p className="mt-2 text-base font-semibold text-slate-950">
+                                      {formatDateLabel(day.date)}
+                                    </p>
+                                    <p className="mt-2 text-sm text-slate-600">
+                                      {day.slots.length > 0
+                                        ? `${day.slots.length} open hour${day.slots.length === 1 ? "" : "s"}`
+                                        : "No open slots"}
+                                    </p>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {selectedDay && selectedDay.slots.length > 0 ? (
+                              <div className="mt-8 grid gap-5 md:grid-cols-2">
+                                <label className="block">
+                                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                    Start time
+                                  </span>
+                                  <select
+                                    value={startHour}
+                                    onChange={(event) => {
+                                      setStartHour(event.target.value);
+                                      setHasExplicitAssistantTimeWindow(true);
+                                      setSubmitError(null);
+                                    }}
+                                    className={inputClasses}
+                                  >
+                                    {startHourOptions.map((hour) => (
+                                      <option key={hour} value={hour}>
+                                        {formatHour(hour)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+
+                                <label className="block">
+                                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                    End time
+                                  </span>
+                                  <select
+                                    value={endHour}
+                                    onChange={(event) => {
+                                      setEndHour(event.target.value);
+                                      setHasExplicitAssistantTimeWindow(true);
+                                      setSubmitError(null);
+                                    }}
+                                    className={inputClasses}
+                                  >
+                                    {endHourOptions.map((hour) => (
+                                      <option key={hour} value={hour}>
+                                        {formatHour(hour)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </div>
+                            ) : (
+                              <div className="mt-8 rounded-[28px] border border-stone-200 bg-stone-50/70 p-5 text-sm text-slate-600">
+                                The selected day does not have any open slots.
+                                Choose another date to continue.
+                              </div>
+                            )}
+                          </>
+                        ) : null}
+                      </section>
+
+                      <section
+                        id="booking-address-section"
+                        className={panelClasses}
+                      >
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                          Step 3
                         </p>
-                        <p className="text-sm leading-6 text-slate-600">
-                          Enter the service address for this booking.
+                        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                          Choose the service address
+                        </h2>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                          Reuse a saved address from your profile or add a new
+                          one for this booking. Clara stores the final address
+                          with the job so the cleaner gets the exact visit
+                          details after payment clears.
                         </p>
-                      </div>
 
-                      <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                        <label className="block sm:col-span-2">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Address line 1
-                          </span>
-                          <input
-                            type="text"
-                            value={formState.addressLine1}
-                            onChange={handleInputChange("addressLine1")}
-                            className={inputClasses}
-                          />
-                        </label>
+                        {savedAddressesError ? (
+                          <div className="mt-6">
+                            <ErrorMessage message={savedAddressesError} />
+                          </div>
+                        ) : null}
 
-                        <label className="block sm:col-span-2">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Address line 2
-                          </span>
-                          <input
-                            type="text"
-                            value={formState.addressLine2}
-                            onChange={handleInputChange("addressLine2")}
-                            className={inputClasses}
-                          />
-                        </label>
+                        {canUseSavedAddresses ? (
+                          savedAddresses.length > 0 ? (
+                            <div className="mt-8 space-y-3">
+                              {savedAddresses.map((address) => {
+                                const checked =
+                                  addressMode === "saved" &&
+                                  address.assignment_id ===
+                                    selectedSavedAddressId;
+                                return (
+                                  <label
+                                    key={address.assignment_id}
+                                    className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                                      checked
+                                        ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                                        : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="service-address"
+                                      checked={checked}
+                                      onChange={() => {
+                                        setAddressMode("saved");
+                                        setSelectedSavedAddressId(
+                                          address.assignment_id,
+                                        );
+                                        setServiceAddressConfirmed(false);
+                                        setSubmitError(null);
+                                      }}
+                                      className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-3">
+                                        <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
+                                          {formatSavedAddressLabel(
+                                            address.label,
+                                          )}
+                                        </span>
+                                        {address.is_default ? (
+                                          <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
+                                            Default
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
+                                        {formatSavedAddressLines(address)}
+                                      </p>
+                                      {address.address_instructions ? (
+                                        <p className="mt-3 text-sm leading-6 text-slate-500">
+                                          {address.address_instructions}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                  </label>
+                                );
+                              })}
 
-                        <label className="block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            City
-                          </span>
-                          <input
-                            type="text"
-                            value={formState.city}
-                            onChange={handleInputChange("city")}
-                            className={inputClasses}
-                          />
-                        </label>
+                              <label
+                                className={`flex cursor-pointer gap-4 rounded-[24px] border px-5 py-5 transition ${
+                                  addressMode === "new"
+                                    ? "border-teal-500 bg-[linear-gradient(180deg,_#f0fdfa_0%,_#ffffff_100%)] shadow-[0_18px_40px_rgba(15,118,110,0.1)]"
+                                    : "border-stone-200 bg-stone-50/70 hover:border-teal-300 hover:bg-white"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="service-address"
+                                  checked={addressMode === "new"}
+                                  onChange={() => {
+                                    setAddressMode("new");
+                                    setSelectedSavedAddressId(null);
+                                    setServiceAddressConfirmed(false);
+                                    setSubmitError(null);
+                                  }}
+                                  className="mt-1 h-4 w-4 border-stone-300 text-teal-700 focus:ring-teal-600"
+                                />
+                                <div>
+                                  <p className="text-sm font-semibold text-slate-950">
+                                    Add a new address
+                                  </p>
+                                  <p className="mt-2 text-sm leading-6 text-slate-600">
+                                    Use a one-off service address without
+                                    changing your saved addresses first.
+                                  </p>
+                                </div>
+                              </label>
+                            </div>
+                          ) : (
+                            <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
+                              No saved addresses yet. Add one below for this
+                              booking.
+                            </div>
+                          )
+                        ) : null}
 
-                        <label className="block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            State
-                          </span>
-                          <input
-                            type="text"
-                            value={formState.state}
-                            onChange={handleInputChange("state")}
-                            className={inputClasses}
-                          />
-                        </label>
+                        {isUsingManualAddress ? (
+                          <div className="mt-8 border-t border-stone-200 pt-8">
+                            <div className="space-y-3">
+                              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                New address
+                              </p>
+                              <p className="text-sm leading-6 text-slate-600">
+                                Enter the service address for this booking.
+                              </p>
+                            </div>
 
-                        <label className="block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Postal code
-                          </span>
-                          <input
-                            type="text"
-                            value={formState.postalCode}
-                            onChange={handleInputChange("postalCode")}
-                            className={inputClasses}
-                          />
-                        </label>
+                            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                              <label className="block sm:col-span-2">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  Address line 1
+                                </span>
+                                <input
+                                  type="text"
+                                  value={formState.addressLine1}
+                                  onChange={handleInputChange("addressLine1")}
+                                  className={inputClasses}
+                                />
+                              </label>
 
-                        <label className="block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Country
-                          </span>
-                          <input
-                            type="text"
-                            value="United States"
-                            readOnly={true}
-                            className={`${inputClasses} cursor-not-allowed text-slate-500`}
-                          />
-                        </label>
+                              <label className="block sm:col-span-2">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  Address line 2
+                                </span>
+                                <input
+                                  type="text"
+                                  value={formState.addressLine2}
+                                  onChange={handleInputChange("addressLine2")}
+                                  className={inputClasses}
+                                />
+                              </label>
 
-                        <label className="block sm:col-span-2">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            Entry or parking notes
-                          </span>
-                          <textarea
-                            value={formState.addressInstructions}
-                            onChange={handleInputChange("addressInstructions")}
-                            rows={3}
-                            className={inputClasses}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ) : canUseSavedAddresses ? (
-                    <div className="mt-8 rounded-[24px] border border-teal-100 bg-teal-50/60 px-5 py-5 text-sm leading-6 text-slate-700">
-                      Using the selected saved address for this booking. Switch
-                      to{" "}
-                      <span className="font-semibold">Add a new address</span>{" "}
-                      if you need a one-off location.
-                    </div>
-                  ) : null}
+                              <label className="block">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  City
+                                </span>
+                                <input
+                                  type="text"
+                                  value={formState.city}
+                                  onChange={handleInputChange("city")}
+                                  className={inputClasses}
+                                />
+                              </label>
 
-                  <div className="mt-8 grid gap-5 border-t border-stone-200 pt-8">
-                    <label className="block">
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Booking notes
-                      </span>
-                      <textarea
-                        value={formState.notes}
-                        onChange={handleInputChange("notes")}
-                        rows={4}
-                        className={inputClasses}
-                      />
-                    </label>
+                              <label className="block">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  State
+                                </span>
+                                <input
+                                  type="text"
+                                  value={formState.state}
+                                  onChange={handleInputChange("state")}
+                                  className={inputClasses}
+                                />
+                              </label>
+
+                              <label className="block">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  Postal code
+                                </span>
+                                <input
+                                  type="text"
+                                  value={formState.postalCode}
+                                  onChange={handleInputChange("postalCode")}
+                                  className={inputClasses}
+                                />
+                              </label>
+
+                              <label className="block">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  Country
+                                </span>
+                                <input
+                                  type="text"
+                                  value="United States"
+                                  readOnly={true}
+                                  className={`${inputClasses} cursor-not-allowed text-slate-500`}
+                                />
+                              </label>
+
+                              <label className="block sm:col-span-2">
+                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  Entry or parking notes
+                                </span>
+                                <textarea
+                                  value={formState.addressInstructions}
+                                  onChange={handleInputChange(
+                                    "addressInstructions",
+                                  )}
+                                  rows={3}
+                                  className={inputClasses}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        ) : canUseSavedAddresses ? (
+                          <div className="mt-8 rounded-[24px] border border-teal-100 bg-teal-50/60 px-5 py-5 text-sm leading-6 text-slate-700">
+                            Using the selected saved address for this booking.
+                            Switch to{" "}
+                            <span className="font-semibold">
+                              Add a new address
+                            </span>{" "}
+                            if you need a one-off location.
+                          </div>
+                        ) : null}
+
+                        <div className="mt-8 grid gap-5 border-t border-stone-200 pt-8">
+                          <label className="block">
+                            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                              Booking notes
+                            </span>
+                            <textarea
+                              value={formState.notes}
+                              onChange={handleInputChange("notes")}
+                              rows={4}
+                              className={inputClasses}
+                            />
+                          </label>
+                        </div>
+                      </section>
+
+                      <section className={panelClasses}>
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                          Step 4
+                        </p>
+                        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                          Continue to secure checkout
+                        </h2>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                          Card payments are handled by hosted Stripe Checkout.
+                          Clara confirms the booking from the payment webhook,
+                          not from the browser redirect.
+                        </p>
+
+                        {submitError ? (
+                          <div className="mt-6">
+                            <ErrorMessage message={submitError} />
+                          </div>
+                        ) : null}
+
+                        <div className="mt-8 flex flex-wrap items-center gap-3">
+                          <button
+                            type="submit"
+                            disabled={isCheckoutDisabled}
+                            className="inline-flex min-w-[16rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {submitting
+                              ? "Opening secure checkout..."
+                              : "Continue to secure checkout"}
+                          </button>
+                          <p className="text-sm text-slate-500">
+                            Full payment is collected now. Cleaner payout only
+                            starts after the job is marked completed.
+                          </p>
+                        </div>
+                      </section>
+                    </form>
                   </div>
-                </section>
-
-                <section className={panelClasses}>
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                    Step 4
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                    Continue to secure checkout
-                  </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Card payments are handled by hosted Stripe Checkout. Clara
-                    confirms the booking from the payment webhook, not from the
-                    browser redirect.
-                  </p>
-
-                  {submitError ? (
-                    <div className="mt-6">
-                      <ErrorMessage message={submitError} />
-                    </div>
-                  ) : null}
-
-                  <div className="mt-8 flex flex-wrap items-center gap-3">
-                    <button
-                      type="submit"
-                      disabled={isCheckoutDisabled}
-                      className="inline-flex min-w-[16rem] justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {submitting
-                        ? "Opening secure checkout..."
-                        : "Continue to secure checkout"}
-                    </button>
-                    <p className="text-sm text-slate-500">
-                      Full payment is collected now. Cleaner payout only starts
-                      after the job is marked completed.
-                    </p>
-                  </div>
-                </section>
-              </form>
+                )}
+              </div>
             ) : null}
           </div>
 
