@@ -264,7 +264,24 @@ export default function CleanerAvailabilityView() {
     field: keyof OverrideFormState,
     value: string,
   ) => {
-    setOverrideForm((current) => ({ ...current, [field]: value }));
+    setOverrideForm((current) => {
+      const next = { ...current, [field]: value };
+      if (field === "startHour") {
+        const start = Number.parseInt(value, 10);
+        const end = Number.parseInt(next.endHour, 10);
+        if (end <= start) {
+          next.endHour = String(Math.min(start + 1, 24));
+        }
+      }
+      if (field === "endHour") {
+        const end = Number.parseInt(value, 10);
+        const start = Number.parseInt(next.startHour, 10);
+        if (start >= end) {
+          next.startHour = String(Math.max(end - 1, 0));
+        }
+      }
+      return next;
+    });
     setOverrideError(null);
     setDeleteError(null);
   };

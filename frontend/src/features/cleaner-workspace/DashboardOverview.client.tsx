@@ -136,9 +136,13 @@ export default function DashboardOverview() {
   const upcomingBookings = bookings
     .filter((b) => b.status === "confirmed")
     .slice(0, 3);
-  const totalPayout = bookings
-    .filter((b) => b.status === "confirmed")
-    .reduce((sum, b) => sum + b.cleaner_payout_cents, 0);
+  const confirmedBookings = bookings.filter((b) => b.status === "confirmed");
+  const totalPayout = confirmedBookings.reduce(
+    (sum, b) => sum + b.cleaner_payout_cents,
+    0,
+  );
+  const payoutCurrency =
+    confirmedBookings[0]?.currency ?? cleanerProfile?.currency ?? "USD";
   const stripeReady = cleanerProfile ? getStripeReady(cleanerProfile) : false;
   const missingItems: string[] = [];
   if (!user.profile_picture_url) missingItems.push("profile photo");
@@ -171,7 +175,9 @@ export default function DashboardOverview() {
             Pending payout
           </p>
           <p className="mt-2 text-3xl font-semibold tracking-tight">
-            {totalPayout > 0 ? formatCurrency(totalPayout) : "$0.00"}
+            {totalPayout > 0
+              ? formatCurrency(totalPayout, payoutCurrency)
+              : formatCurrency(0, payoutCurrency)}
           </p>
         </div>
         <div className={CARD}>

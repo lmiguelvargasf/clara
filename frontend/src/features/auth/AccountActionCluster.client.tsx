@@ -40,18 +40,16 @@ export default function AccountActionCluster({
     });
   };
 
-  const baseCardClasses = [
-    "rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.94)] p-6",
-    "shadow-[0_22px_60px_rgba(15,34,39,0.08)]",
-  ].join(" ");
+  const baseCardClasses =
+    "rounded-[30px] border border-border bg-surface/80 p-6 shadow-[0_22px_60px_rgba(0,0,0,0.06)] backdrop-blur dark:shadow-[0_22px_60px_rgba(0,0,0,0.25)]";
 
   if (!resolvedIsReady) {
     return (
       <aside className={baseCardClasses}>
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted">
           {title}
         </p>
-        <p className="mt-3 text-sm text-slate-500">Loading your account...</p>
+        <p className="mt-3 text-sm text-muted">Loading your account...</p>
       </aside>
     );
   }
@@ -59,26 +57,26 @@ export default function AccountActionCluster({
   if (!resolvedUserType) {
     return (
       <aside className={baseCardClasses}>
-        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted">
           {title}
         </p>
-        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
+        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
           Sign in to continue
         </h2>
-        <p className="mt-3 text-sm leading-6 text-slate-600">
+        <p className="mt-3 text-sm leading-6 text-muted">
           Access booking, profile updates, and cleaner application status from
           one place.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/login"
-            className="inline-flex items-center rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex items-center rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background transition hover:opacity-90"
           >
             Login
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+            className="inline-flex items-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
           >
             Home
           </Link>
@@ -97,11 +95,11 @@ export default function AccountActionCluster({
 
   return (
     <aside className={baseCardClasses}>
-      <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+      <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
         {title}
       </p>
       {resolvedDescription ? (
-        <p className="mt-4 text-sm leading-6 text-slate-600">
+        <p className="mt-4 text-sm leading-6 text-muted">
           {resolvedDescription}
         </p>
       ) : null}
@@ -112,7 +110,7 @@ export default function AccountActionCluster({
         {showPrimaryLink ? (
           <Link
             href={primaryLink.href}
-            className="inline-flex w-full items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 sm:w-auto"
+            className="inline-flex w-full items-center justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 sm:w-auto"
           >
             {primaryLink.label}
           </Link>
@@ -121,7 +119,7 @@ export default function AccountActionCluster({
           href={
             resolvedUserType === "cleaner" ? "/cleaner/bookings" : "/bookings"
           }
-          className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 sm:w-auto"
+          className="inline-flex w-full items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt sm:w-auto"
         >
           Bookings
         </Link>
@@ -130,7 +128,7 @@ export default function AccountActionCluster({
             href={
               resolvedUserType === "cleaner" ? "/cleaner/settings" : "/profile"
             }
-            className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 sm:w-auto"
+            className="inline-flex w-full items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt sm:w-auto"
           >
             {resolvedUserType === "cleaner" ? "Settings" : "Profile"}
           </Link>
@@ -138,7 +136,7 @@ export default function AccountActionCluster({
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-stone-50 hover:text-slate-950 sm:w-auto sm:border-transparent sm:bg-transparent sm:px-2"
+          className="inline-flex w-full items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-muted transition hover:bg-surface-alt hover:text-foreground sm:w-auto sm:border-transparent sm:bg-transparent sm:px-2"
         >
           Log out
         </button>
