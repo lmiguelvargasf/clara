@@ -344,13 +344,15 @@ export default function ProfilePage() {
   }, [isReady, userId]);
 
   useEffect(() => {
-    if (
-      !loading &&
-      user?.user_type === "cleaner" &&
-      user.cleaner_profile?.background_check_status === "verified" &&
-      !hasUnlockedCleanerProfile(user)
-    ) {
-      router.replace("/cleaner/onboarding");
+    if (!loading && user?.user_type === "cleaner") {
+      const status = user.cleaner_profile?.background_check_status;
+      if (status !== "verified") {
+        router.replace("/cleaner/application-status");
+      } else if (!hasUnlockedCleanerProfile(user)) {
+        router.replace("/cleaner/onboarding");
+      } else {
+        router.replace("/cleaner/settings");
+      }
     }
   }, [loading, router, user]);
 

@@ -182,7 +182,7 @@ test("redirects fully onboarded cleaners to the profile", async () => {
   render(<CleanerSetupOnboarding />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/dashboard");
   });
 });
 
@@ -267,7 +267,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
     );
   });
   expect(mockedRestCreateConnectOnboardingLink).toHaveBeenCalledWith({
-    returnPath: "/profile",
+    returnPath: "/cleaner/dashboard",
     dateOfBirth: "1992-04-18",
     addressLine1: "123 Main St",
     city: "San Francisco",
@@ -283,7 +283,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
     top: 0,
     behavior: "smooth",
   });
-  expect(replaceMock).not.toHaveBeenCalledWith("/profile");
+  expect(replaceMock).not.toHaveBeenCalledWith("/cleaner/dashboard");
   expect(
     screen.queryByRole("button", { name: "Continue to Stripe" }),
   ).not.toBeInTheDocument();
@@ -399,7 +399,7 @@ test("redirects cleaners with a saved rate back to the profile even if Stripe is
   render(<CleanerSetupOnboarding />);
 
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/dashboard");
   });
   await waitFor(() => {
     expect(mockedRestRefreshConnectAccountStatus).toHaveBeenCalledTimes(1);
@@ -437,7 +437,7 @@ test("refreshes Stripe status and redirects to the profile once payouts are read
     expect(mockedRestRefreshConnectAccountStatus).toHaveBeenCalledTimes(1);
   });
   await waitFor(() => {
-    expect(replaceMock).toHaveBeenCalledWith("/profile");
+    expect(replaceMock).toHaveBeenCalledWith("/cleaner/dashboard");
   });
 });
 

@@ -831,7 +831,7 @@ export default function CleanerSetupOnboarding() {
         attemptedStripeRedirect = true;
         fireCelebration();
         const result = await restCreateConnectOnboardingLink({
-          returnPath: "/profile",
+          returnPath: "/cleaner/dashboard",
           ...(needsInitialStripePrefill
             ? {
                 dateOfBirth: formState.dateOfBirth.trim(),
@@ -920,14 +920,15 @@ export default function CleanerSetupOnboarding() {
       {/* Top bar */}
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2">
-          <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+          <div className="h-8 w-8 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
             <Image
               src="/favicon.svg"
               alt=""
               aria-hidden="true"
               width={32}
               height={32}
-              className="h-full w-full"
+              unoptimized
+              className="h-full w-full object-contain"
             />
           </div>
           <span className="hidden text-sm font-semibold text-foreground sm:inline">

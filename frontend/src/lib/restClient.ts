@@ -985,7 +985,7 @@ export function getPostAuthRedirect(
   if (user.user_type === "cleaner") {
     return getCleanerApprovalStatus(user) === "verified"
       ? hasUnlockedCleanerProfile(user)
-        ? "/profile"
+        ? "/cleaner/dashboard"
         : "/cleaner/onboarding"
       : "/cleaner/application-status";
   }
