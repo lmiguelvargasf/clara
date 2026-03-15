@@ -329,6 +329,8 @@ test("shows microphone fallback error when voice is toggled without support", ()
   expect(screen.getByTestId("error")).toHaveTextContent(
     /Microphone is not supported/i,
   );
+  const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
+  expect(sentMessages).toContainEqual({ type: "onboarding.begin" });
 });
 
 test("requests Clara's spoken intro only after voice starts", async () => {

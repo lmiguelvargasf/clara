@@ -363,6 +363,7 @@ export function useOnboardingLive(
   }, [sendMessage]);
 
   const startVoice = useCallback(async () => {
+    requestOpeningPrompt();
     if (!microphoneSupported) {
       setErrorMessage("Microphone is not supported in this browser.");
       return;
@@ -371,7 +372,6 @@ export function useOnboardingLive(
       return;
     }
     try {
-      requestOpeningPrompt();
       const session = await startPcm16Recorder((chunk) => {
         sendMessage(
           {
