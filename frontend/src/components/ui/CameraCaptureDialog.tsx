@@ -203,26 +203,26 @@ export function CameraCaptureDialog({
       aria-labelledby="camera-capture-dialog-title"
       aria-describedby="camera-capture-dialog-description"
     >
-      <div className="w-full max-w-2xl rounded-[32px] border border-white/80 bg-[rgba(255,252,247,0.98)] p-6 shadow-[0_28px_90px_rgba(15,34,39,0.18)] sm:p-8">
+      <div className="w-full max-w-2xl rounded-[32px] border border-border/60 bg-surface/95 p-6 shadow-[0_28px_90px_rgba(15,34,39,0.18)] backdrop-blur-xl sm:p-8">
         <div className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal">
             Camera
           </p>
           <h2
             id="camera-capture-dialog-title"
-            className="text-3xl font-semibold tracking-tight text-slate-950"
+            className="text-3xl font-semibold tracking-tight text-foreground"
           >
             {title}
           </h2>
           <p
             id="camera-capture-dialog-description"
-            className="max-w-2xl text-sm leading-6 text-slate-600"
+            className="max-w-2xl text-sm leading-6 text-muted"
           >
             {description}
           </p>
         </div>
 
-        <div className="mt-6 overflow-hidden rounded-[28px] border border-stone-200 bg-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+        <div className="mt-6 overflow-hidden rounded-[28px] border border-border bg-black shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
           {cameraError ? (
             <div className="p-6">
               <ErrorMessage message={cameraError} />
@@ -237,7 +237,7 @@ export function CameraCaptureDialog({
                 className="h-full w-full object-cover"
               />
               {isStartingCamera ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/60">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/60">
                   <p className="text-sm font-medium text-white">
                     Opening camera...
                   </p>
@@ -252,7 +252,7 @@ export function CameraCaptureDialog({
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center rounded-full border border-border bg-surface px-5 py-3 text-sm font-semibold text-foreground transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
           >
             Cancel
           </button>
@@ -260,7 +260,7 @@ export function CameraCaptureDialog({
             type="button"
             onClick={handleCapture}
             disabled={isBusy || isStartingCamera || cameraError !== null}
-            className="inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.22)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isBusy ? "Saving..." : "Capture photo"}
           </button>
