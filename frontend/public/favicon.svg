@@ -15,7 +15,7 @@
     </radialGradient>
   </defs>
 
-  <rect width="64" height="64" fill="url(#bg)" />
+  <rect width="64" height="64" rx="14" fill="url(#bg)" />
 
   <g transform="rotate(-14 32 32)">
     <ellipse cx="32" cy="45" rx="17" ry="3" fill="#065f46" fill-opacity="0.1" />
