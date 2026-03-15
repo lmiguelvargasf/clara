@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorMessage } from "@/components/ui";
+import { ErrorMessage } from "./ErrorMessage";
 
 type DangerZoneCardProps = {
   title: string;

@@ -88,7 +88,13 @@ export default function CustomerWorkspaceShell({
     if (!isReady) return;
 
     if (!userId || userType !== "customer") {
-      router.replace(userId ? "/" : "/login");
+      router.replace(
+        !userId
+          ? "/login"
+          : userType === "cleaner"
+            ? "/cleaner/dashboard"
+            : "/",
+      );
       return;
     }
 

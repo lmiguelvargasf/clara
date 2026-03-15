@@ -20,8 +20,8 @@ export default function CustomerMobileDrawer({
   const pathname = usePathname();
 
   useEffect(() => {
-    onClose();
-  }, [onClose]);
+    if (pathname) onClose();
+  }, [pathname, onClose]);
 
   useEffect(() => {
     if (!open) return;
