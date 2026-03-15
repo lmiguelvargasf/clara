@@ -36,7 +36,13 @@ _DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
     "discover cleaners on Clara and pay through the platform. Payouts are "
     "sent to the cleaner after completed bookings."
 )
-_ALLOWED_CONNECT_RETURN_PATHS = {"/profile", "/cleaner/onboarding"}
+_ALLOWED_CONNECT_RETURN_PATHS = {
+    "/profile",
+    "/cleaner/onboarding",
+    "/cleaner/dashboard",
+    "/cleaner/settings",
+    "/cleaner/bookings",
+}
 logger = logging.getLogger(__name__)
 
 

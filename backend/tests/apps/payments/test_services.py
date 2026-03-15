@@ -27,6 +27,7 @@ from backend.apps.users.models import (
     UserModel,
     UserType,
 )
+from backend.config.base import settings
 
 
 class _StubStripeService(StripeService):
@@ -675,6 +676,51 @@ async def test_create_account_link_collects_only_currently_due_fields() -> None:
     assert stripe_service.account_links.last_params["collection_options"] == {
         "fields": "currently_due"
     }
+
+
+@pytest.mark.parametrize(
+    ("return_path", "expected_destination"),
+    [
+        (None, "/profile"),
+        ("/cleaner/onboarding", "/cleaner/onboarding"),
+        ("/cleaner/dashboard", "/cleaner/dashboard"),
+        ("/cleaner/settings", "/cleaner/settings"),
+        ("/cleaner/bookings", "/cleaner/bookings"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_create_account_link_accepts_current_cleaner_return_paths(
+    return_path: str | None,
+    expected_destination: str,
+) -> None:
+    stripe_service = _StubAccountLinkStripeService()
+    base_url = settings.frontend_base_url.rstrip("/")
+
+    await stripe_service.create_account_link(
+        account_id="acct_test_123",
+        return_path=return_path,
+    )
+
+    assert stripe_service.account_links.last_params is not None
+    assert (
+        stripe_service.account_links.last_params["return_url"]
+        == f"{base_url}{expected_destination}?stripe=return"
+    )
+    assert (
+        stripe_service.account_links.last_params["refresh_url"]
+        == f"{base_url}{expected_destination}?stripe=refresh"
+    )
+
+
+@pytest.mark.asyncio
+async def test_create_account_link_rejects_unknown_return_paths() -> None:
+    stripe_service = _StubAccountLinkStripeService()
+
+    with pytest.raises(PaymentValidationError, match="return_path is not allowed"):
+        await stripe_service.create_account_link(
+            account_id="acct_test_123",
+            return_path="/admin",
+        )
 
 
 def test_resolve_public_business_profile_url_rejects_localhost() -> None:
