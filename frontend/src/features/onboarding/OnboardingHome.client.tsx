@@ -214,11 +214,11 @@ export default function OnboardingHome() {
                 Create your account
               </p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                Speak. Review. Book.
+                Just speak. Clara does the rest.
               </h2>
               <p className="mt-3 text-base leading-7 text-muted">
-                Tell Clara who you are and she'll build your account while you
-                talk. Add a password and you're in.
+                Share a few details out loud and Clara builds your account in
+                real time. Review it, add a password, and start booking.
               </p>
             </motion.div>
 
@@ -230,16 +230,15 @@ export default function OnboardingHome() {
               transition={{ duration: 0.7, delay: 0.1 }}
             >
               <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-teal animate-pulse" />
-                    <p className="text-xs font-semibold tracking-[0.16em] uppercase text-teal dark:text-teal-bright">
-                      Your account
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted">
-                    {status}
-                  </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      status === "connecting"
+                        ? "bg-amber-400 animate-pulse"
+                        : "bg-teal"
+                    }`}
+                  />
+                  <p className="text-sm font-semibold text-foreground">Clara</p>
                 </div>
               </div>
 
