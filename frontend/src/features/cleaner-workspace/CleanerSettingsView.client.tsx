@@ -16,6 +16,7 @@ import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import { redirectToUrl } from "@/lib/browserRedirect";
 import { formatCurrency } from "@/lib/formatters";
+import { formatUSPhoneDisplay } from "@/lib/phoneFormatting";
 import {
   clearStoredAuth,
   type RestCleanerProfileSummary,
@@ -382,9 +383,9 @@ export default function CleanerSettingsView() {
           <div className="flex-1">
             <h2 className="text-lg font-semibold">{displayName}</h2>
             <p className="mt-1 text-sm text-muted break-all">{user.email}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <label className="inline-flex cursor-pointer items-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110">
-                {profilePhotoUploading ? "Uploading..." : "Upload photo"}
+            <div className="mt-2 flex items-center gap-3">
+              <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+                {profilePhotoUploading ? "Uploading..." : "Upload"}
                 <input
                   type="file"
                   accept="image/*"
@@ -392,13 +393,14 @@ export default function CleanerSettingsView() {
                   className="sr-only"
                 />
               </label>
+              <span className="text-border">|</span>
               <button
                 type="button"
                 onClick={handleTakePhotoClick}
                 disabled={profilePhotoUploading}
-                className="inline-flex items-center rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
+                className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
               >
-                Take photo
+                Camera
               </button>
               <input
                 ref={takePhotoFallbackInputRef}
@@ -466,8 +468,16 @@ export default function CleanerSettingsView() {
               <input
                 type="tel"
                 autoComplete="tel"
-                value={formState.phoneNumber}
-                onChange={handleInputChange("phoneNumber")}
+                value={formatUSPhoneDisplay(formState.phoneNumber)}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/\D/g, "");
+                  setFormState((current) => ({
+                    ...current,
+                    phoneNumber: raw,
+                  }));
+                  setUpdateError(null);
+                }}
+                placeholder="(555) 123-4567"
                 className={INPUT}
               />
             </label>

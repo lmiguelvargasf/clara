@@ -16,6 +16,7 @@ import CustomerSavedAddressesSection from "@/features/addresses/CustomerSavedAdd
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import { fadeUp, staggerContainer } from "@/lib/motionVariants";
+import { formatUSPhoneDisplay } from "@/lib/phoneFormatting";
 import {
   clearStoredAuth,
   restGetMe,
@@ -301,10 +302,7 @@ export default function ProfilePage() {
       />
 
       <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-          Settings
-        </p>
-        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
           Settings
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted">
@@ -339,29 +337,25 @@ export default function ProfilePage() {
             </h2>
           </div>
 
-          <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-start">
-            {picSrc ? (
-              <Image
-                src={picSrc}
-                alt={`${displayName || user.email} profile`}
-                width={72}
-                height={72}
-                unoptimized
-                className="h-18 w-18 rounded-2xl object-cover shadow-[0_14px_30px_rgba(15,118,110,0.15)] transition-shadow hover:ring-2 hover:ring-teal/30"
-              />
-            ) : (
-              <div className="flex h-18 w-18 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-shadow hover:ring-2 hover:ring-teal/30">
-                {getMonogram(user, formState)}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground">
-                {displayName || user.email}
-              </p>
-              <p className="mt-0.5 text-xs text-muted">{user.email}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110">
-                  {photoUploading ? "Uploading..." : "Upload photo"}
+          <div className="mt-5 flex items-start gap-5">
+            <div className="shrink-0">
+              {picSrc ? (
+                <Image
+                  src={picSrc}
+                  alt={`${displayName || user.email} profile`}
+                  width={72}
+                  height={72}
+                  unoptimized
+                  className="h-18 w-18 rounded-2xl object-cover ring-1 ring-border"
+                />
+              ) : (
+                <div className="flex h-18 w-18 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white">
+                  {getMonogram(user, formState)}
+                </div>
+              )}
+              <div className="mt-2 flex items-center gap-3">
+                <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+                  {photoUploading ? "Uploading..." : "Upload"}
                   <input
                     type="file"
                     accept="image/*"
@@ -369,13 +363,14 @@ export default function ProfilePage() {
                     className="sr-only"
                   />
                 </label>
+                <span className="text-border">|</span>
                 <button
                   type="button"
                   onClick={handleTakePhoto}
                   disabled={photoUploading}
-                  className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
                 >
-                  Take photo
+                  Camera
                 </button>
                 <input
                   ref={takePhotoRef}
@@ -389,15 +384,19 @@ export default function ProfilePage() {
                 />
               </div>
               {photoUploading || picLoading ? (
-                <p className="mt-2 text-xs text-muted">
-                  Updating your photo...
-                </p>
+                <p className="mt-1 text-[11px] text-muted">Updating...</p>
               ) : null}
               {photoError || picLoadError ? (
-                <div className="mt-2">
+                <div className="mt-1">
                   <ErrorMessage message={photoError ?? picLoadError ?? ""} />
                 </div>
               ) : null}
+            </div>
+            <div className="min-w-0 flex-1 pt-1">
+              <p className="text-sm font-semibold text-foreground">
+                {displayName || user.email}
+              </p>
+              <p className="mt-0.5 text-xs text-muted">{user.email}</p>
             </div>
           </div>
 
@@ -467,8 +466,13 @@ export default function ProfilePage() {
               <input
                 type="tel"
                 autoComplete="tel"
-                value={formState.phoneNumber}
-                onChange={handleChange("phoneNumber")}
+                value={formatUSPhoneDisplay(formState.phoneNumber)}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/\D/g, "");
+                  setFormState((c) => ({ ...c, phoneNumber: raw }));
+                  toast.show(null);
+                }}
+                placeholder="(555) 123-4567"
                 className={INPUT}
               />
             </label>
