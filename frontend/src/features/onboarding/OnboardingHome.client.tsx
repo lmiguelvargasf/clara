@@ -90,21 +90,28 @@ export default function OnboardingHome() {
     onAccountCreated: handleAccountCreated,
   });
 
-  const handleHeroVoiceClick = useCallback(() => {
-    toggleVoice();
-    if (!hasStarted) {
+  const handleVoiceToggle = useCallback(() => {
+    if (!isVoiceActive) {
       setHasStarted(true);
+    }
+    toggleVoice();
+  }, [isVoiceActive, toggleVoice]);
+
+  const handleHeroVoiceClick = useCallback(() => {
+    handleVoiceToggle();
+    if (!hasStarted) {
       setTimeout(() => {
         experienceRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 300);
     }
-  }, [toggleVoice, hasStarted]);
+  }, [handleVoiceToggle, hasStarted]);
 
   const shouldShowProfileDot =
     mobileTab !== "profile" && status !== "connecting";
   const hasAssistantStarted = messages.some(
     (message) => message.sender === "assistant",
   );
+  const shouldShowGuidedField = hasStarted || hasAssistantStarted;
 
   if (redirectingCleaner) {
     return (
@@ -305,7 +312,7 @@ export default function OnboardingHome() {
                     messages={messages}
                     status={status}
                     isVoiceActive={isVoiceActive}
-                    onToggleVoice={toggleVoice}
+                    onToggleVoice={handleVoiceToggle}
                   />
                 </div>
 
@@ -318,7 +325,7 @@ export default function OnboardingHome() {
                     profile={profile}
                     isSubmitting={isSubmitting}
                     onSubmitAccount={submitAccount}
-                    showGuidedField={hasAssistantStarted}
+                    showGuidedField={shouldShowGuidedField}
                   />
                 </div>
               </div>

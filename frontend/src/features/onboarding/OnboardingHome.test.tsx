@@ -114,6 +114,24 @@ test("reveals the first field after Clara asks the first question", () => {
   expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 });
 
+test("reveals the first field as soon as voice onboarding starts", () => {
+  mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
+
+  render(<OnboardingHome />);
+
+  const [startVoiceButton] = screen.getAllByRole("button", {
+    name: "Start voice input",
+  });
+  if (!startVoiceButton) {
+    throw new Error("Expected at least one start voice button.");
+  }
+
+  fireEvent.click(startVoiceButton);
+  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+});
+
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
     buildUseOnboardingLiveState({
