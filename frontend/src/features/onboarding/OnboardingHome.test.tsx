@@ -87,9 +87,6 @@ test("renders onboarding layout and supports mobile tab switching", () => {
   expect(talkTab.className).toContain("from-teal-light");
   fireEvent.click(profileTab);
   expect(profileTab.className).toContain("from-teal-light");
-  expect(
-    screen.getByRole("heading", { name: /Create account/i }),
-  ).toBeInTheDocument();
 }, 10000);
 
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {
@@ -111,6 +108,9 @@ test("renders profile values and keeps create button disabled until required fie
   expect(
     screen.getByRole("button", { name: /Create account/i }),
   ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: /Create account/i }),
+  ).toHaveTextContent(/\d\/\d/);
 });
 
 test("enables create account button when required profile fields are complete", async () => {

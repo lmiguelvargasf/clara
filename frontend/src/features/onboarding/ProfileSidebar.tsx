@@ -34,6 +34,20 @@ type FieldConfig = {
   type?: "email" | "tel" | "text";
 };
 
+function formatUSPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  const normalized = digits.startsWith("1") ? digits.slice(1) : digits;
+  if (normalized.length === 0) return "";
+  if (normalized.length <= 3) return `(${normalized}`;
+  if (normalized.length <= 6)
+    return `(${normalized.slice(0, 3)}) ${normalized.slice(3)}`;
+  return `(${normalized.slice(0, 3)}) ${normalized.slice(3, 6)}-${normalized.slice(6, 10)}`;
+}
+
+function unformatPhone(formatted: string): string {
+  return formatted.replace(/\D/g, "");
+}
+
 const fieldConfigs: FieldConfig[] = [
   { key: "first_name", label: "First name", autoComplete: "given-name" },
   { key: "last_name", label: "Last name", autoComplete: "family-name" },
@@ -52,9 +66,6 @@ const fieldConfigs: FieldConfig[] = [
     autoComplete: "tel",
   },
 ];
-
-const CIRCLE_RADIUS = 18;
-const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
 
 export default function ProfileSidebar({
   profile,
@@ -78,8 +89,11 @@ export default function ProfileSidebar({
       let changed = false;
       const next: OnboardingProfile = { ...prev };
       for (const field of fieldConfigs) {
-        if (dirtyFields[field.key]) continue;
         const incomingValue = profile[field.key] ?? "";
+        const prevIncoming = prevProfileRef.current[field.key] ?? "";
+
+        if (dirtyFields[field.key] && incomingValue === prevIncoming) continue;
+
         if ((next[field.key] ?? "") === incomingValue) continue;
         changed = true;
         if (incomingValue) {
@@ -90,6 +104,25 @@ export default function ProfileSidebar({
       }
       return changed ? next : prev;
     });
+
+    const dirtyFieldsToClear: Array<keyof OnboardingProfile> = [];
+    for (const field of fieldConfigs) {
+      if (!dirtyFields[field.key]) continue;
+      const incomingValue = profile[field.key] ?? "";
+      const prevIncoming = prevProfileRef.current[field.key] ?? "";
+      if (incomingValue !== prevIncoming) {
+        dirtyFieldsToClear.push(field.key);
+      }
+    }
+    if (dirtyFieldsToClear.length > 0) {
+      setDirtyFields((prev) => {
+        const next = { ...prev };
+        for (const key of dirtyFieldsToClear) {
+          delete next[key];
+        }
+        return next;
+      });
+    }
 
     const newRevealed = new Set(revealedFields);
     let didChange = false;
@@ -112,11 +145,6 @@ export default function ProfileSidebar({
   const isProfileComplete = missingRequiredFields.length === 0;
   const completedFieldCount =
     requiredFields.length - missingRequiredFields.length;
-  const completionValueText = `${completedFieldCount} of ${requiredFields.length} required fields completed`;
-
-  const progressOffset =
-    CIRCLE_CIRCUMFERENCE -
-    (completedFieldCount / requiredFields.length) * CIRCLE_CIRCUMFERENCE;
 
   const visibleFields = fieldConfigs.filter(
     (f) =>
@@ -175,65 +203,6 @@ export default function ProfileSidebar({
 
   return (
     <aside className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="shrink-0 border-b border-border px-6 py-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-              Your account
-            </p>
-            <h2 className="mt-1.5 text-xl font-semibold tracking-tight">
-              Create account
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Clara fills these from your conversation so you can get started.
-            </p>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-label="Profile completion"
-            aria-valuemin={0}
-            aria-valuemax={requiredFields.length}
-            aria-valuenow={completedFieldCount}
-            aria-valuetext={completionValueText}
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 44 44"
-              className="h-12 w-12 -rotate-90"
-            >
-              <circle
-                cx="22"
-                cy="22"
-                r={CIRCLE_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                className="text-border"
-              />
-              <motion.circle
-                cx="22"
-                cy="22"
-                r={CIRCLE_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray={CIRCLE_CIRCUMFERENCE}
-                strokeDashoffset={CIRCLE_CIRCUMFERENCE}
-                className="text-teal dark:text-teal-bright"
-                animate={{ strokeDashoffset: progressOffset }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-              />
-            </svg>
-            <span aria-hidden="true" className="absolute text-xs font-semibold">
-              {completedFieldCount}/{requiredFields.length}
-            </span>
-          </div>
-        </div>
-      </div>
-
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <AnimatePresence initial={false}>
           {!hasAnyField ? (
@@ -297,9 +266,13 @@ export default function ProfileSidebar({
                     autoComplete={fieldConfig.autoComplete}
                     inputMode={fieldConfig.inputMode}
                     type={fieldConfig.type ?? "text"}
-                    value={value}
+                    value={
+                      fieldConfig.key === "phone" ? formatUSPhone(value) : value
+                    }
                     onChange={(event) => {
-                      const nextValue = event.target.value;
+                      const raw = event.target.value;
+                      const nextValue =
+                        fieldConfig.key === "phone" ? unformatPhone(raw) : raw;
                       setDraftProfile((prev) => ({
                         ...prev,
                         [fieldConfig.key]: nextValue,
@@ -394,18 +367,6 @@ export default function ProfileSidebar({
       </div>
 
       <div className="shrink-0 border-t border-border p-5">
-        <AnimatePresence>
-          {missingRequiredFields.length > 0 && hasAnyField ? (
-            <motion.p
-              className="mb-3 text-xs text-amber-600 dark:text-amber-400"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              Missing: {missingRequiredFields.join(", ").replaceAll("_", " ")}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
         {localError ? (
           <p className="mb-3 text-xs text-rose-600 dark:text-rose-400">
             {localError}
@@ -417,7 +378,11 @@ export default function ProfileSidebar({
           disabled={!isProfileComplete || isSubmitting}
           className="w-full rounded-full bg-gradient-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_var(--teal-glow)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
         >
-          {isSubmitting ? "Creating account..." : "Create account"}
+          {isSubmitting
+            ? "Creating account..."
+            : isProfileComplete
+              ? "Create account"
+              : `Create account (${completedFieldCount}/${requiredFields.length})`}
         </button>
       </div>
     </aside>

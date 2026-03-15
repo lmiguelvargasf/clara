@@ -41,22 +41,16 @@ test("keeps create account disabled until required profile fields are complete",
   });
 });
 
-test("shows accessible completion progress and field-specific input attributes when profile has values", async () => {
+test("shows completion in button and field-specific input attributes when profile has values", async () => {
   renderSidebar(completeProfile);
 
   await waitFor(() => {
-    expect(screen.getByText("4/4")).toBeInTheDocument();
+    const createButton = screen.getByRole("button", {
+      name: /Create account/i,
+    });
+    expect(createButton).toHaveTextContent("Create account");
+    expect(createButton).not.toHaveTextContent("/");
   });
-
-  const progressbar = screen.getByRole("progressbar", {
-    name: /profile completion/i,
-  });
-  expect(progressbar).toHaveAttribute("aria-valuenow", "4");
-  expect(progressbar).toHaveAttribute("aria-valuemax", "4");
-  expect(progressbar).toHaveAttribute(
-    "aria-valuetext",
-    "4 of 4 required fields completed",
-  );
 
   expect(screen.getByLabelText(/First name/i)).toHaveAttribute(
     "autocomplete",
@@ -111,7 +105,7 @@ test("validates password inputs and submits trimmed password values", async () =
   expect(screen.queryByText("Passwords do not match.")).not.toBeInTheDocument();
 });
 
-test("preserves dirty fields while syncing untouched fields from profile patches", async () => {
+test("preserves dirty fields when AI echoes the same value", async () => {
   const onSubmitAccount = vi.fn();
   const { rerender } = render(
     <ProfileSidebar
@@ -126,8 +120,6 @@ test("preserves dirty fields while syncing untouched fields from profile patches
     expect(input).toHaveValue("Jane");
     return input;
   });
-  const lastNameInput = screen.getByLabelText(/Last name/i);
-  const emailInput = screen.getByLabelText(/Email/i);
 
   fireEvent.change(firstNameInput, { target: { value: "Janet" } });
 
@@ -135,7 +127,6 @@ test("preserves dirty fields while syncing untouched fields from profile patches
     <ProfileSidebar
       profile={{
         ...completeProfile,
-        first_name: "Maria",
         last_name: "Stone",
         email: "stone@example.com",
       }}
@@ -144,9 +135,53 @@ test("preserves dirty fields while syncing untouched fields from profile patches
     />,
   );
 
+  const lastNameInput = screen.getByLabelText(/Last name/i);
+  const emailInput = screen.getByLabelText(/Email/i);
   await waitFor(() => {
     expect(lastNameInput).toHaveValue("Stone");
     expect(emailInput).toHaveValue("stone@example.com");
   });
   expect(firstNameInput).toHaveValue("Janet");
+});
+
+test("applies AI voice corrections even when the field was manually edited", async () => {
+  const onSubmitAccount = vi.fn();
+  const { rerender } = render(
+    <ProfileSidebar
+      profile={{
+        first_name: "Alise",
+        last_name: "Doe",
+        email: "a@b.com",
+        phone: "+1555",
+      }}
+      isSubmitting={false}
+      onSubmitAccount={onSubmitAccount}
+    />,
+  );
+
+  const firstNameInput = await waitFor(() => {
+    const input = screen.getByLabelText(/First name/i);
+    expect(input).toHaveValue("Alise");
+    return input;
+  });
+
+  fireEvent.change(firstNameInput, { target: { value: "Alice" } });
+  expect(firstNameInput).toHaveValue("Alice");
+
+  rerender(
+    <ProfileSidebar
+      profile={{
+        first_name: "Alice Smith",
+        last_name: "Doe",
+        email: "a@b.com",
+        phone: "+1555",
+      }}
+      isSubmitting={false}
+      onSubmitAccount={onSubmitAccount}
+    />,
+  );
+
+  await waitFor(() => {
+    expect(firstNameInput).toHaveValue("Alice Smith");
+  });
 });
