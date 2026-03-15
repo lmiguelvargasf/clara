@@ -64,6 +64,16 @@ test("shows completion in button and field-specific input attributes when profil
   expect(screen.getByLabelText(/Email/i)).toHaveAttribute("inputmode", "email");
   expect(screen.getByLabelText(/Phone/i)).toHaveAttribute("type", "tel");
   expect(screen.getByLabelText(/Phone/i)).toHaveAttribute("inputmode", "tel");
+  expect(screen.getByLabelText(/Phone/i)).toHaveValue("(555) 555-0123");
+});
+
+test("caps phone input at 10 digits without dropping the first digit", async () => {
+  renderSidebar(completeProfile);
+
+  const phoneInput = await waitFor(() => screen.getByLabelText(/Phone/i));
+  fireEvent.change(phoneInput, { target: { value: "12345678901" } });
+
+  expect(phoneInput).toHaveValue("(123) 456-7890");
 });
 
 test("validates password inputs and submits trimmed password values", async () => {

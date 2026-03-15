@@ -11,6 +11,10 @@ import {
   PasswordChecklist,
 } from "@/features/shared/passwordRules";
 import {
+  formatUSPhoneDisplay,
+  normalizeUSPhoneInput,
+} from "@/lib/phoneFormatting";
+import {
   getPostAuthRedirect,
   getStoredUserType,
   RestRequestError,
@@ -189,7 +193,7 @@ function buildReviewRows(form: FormState): ReviewRow[] {
       value: `${form.firstName} ${form.lastName}`.trim(),
     },
     { label: "Email", value: form.email },
-    { label: "Phone", value: form.phoneNumber },
+    { label: "Phone", value: formatUSPhoneDisplay(form.phoneNumber) },
     { label: "Identity number", value: form.identityDocumentNumber },
     {
       label: "Identity document",
@@ -746,9 +750,12 @@ export default function CleanerApplicationFlow() {
                       <span className="text-sm font-medium">Phone number</span>
                       <input
                         type="tel"
-                        value={form.phoneNumber}
+                        value={formatUSPhoneDisplay(form.phoneNumber)}
                         onChange={(e) =>
-                          setValue("phoneNumber", e.target.value)
+                          setValue(
+                            "phoneNumber",
+                            normalizeUSPhoneInput(e.target.value),
+                          )
                         }
                         aria-invalid={!!fieldErrors.phoneNumber}
                         aria-describedby={

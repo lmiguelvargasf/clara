@@ -8,6 +8,10 @@ import {
   PASSWORD_RULES,
   PasswordChecklist,
 } from "@/features/shared/passwordRules";
+import {
+  formatUSPhoneDisplay,
+  normalizeUSPhoneInput,
+} from "@/lib/phoneFormatting";
 
 type ProfileSidebarProps = {
   profile: OnboardingProfile;
@@ -33,20 +37,6 @@ type FieldConfig = {
   label: string;
   type?: "email" | "tel" | "text";
 };
-
-function formatUSPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
-  const normalized = digits.startsWith("1") ? digits.slice(1) : digits;
-  if (normalized.length === 0) return "";
-  if (normalized.length <= 3) return `(${normalized}`;
-  if (normalized.length <= 6)
-    return `(${normalized.slice(0, 3)}) ${normalized.slice(3)}`;
-  return `(${normalized.slice(0, 3)}) ${normalized.slice(3, 6)}-${normalized.slice(6, 10)}`;
-}
-
-function unformatPhone(formatted: string): string {
-  return formatted.replace(/\D/g, "");
-}
 
 const fieldConfigs: FieldConfig[] = [
   { key: "first_name", label: "First name", autoComplete: "given-name" },
@@ -267,12 +257,16 @@ export default function ProfileSidebar({
                     inputMode={fieldConfig.inputMode}
                     type={fieldConfig.type ?? "text"}
                     value={
-                      fieldConfig.key === "phone" ? formatUSPhone(value) : value
+                      fieldConfig.key === "phone"
+                        ? formatUSPhoneDisplay(value)
+                        : value
                     }
                     onChange={(event) => {
                       const raw = event.target.value;
                       const nextValue =
-                        fieldConfig.key === "phone" ? unformatPhone(raw) : raw;
+                        fieldConfig.key === "phone"
+                          ? normalizeUSPhoneInput(raw)
+                          : raw;
                       setDraftProfile((prev) => ({
                         ...prev,
                         [fieldConfig.key]: nextValue,
@@ -376,7 +370,7 @@ export default function ProfileSidebar({
           type="button"
           onClick={handleCreate}
           disabled={!isProfileComplete || isSubmitting}
-          className="w-full rounded-full bg-gradient-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_var(--teal-glow)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+          className="w-full rounded-full bg-linear-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_var(--teal-glow)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
         >
           {isSubmitting
             ? "Creating account..."
