@@ -25,7 +25,7 @@ cors_allow_origins = [
   "https://example.com",
 ]
 frontend_base_url = "https://example.com"
-resend_from_email = "Clara <onboarding@resend.dev>"
+resend_from_email = "Clara <info@updates.claracleaning.live>"
 
 # Placeholder values to satisfy current backend settings requirements.
 celery_broker_url    = "redis://placeholder.invalid:6379/0"
