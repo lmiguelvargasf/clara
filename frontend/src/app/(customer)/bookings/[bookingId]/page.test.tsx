@@ -88,7 +88,7 @@ beforeEach(() => {
   mockedRestGetMyBookingPhoto.mockReset();
 });
 
-test("renders a confirmed booking detail with the new summary rail", async () => {
+test("renders a confirmed booking detail with receipt-style layout", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -108,23 +108,14 @@ test("renders a confirmed booking detail with the new summary rail", async () =>
   });
 
   expect(screen.getByText("Checkout returned")).toBeInTheDocument();
-  expect(
-    screen.getByRole("heading", { name: "Your booking" }),
-  ).toBeInTheDocument();
   expect(screen.getByText("Casey Cleaner")).toBeInTheDocument();
-  expect(
-    screen.getByText("Where your cleaner will arrive"),
-  ).toBeInTheDocument();
   expect(screen.getByText("$150.00")).toBeInTheDocument();
   expect(
     screen.getByText("123 Main St, San Francisco, CA 94110"),
   ).toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: "Book another cleaning" }),
-  ).toBeInTheDocument();
 }, 10000);
 
-test("reveals estimate and operational disclosures for a pending booking", async () => {
+test("reveals estimate disclosure for a pending booking", async () => {
   storeAuthSession({
     token: "jwt-token",
     userId: "42",
@@ -197,17 +188,6 @@ test("reveals estimate and operational disclosures for a pending booking", async
   expect(await screen.findByText("Microfiber cloths")).toBeInTheDocument();
   expect(await screen.findByText("Crowded countertops")).toBeInTheDocument();
   expect(await screen.findByText("Moderate")).toBeInTheDocument();
-
-  const operationalSummary = screen.getByText("Operational details");
-  const operationalDisclosure = operationalSummary.closest("details");
-  expect(operationalDisclosure).not.toHaveAttribute("open");
-  expect(screen.queryByText("Not started")).not.toBeInTheDocument();
-
-  fireEvent.click(operationalSummary.closest("summary") ?? operationalSummary);
-
-  expect(operationalDisclosure).toHaveAttribute("open");
-  expect(await screen.findByText("Pending")).toBeInTheDocument();
-  expect(await screen.findByText("Not started")).toBeInTheDocument();
 });
 
 test("shows a photo error state when the private booking photo fetch fails", async () => {

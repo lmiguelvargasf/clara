@@ -80,7 +80,7 @@ test("renders the cleaner booking detail with notes and entry instructions", asy
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        level: 2,
+        level: 1,
         name: "Visit confirmed.",
       }),
     ).toBeInTheDocument();
@@ -92,7 +92,8 @@ test("renders the cleaner booking detail with notes and entry instructions", asy
   expect(
     screen.getByText("Please focus on the kitchen and mop the entry."),
   ).toBeInTheDocument();
+  expect(screen.getByText("$120.00")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "Back to bookings" }),
-  ).toHaveAttribute("href", "/bookings");
+  ).toHaveAttribute("href", "/cleaner/bookings");
 }, 10000);

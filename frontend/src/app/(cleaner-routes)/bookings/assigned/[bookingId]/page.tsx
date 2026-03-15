@@ -1,17 +1,28 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
-import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import { getCustomerBookingStatusPresentation } from "@/features/bookings/customerBookingPresentation";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
+import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import {
   type RestAssignedBooking,
   restGetAssignedBooking,
 } from "@/lib/restClient";
+
+const CARD_FRAME =
+  "rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur-xl";
+const CARD = `${CARD_FRAME} p-5 sm:p-6`;
+const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
+const EYEBROW =
+  "text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright";
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function formatAddress(booking: RestAssignedBooking): string {
   const line2 = booking.address.address_line2?.trim();
@@ -42,16 +53,48 @@ function getStatusHeadline(booking: RestAssignedBooking): string {
 function getStatusCopy(booking: RestAssignedBooking): string {
   switch (booking.status) {
     case "confirmed":
-      return "Customer payment succeeded and this visit is assigned to you. Review the arrival details before you head out.";
+      return "Customer payment succeeded and this visit is assigned to you.";
     case "completed":
-      return "This visit was marked complete. Clara has already started or finished the payout flow for this job.";
+      return "This visit was marked complete. Clara has started the payout flow.";
     case "pending_payment":
-      return "This visit is still waiting on payment confirmation, so the assignment may still change.";
+      return "Still waiting on payment confirmation. The assignment may change.";
     case "cancelled":
-      return "This visit was cancelled and should no longer be treated as active work.";
+      return "This visit was cancelled and is no longer active work.";
     case "refunded":
-      return "This visit was refunded after payment and no longer counts toward active assigned work.";
+      return "This visit was refunded and no longer counts toward active work.";
   }
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="mx-auto min-h-screen max-w-2xl space-y-6 bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+      <div className="skeleton h-4 w-28" />
+      <div className="space-y-2">
+        <div className="skeleton h-3 w-32" />
+        <div className="skeleton h-7 w-48" />
+        <div className="skeleton h-4 w-full max-w-md" />
+      </div>
+      <div className={`${CARD} space-y-0 divide-y divide-border`}>
+        <div className="flex items-center gap-4 py-5 first:pt-0">
+          <div className="skeleton h-11 w-11 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-3 w-20" />
+            <div className="skeleton h-4 w-32" />
+          </div>
+        </div>
+        <div className="space-y-3 py-5">
+          <div className="skeleton h-4 w-40" />
+          <div className="skeleton h-3 w-56" />
+          <div className="skeleton h-4 w-full max-w-xs" />
+        </div>
+        <div className="space-y-3 py-5 last:pb-0">
+          <div className="skeleton h-3 w-24" />
+          <div className="skeleton h-3 w-24" />
+          <div className="skeleton mt-2 h-14 rounded-xl" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function AssignedBookingDetailPage() {
@@ -64,9 +107,7 @@ export default function AssignedBookingDetailPage() {
   const bookingId = Number(params.bookingId);
 
   useEffect(() => {
-    if (!isReady) {
-      return;
-    }
+    if (!isReady) return;
 
     if (!userId || userType === "customer") {
       setBooking(null);
@@ -88,26 +129,18 @@ export default function AssignedBookingDetailPage() {
 
     restGetAssignedBooking(bookingId)
       .then((response) => {
-        if (!active) {
-          return;
-        }
-        setBooking(response);
+        if (active) setBooking(response);
       })
       .catch((error: unknown) => {
-        if (!active) {
-          return;
-        }
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : "Unable to load this booking.",
-        );
+        if (active)
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load this booking.",
+          );
       })
       .finally(() => {
-        if (!active) {
-          return;
-        }
-        setLoading(false);
+        if (active) setLoading(false);
       });
 
     return () => {
@@ -115,243 +148,219 @@ export default function AssignedBookingDetailPage() {
     };
   }, [bookingId, isReady, userId, userType]);
 
-  return (
-    <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[24rem] bg-[radial-gradient(circle_at_top_left,_rgba(20,100,93,0.12),_transparent_42%),radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_28%)]"
-      />
+  if (!isReady || loading) return <DetailSkeleton />;
 
-      <main className="relative mx-auto max-w-6xl space-y-6">
-        <section className="rounded-[36px] border border-white/90 bg-[rgba(255,252,247,0.94)] p-6 shadow-[0_28px_90px_rgba(15,34,39,0.1)] sm:p-8">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-teal-800">
-            Assigned booking
-          </p>
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-            Visit briefing
+  if (isReady && !userId) {
+    return (
+      <div className="mx-auto min-h-screen max-w-2xl bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+        <section className={CARD}>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Sign in to view this booking
           </h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
-            Review the arrival details, customer notes, and payout summary tied
-            to this assigned visit.
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Clara only shows visit details to the signed-in cleaner assigned to
+            the job.
+          </p>
+          <Link
+            href="/login"
+            className={`mt-4 inline-flex items-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-105 ${FOCUS_RING}`}
+          >
+            Sign in
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  if (isReady && userType === "customer") {
+    return (
+      <div className="mx-auto min-h-screen max-w-2xl bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+        <section className={CARD}>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Cleaner-only page
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Customer accounts can track bookings from the customer booking
+            pages.
           </p>
         </section>
+      </div>
+    );
+  }
 
-        {!isReady || loading ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
-            <p className="text-sm text-slate-600">Loading visit details...</p>
-          </section>
-        ) : null}
+  if (errorMessage) {
+    return (
+      <div className="mx-auto min-h-screen max-w-2xl bg-background px-4 py-8 text-foreground sm:px-6 lg:px-8">
+        <section className={CARD}>
+          <ErrorMessage message={errorMessage} />
+        </section>
+      </div>
+    );
+  }
 
-        {isReady && !userId ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
-              Sign in to view this assigned booking
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-              Clara only shows cleaner visit details to the signed-in cleaner
-              account attached to the job.
-            </p>
-          </section>
-        ) : null}
+  if (!booking) return null;
 
-        {isReady && userType === "customer" ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
-              This page is for cleaner booking work
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-              Customer accounts keep booking tracking on the customer booking
-              pages instead.
-            </p>
-          </section>
-        ) : null}
+  const status = getCustomerBookingStatusPresentation(booking.status);
+  const customerName = `${booking.customer.first_name} ${booking.customer.last_name}`;
+  const customerMonogram = `${booking.customer.first_name[0] ?? ""}${booking.customer.last_name[0] ?? ""}`;
 
-        {errorMessage ? (
-          <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)]">
-            <ErrorMessage message={errorMessage} />
-          </section>
-        ) : null}
-
-        {booking ? (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-6">
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                  Booking #{booking.id}
-                </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                  {getStatusHeadline(booking)}
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                  {getStatusCopy(booking)}
-                </p>
-
-                <div className="mt-8 grid gap-4 md:grid-cols-2">
-                  <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Service date
-                    </p>
-                    <p className="mt-2 text-lg font-semibold text-slate-950">
-                      {formatDateLabel(booking.service_date)}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600">
-                      {formatHour(booking.start_hour)} to{" "}
-                      {formatHour(booking.end_hour)}
-                    </p>
-                  </div>
-                  <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Customer
-                    </p>
-                    <p className="mt-2 text-lg font-semibold text-slate-950">
-                      {booking.customer.first_name} {booking.customer.last_name}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600">
-                      {booking.customer.email}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                  Address
-                </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                  Service location
-                </h2>
-                <p className="mt-4 text-sm leading-6 text-slate-700">
-                  {formatAddress(booking)}
-                </p>
-                {booking.address.address_instructions ? (
-                  <div className="mt-6 rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Entry instructions
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
-                      {booking.address.address_instructions}
-                    </p>
-                  </div>
-                ) : null}
-              </section>
-
-              <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
-                  Cleaning brief
-                </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                  Booking notes
-                </h2>
-                {booking.mission_brief ? (
-                  <div className="mt-4 rounded-[24px] border border-border bg-surface-alt/80 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                      Mission brief
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-foreground">
-                      {booking.mission_brief}
-                    </p>
-                  </div>
-                ) : null}
-                <p className="mt-4 text-sm leading-6 text-slate-700">
-                  {booking.notes ??
-                    "No extra cleaning notes were attached to this booking."}
-                </p>
-              </section>
-            </div>
-
-            <aside className="space-y-6">
-              <section className="rounded-[30px] border border-stone-200 bg-[rgba(255,252,247,0.96)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal-800">
-                  Payout
-                </p>
-                <div className="mt-6 space-y-3">
-                  <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      You receive
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                      {formatCurrency(
-                        booking.cleaner_payout_cents,
-                        booking.currency,
-                      )}
-                    </p>
-                  </div>
-                  <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Payment state
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
-                      {booking.payment_status ?? "pending"}
-                    </p>
-                    <p className="mt-1 text-sm leading-6 text-slate-700">
-                      Payout: {booking.payout_status ?? "not started"}
-                    </p>
-                  </div>
-                  <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Hourly rate
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
-                      {formatCurrency(
-                        booking.quoted_hourly_rate_cents,
-                        booking.currency,
-                      )}
-                    </p>
-                  </div>
-                  <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Duration
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
-                      {booking.duration_hours} hour
-                      {booking.duration_hours === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                  <div className="rounded-[22px] border border-stone-200 bg-white px-4 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Customer charge
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-700">
-                      {formatCurrency(
-                        booking.gross_amount_cents,
-                        booking.currency,
-                      )}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="rounded-[30px] border border-amber-200 bg-[linear-gradient(180deg,_#fffaf1_0%,_#fff7ea_100%)] p-6 shadow-[0_22px_60px_rgba(15,34,39,0.08)]">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-700">
-                  Next step
-                </p>
-                <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">
-                  Keep the booking workspace close
-                </p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">
-                  Return to the bookings list whenever you need to mark the job
-                  complete or switch to another assigned visit.
-                </p>
-                <Link
-                  href="/bookings"
-                  className="mt-6 inline-flex items-center rounded-full border border-amber-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-amber-50"
-                >
-                  Back to bookings
-                </Link>
-              </section>
-
-              <AccountActionCluster
-                description={null}
-                isReadyOverride={Boolean(userId) || isReady}
-                logoutRedirectHref="/"
-                showProfileLink={true}
-                title="Actions"
-                userTypeOverride={userType}
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <motion.div
+        className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6 lg:px-8"
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+      >
+        <motion.div variants={fadeUp} transition={{ duration: 0.3 }}>
+          <Link
+            href="/cleaner/bookings"
+            className={`inline-flex items-center gap-2 rounded-full px-1 text-sm font-medium text-muted transition hover:text-foreground ${FOCUS_RING}`}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              className="h-4 w-4"
+            >
+              <path
+                fillRule="evenodd"
+                d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z"
+                clipRule="evenodd"
               />
-            </aside>
+            </svg>
+            Back to bookings
+          </Link>
+        </motion.div>
+
+        <motion.header variants={fadeUp} transition={{ duration: 0.35 }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={EYEBROW}>Booking #{booking.id}</p>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${status.badgeClassName}`}
+            >
+              {status.showPulseDot && status.dotClassName ? (
+                <span className="relative flex h-1.5 w-1.5">
+                  <span
+                    className={`absolute inset-0 animate-ping rounded-full opacity-50 ${status.dotClassName}`}
+                  />
+                  <span
+                    className={`relative inline-flex h-1.5 w-1.5 rounded-full ${status.dotClassName}`}
+                  />
+                </span>
+              ) : null}
+              {status.label}
+            </span>
           </div>
+          <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-foreground">
+            {getStatusHeadline(booking)}
+          </h1>
+          <p className="mt-1.5 max-w-lg text-sm leading-6 text-muted">
+            {getStatusCopy(booking)}
+          </p>
+        </motion.header>
+
+        <motion.section
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className={`${CARD_FRAME} divide-y divide-border overflow-hidden`}
+        >
+          <div className="flex items-center gap-4 px-5 py-5 sm:px-6">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-sm font-semibold text-white">
+              {customerMonogram}
+            </div>
+            <div className="min-w-0">
+              <p className={LABEL}>Customer</p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {customerName}
+              </p>
+              <p className="text-sm text-muted">{booking.customer.email}</p>
+            </div>
+          </div>
+
+          <div className="space-y-4 px-5 py-5 sm:px-6">
+            <div>
+              <p className={LABEL}>Date &amp; time</p>
+              <p className="mt-1.5 text-sm font-semibold text-foreground">
+                {formatDateLabel(booking.service_date)}
+              </p>
+              <p className="mt-0.5 text-sm text-muted">
+                {formatHour(booking.start_hour)} to{" "}
+                {formatHour(booking.end_hour)} &middot; {booking.duration_hours}{" "}
+                hour
+                {booking.duration_hours === 1 ? "" : "s"}
+              </p>
+            </div>
+            <div>
+              <p className={LABEL}>Location</p>
+              <p className="mt-1.5 text-sm text-foreground">
+                {formatAddress(booking)}
+              </p>
+              {booking.address.address_instructions ? (
+                <p className="mt-1 text-sm text-muted">
+                  {booking.address.address_instructions}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="px-5 py-5 sm:px-6">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted">Hourly rate</span>
+              <span className="font-medium text-foreground">
+                {formatCurrency(
+                  booking.quoted_hourly_rate_cents,
+                  booking.currency,
+                )}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between text-sm">
+              <span className="text-muted">Duration</span>
+              <span className="font-medium text-foreground">
+                {booking.duration_hours} hour
+                {booking.duration_hours === 1 ? "" : "s"}
+              </span>
+            </div>
+            <div className="mt-4 rounded-xl border border-teal/15 bg-linear-to-br from-teal/8 to-teal-bright/6 px-4 py-3 dark:border-teal-bright/15">
+              <div className="flex items-center justify-between">
+                <span className={LABEL}>Your payout</span>
+                <span className="text-xl font-semibold tracking-tight text-foreground">
+                  {formatCurrency(
+                    booking.cleaner_payout_cents,
+                    booking.currency,
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+        </motion.section>
+
+        {booking.notes ? (
+          <motion.section
+            variants={fadeUp}
+            transition={{ duration: 0.35 }}
+            className={CARD}
+          >
+            <p className={LABEL}>Customer notes</p>
+            <p className="mt-2 text-sm leading-6 text-foreground">
+              {booking.notes}
+            </p>
+          </motion.section>
         ) : null}
-      </main>
+
+        {booking.mission_brief ? (
+          <motion.section
+            variants={fadeUp}
+            transition={{ duration: 0.35 }}
+            className={CARD}
+          >
+            <p className={EYEBROW}>Cleaning brief</p>
+            <p className="mt-3 text-sm leading-7 text-foreground">
+              {booking.mission_brief}
+            </p>
+          </motion.section>
+        ) : null}
+      </motion.div>
     </div>
   );
 }
