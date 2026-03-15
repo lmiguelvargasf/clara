@@ -8,6 +8,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import {
   CameraCaptureDialog,
   ConfirmDialog,
+  DangerZoneCard,
   ErrorMessage,
   Toast,
 } from "@/components/ui";
@@ -579,28 +580,15 @@ export default function CleanerSettingsView() {
         </section>
       ) : null}
 
-      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 sm:p-6 dark:border-rose-500/20 dark:bg-rose-950/20">
-        <h2 className="text-base font-semibold text-rose-700 dark:text-rose-400">
-          Danger zone
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          This removes your account from the app. Logging in again can
-          reactivate it.
-        </p>
-        {deleteError ? (
-          <div className="mt-3">
-            <ErrorMessage message={deleteError} />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => setShowDeleteDialog(true)}
-          disabled={deleting}
-          className="mt-4 inline-flex rounded-xl border border-rose-200 bg-surface px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-950/30"
-        >
-          {deleting ? "Deleting..." : "Delete account"}
-        </button>
-      </section>
+      <DangerZoneCard
+        title="Delete this account"
+        description="This removes your account from the app. Logging in again can reactivate it."
+        buttonLabel="Delete account"
+        busyLabel="Deleting..."
+        isBusy={deleting}
+        errorMessage={deleteError}
+        onAction={() => setShowDeleteDialog(true)}
+      />
 
       <button
         type="button"

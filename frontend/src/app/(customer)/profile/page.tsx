@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   CameraCaptureDialog,
   ConfirmDialog,
+  DangerZoneCard,
   ErrorMessage,
   Toast,
 } from "@/components/ui";
@@ -559,52 +560,17 @@ export default function ProfilePage() {
         </div>
       </motion.section>
 
-      <motion.section
-        variants={fadeUp}
-        transition={{ duration: 0.35 }}
-        className="rounded-2xl border border-red-200/50 border-l-[3px] border-l-red-500 bg-red-50/30 p-5 dark:border-red-500/25 dark:border-l-red-400 dark:bg-red-500/[0.07]"
-      >
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100/80 dark:bg-red-500/15">
-            <svg
-              aria-hidden="true"
-              className="h-4 w-4 text-red-500 dark:text-red-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-              <path d="M12 9v4M12 17h.01" />
-            </svg>
-          </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-500 dark:text-red-400">
-            Danger zone
-          </p>
-        </div>
-        <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
-          Delete this account
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-          This removes your account from the app. Logging in again can
-          reactivate it.
-        </p>
-        {deleteError ? (
-          <div className="mt-4">
-            <ErrorMessage message={deleteError} />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => setShowDeleteDialog(true)}
-          disabled={deleting}
-          className="mt-4 inline-flex justify-center rounded-xl border border-red-300/50 bg-surface px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
-        >
-          {deleting ? "Deleting..." : "Delete account"}
-        </button>
-      </motion.section>
+      <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+        <DangerZoneCard
+          title="Delete this account"
+          description="This removes your account from the app. Logging in again can reactivate it."
+          buttonLabel="Delete account"
+          busyLabel="Deleting..."
+          isBusy={deleting}
+          errorMessage={deleteError}
+          onAction={() => setShowDeleteDialog(true)}
+        />
+      </motion.div>
     </motion.div>
   );
 }
