@@ -51,10 +51,11 @@ function getDotColor(status: RestBookingSummary["status"]): string {
 }
 
 function daysUntil(dateString: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${dateString}T00:00:00`);
-  return Math.ceil((target.getTime() - today.getTime()) / 86_400_000);
+  const now = new Date();
+  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = dateString.split("-").map(Number);
+  const targetUTC = Date.UTC(y, m - 1, d);
+  return Math.round((targetUTC - todayUTC) / 86_400_000);
 }
 
 function formatCountdown(dateString: string): string {
