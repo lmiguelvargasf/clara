@@ -127,7 +127,7 @@ export default function CustomerBookingsSection({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-            Customer bookings
+            Your cleanings
           </p>
           <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             Track your booked cleanings
@@ -138,22 +138,14 @@ export default function CustomerBookingsSection({
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+        {showViewAllLink ? (
           <Link
-            href="/bookings/new"
-            className="inline-flex items-center justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(15,118,110,0.3)] hover:brightness-105"
+            href="/bookings"
+            className="inline-flex shrink-0 items-center justify-center rounded-xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
           >
-            Book a cleaning
+            View all bookings
           </Link>
-          {showViewAllLink ? (
-            <Link
-              href="/bookings"
-              className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
-            >
-              View all bookings
-            </Link>
-          ) : null}
-        </div>
+        ) : null}
       </div>
 
       {loading ? (

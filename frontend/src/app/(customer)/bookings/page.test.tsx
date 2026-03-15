@@ -16,15 +16,11 @@ vi.mock("@/features/bookings/CustomerBookingsSection.client", () => ({
   ),
 }));
 
-test("shows the customer bookings home page with booking CTA", async () => {
+test("shows the customer bookings home page with stats and bookings section", async () => {
   render(<BookingsHomePage />);
 
   expect(
     screen.getByRole("heading", { name: "Your bookings" }),
   ).toBeInTheDocument();
   expect(screen.getByTestId("customer-bookings-section")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Book a cleaning" })).toHaveAttribute(
-    "href",
-    "/bookings/new",
-  );
 });
