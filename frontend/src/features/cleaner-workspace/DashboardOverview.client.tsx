@@ -470,7 +470,7 @@ export default function DashboardOverview() {
               </div>
             </div>
             <div className="shrink-0 pl-8 sm:pl-0">
-              {payoutBannerCopy.showPrimaryAction ? (
+              {payoutBannerCopy.showPrimaryAction && !payoutStatusError ? (
                 <button
                   type="button"
                   onClick={handlePayoutAction}
@@ -481,13 +481,18 @@ export default function DashboardOverview() {
                     ? "Opening Stripe..."
                     : payoutBannerCopy.actionLabel}
                 </button>
-              ) : payoutBannerCopy.actionHref &&
-                payoutBannerCopy.actionLabel ? (
+              ) : payoutStatusError || payoutBannerCopy.actionHref ? (
                 <Link
-                  href={payoutBannerCopy.actionHref}
+                  href={
+                    payoutStatusError
+                      ? "/cleaner/settings"
+                      : (payoutBannerCopy.actionHref ?? "/cleaner/settings")
+                  }
                   className="inline-flex justify-center whitespace-nowrap rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-teal/40 hover:text-teal dark:bg-surface-alt/70 dark:hover:text-teal-bright"
                 >
-                  {payoutBannerCopy.actionLabel}
+                  {payoutStatusError
+                    ? "View payout settings"
+                    : payoutBannerCopy.actionLabel}
                 </Link>
               ) : null}
             </div>
