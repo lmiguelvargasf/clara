@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     booking_photo_upload_prefix: str = "booking-photos"
     booking_photo_max_bytes: int = 8 * 1024 * 1024
     frontend_base_url: str = "http://localhost:3000"
+    resend_api_key: str | None = None
+    resend_from_email: str | None = None
     stripe_secret_key: str | None = None
     stripe_connect_webhook_secret: str | None = None
     stripe_webhook_secret: str | None = None

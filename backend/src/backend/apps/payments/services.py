@@ -19,6 +19,7 @@ from backend.apps.payments.models import (
     PaymentStatus,
     StripeEventModel,
 )
+from backend.apps.payments.notifications import BookingNotificationService
 from backend.apps.payments.schemas import (
     ConnectOnboardingLinkRequest,
     ConnectPayoutStatus,
@@ -769,9 +770,11 @@ class PaymentService:
         db_session: AsyncSession,
         *,
         stripe_service: StripeService | None = None,
+        notification_service: BookingNotificationService | None = None,
     ) -> None:
         self.db_session = db_session
         self.stripe_service = stripe_service or StripeService()
+        self.notification_service = notification_service or BookingNotificationService()
 
     @staticmethod
     def _build_connect_onboarding_prefill(
@@ -1086,9 +1089,15 @@ class PaymentService:
         if payment is None:
             raise PaymentOperationError.payment_not_found(reference=session_id)
         payment.status = PaymentStatus.SUCCEEDED
-        payment.stripe_payment_intent_id = _optional_string(session, "payment_intent")
-        payment.paid_at = datetime.datetime.now(datetime.UTC)
+        payment_intent_id = _optional_string(session, "payment_intent")
+        if payment_intent_id is not None:
+            payment.stripe_payment_intent_id = payment_intent_id
+        if payment.paid_at is None:
+            payment.paid_at = datetime.datetime.now(datetime.UTC)
         payment.booking.status = BookingStatus.CONFIRMED
+        await self.notification_service.send_booking_confirmed_emails(
+            booking=payment.booking
+        )
 
     async def _handle_checkout_session_expired(
         self, event: Mapping[str, object]

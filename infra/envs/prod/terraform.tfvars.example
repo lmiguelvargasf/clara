@@ -11,6 +11,7 @@ db_admin_password_secret_id = "clara-prod-db-admin-password"
 jwt_secret_id               = "clara-prod-jwt-secret"
 admin_session_secret_id     = "clara-prod-admin-session-secret"
 gemini_api_key_secret_id    = "clara-prod-gemini-api-key"
+resend_api_key_secret_id    = "clara-prod-resend-api-key"
 stripe_secret_key_secret_id = "clara-prod-stripe-secret-key"
 stripe_webhook_secret_id    = "clara-prod-stripe-webhook-secret"
 stripe_connect_webhook_secret_id = "clara-prod-stripe-connect-webhook-secret"
@@ -24,6 +25,7 @@ cors_allow_origins = [
   "https://example.com",
 ]
 frontend_base_url = "https://example.com"
+resend_from_email = "Clara <onboarding@resend.dev>"
 
 # Placeholder values to satisfy current backend settings requirements.
 celery_broker_url    = "redis://placeholder.invalid:6379/0"

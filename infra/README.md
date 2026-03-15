@@ -272,6 +272,7 @@ echo -n 'replace-with-postgres-admin-password' | gcloud secrets versions add cla
 echo -n 'replace-with-jwt-secret' | gcloud secrets versions add clara-prod-jwt-secret --data-file=-
 echo -n 'replace-with-admin-session-secret' | gcloud secrets versions add clara-prod-admin-session-secret --data-file=-
 echo -n 'replace-with-gemini-api-key' | gcloud secrets versions add clara-prod-gemini-api-key --data-file=-
+echo -n 'replace-with-resend-api-key' | gcloud secrets versions add clara-prod-resend-api-key --data-file=-
 echo -n 'replace-with-stripe-secret-key' | gcloud secrets versions add clara-prod-stripe-secret-key --data-file=-
 echo -n 'replace-with-stripe-platform-webhook-secret' | gcloud secrets versions add clara-prod-stripe-webhook-secret --data-file=-
 echo -n 'replace-with-stripe-connect-webhook-secret' | gcloud secrets versions add clara-prod-stripe-connect-webhook-secret --data-file=-
@@ -298,6 +299,8 @@ For onboarding live websocket support, the backend also requires
 The booking/payments flow also requires:
 
 - `FRONTEND_BASE_URL` in `terraform.tfvars`
+- `RESEND_FROM_EMAIL` in `terraform.tfvars`
+- `RESEND_API_KEY` from `resend_api_key_secret_id`
 - `STRIPE_SECRET_KEY` from `stripe_secret_key_secret_id`
 - `STRIPE_WEBHOOK_SECRET` from `stripe_webhook_secret_id`
 - `STRIPE_CONNECT_WEBHOOK_SECRET` from `stripe_connect_webhook_secret_id`
