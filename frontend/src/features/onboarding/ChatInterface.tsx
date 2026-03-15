@@ -11,15 +11,25 @@ type ChatInterfaceProps = {
   onToggleVoice: () => void;
 };
 
+function findLatestAssistantMessage(
+  messages: readonly ChatMessage[],
+): ChatMessage | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.sender === "assistant") {
+      return message;
+    }
+  }
+  return undefined;
+}
+
 export default function ChatInterface({
   messages,
   status,
   isVoiceActive,
   onToggleVoice,
 }: ChatInterfaceProps) {
-  const latestAssistant = [...messages]
-    .reverse()
-    .find((m) => m.sender === "assistant");
+  const latestAssistant = findLatestAssistantMessage(messages);
 
   return (
     <section className="relative flex h-full min-h-0 w-full flex-col items-center justify-center bg-surface-alt px-4 py-10 sm:py-14">

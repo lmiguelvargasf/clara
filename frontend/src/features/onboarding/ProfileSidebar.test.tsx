@@ -90,13 +90,22 @@ test("shows completion in button and field-specific input attributes when profil
   expect(screen.getByLabelText(/Phone/i)).toHaveValue("(555) 555-0123");
 });
 
-test("caps phone input at 10 digits without dropping the first digit", async () => {
+test("caps phone input at 10 digits when the number has no country code", async () => {
   renderSidebar(completeProfile);
 
   const phoneInput = await waitFor(() => screen.getByLabelText(/Phone/i));
-  fireEvent.change(phoneInput, { target: { value: "12345678901" } });
+  fireEvent.change(phoneInput, { target: { value: "22345678901" } });
 
-  expect(phoneInput).toHaveValue("(123) 456-7890");
+  expect(phoneInput).toHaveValue("(223) 456-7890");
+});
+
+test("drops a leading US country code when pasting an E.164 phone number", async () => {
+  renderSidebar(completeProfile);
+
+  const phoneInput = await waitFor(() => screen.getByLabelText(/Phone/i));
+  fireEvent.change(phoneInput, { target: { value: "+1 (415) 555-1212" } });
+
+  expect(phoneInput).toHaveValue("(415) 555-1212");
 });
 
 test("validates password inputs and submits trimmed password values", async () => {
@@ -136,6 +145,56 @@ test("validates password inputs and submits trimmed password values", async () =
     completeProfile,
   );
   expect(screen.queryByText("Passwords do not match.")).not.toBeInTheDocument();
+});
+
+test("clears confirm-password mismatch when the password is corrected", async () => {
+  renderSidebar();
+
+  const createButton = screen.getByRole("button", { name: /Create account/i });
+  await waitFor(() => {
+    expect(createButton).toBeEnabled();
+  });
+
+  const [passwordInput, confirmPasswordInput] =
+    screen.getAllByLabelText(/password/i);
+
+  fireEvent.change(passwordInput, { target: { value: "Password123!" } });
+  fireEvent.change(confirmPasswordInput, { target: { value: "Password321!" } });
+  fireEvent.click(createButton);
+
+  expect(screen.getByText("Passwords do not match.")).toBeInTheDocument();
+
+  fireEvent.change(passwordInput, { target: { value: "Password321!" } });
+
+  await waitFor(() => {
+    expect(
+      screen.queryByText("Passwords do not match."),
+    ).not.toBeInTheDocument();
+  });
+});
+
+test("associates the confirm-password error with the input", async () => {
+  renderSidebar();
+
+  const createButton = screen.getByRole("button", { name: /Create account/i });
+  await waitFor(() => {
+    expect(createButton).toBeEnabled();
+  });
+
+  const [passwordInput, confirmPasswordInput] =
+    screen.getAllByLabelText(/password/i);
+  fireEvent.change(passwordInput, { target: { value: "Password123!" } });
+  fireEvent.change(confirmPasswordInput, { target: { value: "Password321!" } });
+  fireEvent.click(createButton);
+
+  const error = screen.getByText("Passwords do not match.");
+  expect(confirmPasswordInput).toHaveAttribute("aria-invalid", "true");
+  expect(confirmPasswordInput).toHaveAttribute(
+    "aria-describedby",
+    "onboarding-confirm-password-error",
+  );
+  expect(error).toHaveAttribute("id", "onboarding-confirm-password-error");
+  expect(error).toHaveAttribute("role", "alert");
 });
 
 test("preserves dirty fields when AI echoes the same value", async () => {

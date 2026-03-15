@@ -1,5 +1,8 @@
 export function normalizeUSPhoneInput(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 10);
+  const digits = raw.replace(/\D/g, "");
+  const normalized =
+    digits.length > 10 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return normalized.slice(0, 10);
 }
 
 export function formatUSPhoneDisplay(raw: string): string {

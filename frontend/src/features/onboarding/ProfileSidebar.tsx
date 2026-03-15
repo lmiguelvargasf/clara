@@ -64,6 +64,7 @@ export default function ProfileSidebar({
   onSubmitAccount,
   showGuidedField = false,
 }: ProfileSidebarProps) {
+  const confirmPasswordErrorId = "onboarding-confirm-password-error";
   const [draftProfile, setDraftProfile] = useState<OnboardingProfile>({});
   const [dirtyFields, setDirtyFields] = useState<
     Partial<Record<keyof OnboardingProfile, boolean>>
@@ -168,10 +169,20 @@ export default function ProfileSidebar({
   const normalizedPassword = password.trim();
   const showPasswordHints = passwordFocused || normalizedPassword.length > 0;
 
+  useEffect(() => {
+    if (!confirmPasswordError) {
+      return;
+    }
+    const trimmedConfirm = confirmPassword.trim();
+    if (!trimmedConfirm || trimmedConfirm === normalizedPassword) {
+      setConfirmPasswordError(null);
+    }
+  }, [confirmPassword, confirmPasswordError, normalizedPassword]);
+
   const handleConfirmPasswordBlur = () => {
     const trimmedConfirm = confirmPassword.trim();
     if (!trimmedConfirm) return;
-    if (trimmedConfirm !== password.trim()) {
+    if (trimmedConfirm !== normalizedPassword) {
       setConfirmPasswordError("Passwords do not match.");
     } else {
       setConfirmPasswordError(null);
@@ -314,6 +325,9 @@ export default function ProfileSidebar({
                   }}
                   onBlur={handleConfirmPasswordBlur}
                   aria-invalid={!!confirmPasswordError}
+                  aria-describedby={
+                    confirmPasswordError ? confirmPasswordErrorId : undefined
+                  }
                   className={`block w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:outline-none ${
                     confirmPasswordError
                       ? "border-rose-500 focus:border-rose-500 focus:shadow-[0_0_0_2px_rgba(244,63,94,0.25)]"
@@ -321,7 +335,11 @@ export default function ProfileSidebar({
                   }`}
                 />
                 {confirmPasswordError ? (
-                  <p className="mt-2 text-sm text-rose-500 dark:text-rose-400">
+                  <p
+                    id={confirmPasswordErrorId}
+                    role="alert"
+                    className="mt-2 text-sm text-rose-500 dark:text-rose-400"
+                  >
                     {confirmPasswordError}
                   </p>
                 ) : null}
