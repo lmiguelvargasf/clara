@@ -68,9 +68,9 @@ type PendingSlotSelection = {
 };
 
 const panelClasses =
-  "rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur sm:p-6 dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
+  "rounded-2xl border border-border bg-surface/80 p-5 shadow-sm backdrop-blur sm:p-6";
 const inputClasses =
-  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30";
+  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-2 focus:ring-teal/50";
 
 const initialFormState: BookingFormState = {
   addressInstructions: "",
@@ -1180,11 +1180,11 @@ export default function NewBookingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
+        <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
           Booking
         </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Book a cleaner and pay by card.
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+          Book a cleaner and pay by card
         </h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
           Choose a verified cleaner, lock in an open time window, add your
@@ -1193,7 +1193,7 @@ export default function NewBookingPage() {
         </p>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_350px]">
         <div className="space-y-6">
           {!isReady || loading ? (
             <section className={panelClasses}>
@@ -1251,7 +1251,7 @@ export default function NewBookingPage() {
               <section className={panelClasses}>
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                   <div className="max-w-2xl">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                       Booking mode
                     </p>
                     <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1264,7 +1264,7 @@ export default function NewBookingPage() {
                     </p>
                   </div>
                   <div
-                    className="inline-flex w-full border-b border-border sm:w-auto"
+                    className="inline-flex w-full items-center rounded-full bg-surface-alt p-1 sm:w-auto"
                     role="tablist"
                     aria-label="Booking flow modes"
                   >
@@ -1275,17 +1275,12 @@ export default function NewBookingPage() {
                       aria-selected={isAssistantFlowActive}
                       aria-controls="booking-flow-panel-assistant"
                       onClick={() => setBookingFlowMode("assistant")}
-                      className={`relative px-5 py-3 text-sm font-semibold transition ${
-                        isAssistantFlowActive
-                          ? "text-foreground"
-                          : "text-muted hover:text-foreground"
-                      }`}
+                      className="relative rounded-full px-5 py-2 text-sm font-medium transition"
                     >
-                      Assistant
                       {isAssistantFlowActive ? (
                         <motion.span
-                          layoutId="booking-tab-indicator"
-                          className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-teal dark:bg-teal-bright"
+                          layoutId="booking-mode-bg"
+                          className="absolute inset-0 rounded-full bg-surface shadow-sm"
                           transition={{
                             type: "spring",
                             stiffness: 400,
@@ -1293,6 +1288,11 @@ export default function NewBookingPage() {
                           }}
                         />
                       ) : null}
+                      <span
+                        className={`relative z-10 ${isAssistantFlowActive ? "text-foreground" : "text-muted"}`}
+                      >
+                        Assistant
+                      </span>
                     </button>
                     <button
                       id="booking-flow-tab-form"
@@ -1301,17 +1301,12 @@ export default function NewBookingPage() {
                       aria-selected={!isAssistantFlowActive}
                       aria-controls="booking-flow-panel-form"
                       onClick={() => setBookingFlowMode("form")}
-                      className={`relative px-5 py-3 text-sm font-semibold transition ${
-                        !isAssistantFlowActive
-                          ? "text-foreground"
-                          : "text-muted hover:text-foreground"
-                      }`}
+                      className="relative rounded-full px-5 py-2 text-sm font-medium transition"
                     >
-                      Manual form
                       {!isAssistantFlowActive ? (
                         <motion.span
-                          layoutId="booking-tab-indicator"
-                          className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-teal dark:bg-teal-bright"
+                          layoutId="booking-mode-bg"
+                          className="absolute inset-0 rounded-full bg-surface shadow-sm"
                           transition={{
                             type: "spring",
                             stiffness: 400,
@@ -1319,13 +1314,18 @@ export default function NewBookingPage() {
                           }}
                         />
                       ) : null}
+                      <span
+                        className={`relative z-10 ${!isAssistantFlowActive ? "text-foreground" : "text-muted"}`}
+                      >
+                        Manual form
+                      </span>
                     </button>
                   </div>
                 </div>
 
                 <div className="mt-8 grid gap-4 md:grid-cols-2">
                   <div className="rounded-xl border border-border bg-teal/5 p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                       Assistant-led
                     </p>
                     <p className="mt-3 text-sm leading-6 text-muted">
@@ -1334,7 +1334,7 @@ export default function NewBookingPage() {
                     </p>
                   </div>
                   <div className="rounded-xl border border-border bg-surface p-5">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                       Manual form
                     </p>
                     <p className="mt-3 text-sm leading-6 text-muted">
@@ -1355,7 +1355,7 @@ export default function NewBookingPage() {
                   <section className={panelClasses}>
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                       <div className="max-w-2xl">
-                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                           Main flow
                         </p>
                         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1436,7 +1436,7 @@ export default function NewBookingPage() {
                 >
                   <form onSubmit={handleSubmit} className="space-y-6">
                     <section className={panelClasses}>
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                         Step 1
                       </p>
                       <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1463,12 +1463,12 @@ export default function NewBookingPage() {
                               }}
                               className={`rounded-2xl border p-5 text-left transition ${
                                 isSelected
-                                  ? "border-teal/60 bg-teal/5 shadow-[0_20px_45px_rgba(15,118,110,0.12)] dark:shadow-[0_20px_45px_rgba(15,118,110,0.06)]"
+                                  ? "border-teal/60 bg-teal/5 shadow-md"
                                   : "border-border bg-surface-alt/80 hover:border-teal/40 hover:bg-surface"
                               }`}
                             >
                               <div className="flex items-start gap-4">
-                                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-linear-to-br from-teal-light to-teal-bright text-base font-semibold text-white shadow-[0_16px_35px_rgba(15,118,110,0.18)]">
+                                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-linear-to-br from-teal-light to-teal-bright text-base font-semibold text-white shadow-sm">
                                   {`${cleaner.first_name[0] ?? ""}${cleaner.last_name[0] ?? ""}`}
                                 </div>
                                 <div className="min-w-0 flex-1">
@@ -1497,7 +1497,7 @@ export default function NewBookingPage() {
                     </section>
 
                     <section className={panelClasses}>
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                         Step 2
                       </p>
                       <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1542,11 +1542,11 @@ export default function NewBookingPage() {
                                     day.slots.length === 0
                                       ? "cursor-not-allowed border-border bg-surface-alt text-muted-foreground"
                                       : isSelected
-                                        ? "border-teal/60 bg-teal/5 shadow-[0_18px_40px_rgba(15,118,110,0.1)] dark:shadow-[0_18px_40px_rgba(15,118,110,0.05)]"
+                                        ? "border-teal/60 bg-teal/5 shadow-md"
                                         : "border-border bg-surface hover:border-teal/40 hover:bg-surface-alt"
                                   }`}
                                 >
-                                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                                     {day.source === "override"
                                       ? "Special hours"
                                       : "Weekly schedule"}
@@ -1567,7 +1567,7 @@ export default function NewBookingPage() {
                           {selectedDay && selectedDay.slots.length > 0 ? (
                             <div className="mt-8 grid gap-5 md:grid-cols-2">
                               <label className="block">
-                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                   Start time
                                 </span>
                                 <select
@@ -1588,7 +1588,7 @@ export default function NewBookingPage() {
                               </label>
 
                               <label className="block">
-                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                   End time
                                 </span>
                                 <select
@@ -1622,7 +1622,7 @@ export default function NewBookingPage() {
                       id="booking-address-section"
                       className={panelClasses}
                     >
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                         Step 3
                       </p>
                       <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1654,7 +1654,7 @@ export default function NewBookingPage() {
                                   key={address.assignment_id}
                                   className={`flex cursor-pointer gap-4 rounded-xl border px-5 py-5 transition ${
                                     checked
-                                      ? "border-teal/60 bg-teal/5 shadow-[0_18px_40px_rgba(15,118,110,0.1)] dark:shadow-[0_18px_40px_rgba(15,118,110,0.05)]"
+                                      ? "border-teal/60 bg-teal/5 shadow-md"
                                       : "border-border bg-surface-alt/80 hover:border-teal/40 hover:bg-surface"
                                   }`}
                                 >
@@ -1674,11 +1674,11 @@ export default function NewBookingPage() {
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-3">
-                                      <span className="rounded-full border border-teal/30 bg-teal/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal dark:text-teal-bright">
+                                      <span className="rounded-full border border-teal/30 bg-teal/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                                         {formatSavedAddressLabel(address.label)}
                                       </span>
                                       {address.is_default ? (
-                                        <span className="rounded-full border border-amber-200/60 bg-amber-50/60 dark:border-amber-500/20 dark:bg-amber-500/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
+                                        <span className="rounded-full border border-amber-200/60 bg-amber-50/60 dark:border-amber-500/20 dark:bg-amber-500/5 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                                           Default
                                         </span>
                                       ) : null}
@@ -1699,7 +1699,7 @@ export default function NewBookingPage() {
                             <label
                               className={`flex cursor-pointer gap-4 rounded-xl border px-5 py-5 transition ${
                                 addressMode === "new"
-                                  ? "border-teal/60 bg-teal/5 shadow-[0_18px_40px_rgba(15,118,110,0.1)] dark:shadow-[0_18px_40px_rgba(15,118,110,0.05)]"
+                                  ? "border-teal/60 bg-teal/5 shadow-md"
                                   : "border-border bg-surface-alt/80 hover:border-teal/40 hover:bg-surface"
                               }`}
                             >
@@ -1737,7 +1737,7 @@ export default function NewBookingPage() {
                       {isUsingManualAddress ? (
                         <div className="mt-8 border-t border-border pt-8">
                           <div className="space-y-3">
-                            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
                               New address
                             </p>
                             <p className="text-sm leading-6 text-muted">
@@ -1747,7 +1747,7 @@ export default function NewBookingPage() {
 
                           <div className="mt-6 grid gap-5 sm:grid-cols-2">
                             <label className="block sm:col-span-2">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 Address line 1
                               </span>
                               <input
@@ -1759,7 +1759,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block sm:col-span-2">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 Address line 2
                               </span>
                               <input
@@ -1771,7 +1771,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 City
                               </span>
                               <input
@@ -1783,7 +1783,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 State
                               </span>
                               <input
@@ -1795,7 +1795,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 Postal code
                               </span>
                               <input
@@ -1807,7 +1807,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 Country
                               </span>
                               <input
@@ -1819,7 +1819,7 @@ export default function NewBookingPage() {
                             </label>
 
                             <label className="block sm:col-span-2">
-                              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                                 Entry or parking notes
                               </span>
                               <textarea
@@ -1846,7 +1846,7 @@ export default function NewBookingPage() {
 
                       <div className="mt-8 grid gap-5 border-t border-border pt-8">
                         <label className="block">
-                          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                             Booking notes
                           </span>
                           <textarea
@@ -1860,7 +1860,7 @@ export default function NewBookingPage() {
                     </section>
 
                     <section className={panelClasses}>
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                         Step 4
                       </p>
                       <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
@@ -1882,7 +1882,7 @@ export default function NewBookingPage() {
                         <button
                           type="submit"
                           disabled={isCheckoutDisabled}
-                          className="inline-flex min-w-[16rem] justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-w-[16rem] justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {submitting
                             ? "Opening secure checkout..."
@@ -1901,46 +1901,48 @@ export default function NewBookingPage() {
           ) : null}
         </div>
 
-        <aside className="space-y-5">
-          <section className="rounded-2xl border border-border bg-surface/60 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-              Booking summary
-            </p>
-            <div className="mt-4 space-y-2.5">
-              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
+          <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+            <div className="px-5 py-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
+                Booking summary
+              </p>
+            </div>
+            <div className="divide-y divide-border">
+              <div className="px-5 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Cleaner
                 </p>
-                <p className="mt-1.5 text-sm font-medium text-foreground transition-colors duration-300">
+                <p className="mt-1.5 text-sm font-medium text-foreground">
                   {selectedCleaner
                     ? `${selectedCleaner.first_name} ${selectedCleaner.last_name}`
                     : "Choose a cleaner"}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <div className="px-5 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Visit window
                 </p>
-                <p className="mt-1.5 text-sm font-medium text-foreground transition-colors duration-300">
+                <p className="mt-1.5 text-sm font-medium text-foreground">
                   {selectedDay && startHour && endHour
                     ? `${formatDateLabel(selectedDay.date)} · ${formatHour(Number(startHour))} to ${formatHour(Number(endHour))}`
                     : "Choose a date and time"}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <div className="px-5 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Service address
                 </p>
-                <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-foreground transition-colors duration-300">
+                <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-foreground">
                   {selectedAddressSummary ||
                     "Choose a saved address or add a new one"}
                 </p>
               </div>
-              <div className="rounded-xl border border-teal/20 bg-linear-to-br from-teal-light/10 to-teal-bright/5 px-4 py-3 dark:border-teal-bright/15">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <div className="bg-teal/5 px-5 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Total
                 </p>
-                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground transition-colors duration-300">
+                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground">
                   {selectedCleaner && durationHours > 0
                     ? formatCurrency(grossAmountCents, selectedCleaner.currency)
                     : formatCurrency(0)}
@@ -1954,16 +1956,11 @@ export default function NewBookingPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-amber-200/60 bg-amber-50/40 p-5 dark:border-amber-500/15 dark:bg-amber-500/5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400">
-              Before checkout
-            </p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
-              Review the visit window and address carefully.
-            </p>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              Clara reserves the selected hours when checkout starts. If the
-              session expires, you will need to begin the booking again.
+          <section className="rounded-xl bg-amber-50/60 px-5 py-4 dark:bg-amber-500/5">
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+              Review the visit window and address carefully. Clara reserves the
+              selected hours when checkout starts. If the session expires, you
+              will need to begin the booking again.
             </p>
           </section>
         </aside>

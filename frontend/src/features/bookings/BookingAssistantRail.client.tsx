@@ -155,12 +155,12 @@ export default function BookingAssistantRail({
 
   return (
     <section
-      className={`rounded-2xl border bg-surface/95 p-6 shadow-[0_22px_60px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-[0_22px_60px_rgba(0,0,0,0.28)] ${isConnected ? "animate-[glow-border_4s_ease-in-out_infinite]" : "border-border"}`}
+      className={`rounded-2xl border bg-surface/95 p-6 shadow-md backdrop-blur-xl ${isConnected ? "animate-[glow-border_4s_ease-in-out_infinite]" : "border-border"}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
               Booking assistant
             </p>
             {isConnected ? (
@@ -170,7 +170,7 @@ export default function BookingAssistantRail({
               </span>
             ) : null}
           </div>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+          <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
             Clara can help narrow the booking.
           </h2>
           <p className="mt-3 text-sm leading-6 text-muted">
@@ -180,7 +180,7 @@ export default function BookingAssistantRail({
           </p>
         </div>
         <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
+          className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
             isConnected
               ? "border-teal/30 bg-teal/10 text-teal dark:text-teal-bright"
               : "border-border bg-surface text-muted"
@@ -190,179 +190,189 @@ export default function BookingAssistantRail({
         </span>
       </div>
 
-      <div className="mt-6 rounded-[24px] border border-border bg-surface">
-        <div className="border-b border-border px-4 py-4">
-          <div className="rounded-[22px] border border-teal/30 bg-linear-to-b from-teal-light/10 via-surface to-surface p-4 shadow-[0_16px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_16px_32px_rgba(0,0,0,0.22)]">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
-                  Add a room photo for Clara
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Upload one or several private room photos here so Clara can
-                  analyze the space, explain what service it seems to need, and
-                  estimate the booking time before checkout.
-                </p>
-              </div>
-              {photoFiles.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => onPhotoSelected([])}
-                  className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted transition hover:bg-surface-alt hover:text-foreground"
-                >
-                  Clear
-                </button>
-              ) : null}
+      <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="border-b border-border p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
+                Add a room photo for Clara
+              </p>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                Upload private room photos so Clara can analyze the space and
+                estimate booking time.
+              </p>
             </div>
+            {photoFiles.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => onPhotoSelected([])}
+                className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted transition hover:bg-surface-alt hover:text-foreground"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
 
-            <label
-              htmlFor={inputId}
-              className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-[20px] border border-dashed border-teal/40 bg-surface/80 px-4 py-6 text-center transition hover:border-teal/60 hover:bg-surface"
-            >
-              <input
-                id={inputId}
-                type="file"
-                accept={imageAcceptAttribute}
-                multiple
-                className="sr-only"
-                onChange={(event) =>
-                  onPhotoSelected(Array.from(event.target.files ?? []))
-                }
-              />
-              {previewUrls.length > 0 ? (
-                <div className="grid w-full gap-3 sm:grid-cols-2">
-                  {previewUrls.map((preview) => (
+          <label
+            htmlFor={inputId}
+            className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-surface-alt/50 px-4 py-6 text-center transition hover:border-teal/40 hover:bg-surface"
+          >
+            <input
+              id={inputId}
+              type="file"
+              accept={imageAcceptAttribute}
+              multiple
+              className="sr-only"
+              onChange={(event) =>
+                onPhotoSelected(Array.from(event.target.files ?? []))
+              }
+            />
+            {previewUrls.length > 0 ? (
+              <div className="grid w-full gap-3 sm:grid-cols-2">
+                {previewUrls.map((preview) => (
+                  <div
+                    key={`${preview.name}-${preview.url}`}
+                    className="overflow-hidden rounded-xl border border-border bg-surface-alt/80"
+                  >
+                    {/* biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag */}
+                    <img
+                      src={preview.url}
+                      alt={`${preview.name} preview`}
+                      className="h-36 w-full object-cover"
+                      onError={(event) => {
+                        event.currentTarget.classList.add("hidden");
+                      }}
+                    />
+                    <p className="px-3 py-2 text-sm font-medium text-foreground">
+                      {preview.name}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mb-2 h-8 w-8 text-muted"
+                >
+                  <path d="M12 16v-8m0 0-3 3m3-3 3 3" />
+                  <path d="M20 16.7428a4.5 4.5 0 0 0-2.1818-7.5169A6.002 6.002 0 0 0 6.2236 7.1605 5 5 0 0 0 5.5 17" />
+                </svg>
+                <p className="text-sm font-medium text-foreground">
+                  {photoFiles.length > 0
+                    ? `${photoFiles.length} photos selected`
+                    : "Drop room photos here or click to browse"}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  JPG, PNG, HEIC, and HEIF supported
+                </p>
+              </>
+            )}
+          </label>
+
+          {photoState.errorMessage ? (
+            <div className="mt-4">
+              <ErrorMessage message={photoState.errorMessage} />
+            </div>
+          ) : null}
+
+          {photoState.isAnalyzing ? (
+            <p className="mt-4 text-sm text-muted">
+              Analyzing {Math.max(photoFiles.length, 1)} room{" "}
+              {Math.max(photoFiles.length, 1) === 1 ? "photo" : "photos"}...
+            </p>
+          ) : null}
+
+          <AnimatePresence>
+            {photoState.estimate ? (
+              <motion.div
+                className="mt-4 space-y-3"
+                variants={scaleIn}
+                initial="hidden"
+                animate="visible"
+                exit="hidden"
+                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-border bg-surface-alt/80 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Estimated time
+                    </p>
+                    <p className="mt-2 text-lg font-semibold text-foreground">
+                      {displayedEstimatedTimeMinutes} minutes
+                    </p>
+                    <p className="mt-2 text-sm text-muted">
+                      {photoState.estimate.analyses.length} cleaning{" "}
+                      {photoState.estimate.analyses.length === 1
+                        ? "area"
+                        : "areas"}{" "}
+                      analyzed
+                    </p>
+                    <p className="mt-2 text-sm text-muted">
+                      {estimatedTimeConfirmed
+                        ? "Confirmed for booking."
+                        : "Clara will ask whether this duration looks right or should be adjusted."}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface-alt/80 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Equipment
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-foreground">
+                      {photoState.estimate.estimation.special_equipment_needed
+                        .length > 0
+                        ? photoState.estimate.estimation.special_equipment_needed.join(
+                            ", ",
+                          )
+                        : "No special equipment suggested."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {photoState.estimate.analyses.map((analysis, index) => (
                     <div
-                      key={`${preview.name}-${preview.url}`}
-                      className="overflow-hidden rounded-[18px] border border-border bg-surface-alt/80"
+                      key={[
+                        analysis.room_type,
+                        analysis.room_size,
+                        analysis.dirt_severity,
+                        analysis.clutter_multiplier,
+                        analysis.identified_obstacles.join("-"),
+                      ].join("|")}
+                      className="rounded-xl border border-border bg-surface-alt/80 p-4"
                     >
-                      {/* biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag */}
-                      <img
-                        src={preview.url}
-                        alt={`${preview.name} preview`}
-                        className="h-36 w-full object-cover"
-                        onError={(event) => {
-                          event.currentTarget.classList.add("hidden");
-                        }}
-                      />
-                      <p className="px-3 py-2 text-sm font-medium text-foreground">
-                        {preview.name}
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Area {index + 1}
+                      </p>
+                      <p className="mt-2 text-sm font-semibold text-foreground">
+                        {analysis.room_size} {analysis.room_type}
+                      </p>
+                      <p className="mt-2 text-sm text-muted">
+                        Dirt severity {analysis.dirt_severity}/3 · Clutter{" "}
+                        {analysis.clutter_multiplier.toFixed(1)}x
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-muted">
+                        {analysis.identified_obstacles.length > 0
+                          ? analysis.identified_obstacles.join(", ")
+                          : "No visible obstacles called out."}
                       </p>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <>
-                  <p className="text-base font-semibold text-foreground">
-                    {photoFiles.length > 0
-                      ? `${photoFiles.length} photos selected`
-                      : "Upload room photos"}
-                  </p>
-                  <p className="mt-2 text-sm text-muted">
-                    JPG, PNG, HEIC, and HEIF are supported.
-                  </p>
-                </>
-              )}
-            </label>
-
-            {photoState.errorMessage ? (
-              <div className="mt-4">
-                <ErrorMessage message={photoState.errorMessage} />
-              </div>
+              </motion.div>
             ) : null}
-
-            {photoState.isAnalyzing ? (
-              <p className="mt-4 text-sm text-muted">
-                Analyzing {Math.max(photoFiles.length, 1)} room{" "}
-                {Math.max(photoFiles.length, 1) === 1 ? "photo" : "photos"}...
-              </p>
-            ) : null}
-
-            <AnimatePresence>
-              {photoState.estimate ? (
-                <motion.div
-                  className="mt-4 space-y-3"
-                  variants={scaleIn}
-                  initial="hidden"
-                  animate="visible"
-                  exit="hidden"
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                        Estimated time
-                      </p>
-                      <p className="mt-2 text-lg font-semibold text-foreground">
-                        {displayedEstimatedTimeMinutes} minutes
-                      </p>
-                      <p className="mt-2 text-sm text-muted">
-                        {photoState.estimate.analyses.length} cleaning{" "}
-                        {photoState.estimate.analyses.length === 1
-                          ? "area"
-                          : "areas"}{" "}
-                        analyzed
-                      </p>
-                      <p className="mt-2 text-sm text-muted">
-                        {estimatedTimeConfirmed
-                          ? "Confirmed for booking."
-                          : "Clara will ask whether this duration looks right or should be adjusted."}
-                      </p>
-                    </div>
-                    <div className="rounded-[18px] border border-border bg-surface-alt/80 p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                        Equipment
-                      </p>
-                      <p className="mt-2 text-sm leading-6 text-foreground">
-                        {photoState.estimate.estimation.special_equipment_needed
-                          .length > 0
-                          ? photoState.estimate.estimation.special_equipment_needed.join(
-                              ", ",
-                            )
-                          : "No special equipment suggested."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {photoState.estimate.analyses.map((analysis, index) => (
-                      <div
-                        key={[
-                          analysis.room_type,
-                          analysis.room_size,
-                          analysis.dirt_severity,
-                          analysis.clutter_multiplier,
-                          analysis.identified_obstacles.join("-"),
-                        ].join("|")}
-                        className="rounded-[18px] border border-border bg-surface-alt/80 p-4"
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                          Area {index + 1}
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-foreground">
-                          {analysis.room_size} {analysis.room_type}
-                        </p>
-                        <p className="mt-2 text-sm text-muted">
-                          Dirt severity {analysis.dirt_severity}/3 · Clutter{" "}
-                          {analysis.clutter_multiplier.toFixed(1)}x
-                        </p>
-                        <p className="mt-2 text-sm leading-6 text-muted">
-                          {analysis.identified_obstacles.length > 0
-                            ? analysis.identified_obstacles.join(", ")
-                            : "No visible obstacles called out."}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-          </div>
+          </AnimatePresence>
         </div>
 
-        <div className="max-h-80 overflow-y-auto px-4 py-4">
+        <div className="max-h-80 overflow-y-auto px-5 py-4">
           {messages.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
+            <div className="rounded-xl bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
               Start with a typed or voice prompt like “I need the fastest
               cleaner for a deep kitchen clean under $180.”
             </div>
@@ -414,7 +424,7 @@ export default function BookingAssistantRail({
           <div ref={listBottomRef} />
         </div>
 
-        <div className="border-t border-border px-4 py-4">
+        <div className="border-t border-border p-5">
           <div className="flex items-end gap-3">
             <label className="sr-only" htmlFor={`${inputId}-message`}>
               Booking assistant message
@@ -431,9 +441,9 @@ export default function BookingAssistantRail({
               }}
               placeholder="Tell Clara what matters for this booking..."
               rows={2}
-              className="min-h-20 flex-1 resize-none rounded-2xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-teal/40 focus:bg-surface focus:shadow-[0_0_0_2px_var(--teal-glow)]"
+              className="min-h-20 flex-1 resize-none rounded-2xl border border-border bg-surface-alt/80 px-5 py-4 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-teal/40 focus:bg-surface focus:ring-2 focus:ring-teal/50"
             />
-            <div className="flex shrink-0 flex-col items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <VoiceOrb
                 isActive={isConversationActive}
                 onClick={onToggleVoice}
@@ -445,7 +455,7 @@ export default function BookingAssistantRail({
                 type="button"
                 onClick={handleSend}
                 disabled={!inputValue.trim()}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-r from-teal-light to-teal-bright text-white shadow-[0_8px_18px_var(--teal-glow)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-r from-teal-light to-teal-bright text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 aria-label="Send booking assistant message"
               >
                 <svg
@@ -461,7 +471,7 @@ export default function BookingAssistantRail({
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span
-              className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${
                 isVoiceActive
                   ? "border-rose-400/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
                   : isAssistantSpeaking
@@ -476,26 +486,26 @@ export default function BookingAssistantRail({
         </div>
       </div>
 
-      <div className="mt-6 rounded-[24px] border border-border bg-surface p-4">
+      <div
+        className={`mt-6 rounded-xl border-l-4 p-5 ${
+          serviceAddressConfirmed
+            ? "border-l-teal bg-teal/5"
+            : "border-l-amber-400 bg-amber-50/40 dark:bg-amber-500/5"
+        }`}
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground">
               Service address
             </p>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              Clara can switch between your saved addresses here and should
-              confirm the final address before checkout starts.
+            <p className="mt-1 text-sm leading-6 text-muted">
+              {!hasServiceAddress
+                ? "Choose a saved address or use the manual form."
+                : serviceAddressConfirmed
+                  ? "Confirmed for checkout."
+                  : "Please confirm before proceeding to checkout."}
             </p>
           </div>
-          <span
-            className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
-              serviceAddressConfirmed
-                ? "border-teal/30 bg-teal/10 text-teal dark:text-teal-bright"
-                : "border-amber-400/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-            }`}
-          >
-            {serviceAddressConfirmed ? "Confirmed" : "Needs confirmation"}
-          </span>
         </div>
 
         {savedAddresses.length > 0 ? (
@@ -508,20 +518,20 @@ export default function BookingAssistantRail({
                   key={address.assignment_id}
                   type="button"
                   onClick={() => onSelectSavedAddress(address.assignment_id)}
-                  className={`w-full rounded-[20px] border p-4 text-left transition ${
+                  className={`w-full rounded-xl border p-4 text-left transition ${
                     isSelected
-                      ? "border-teal/50 bg-linear-to-b from-teal-light/10 via-surface to-surface shadow-[0_18px_40px_var(--teal-glow)]"
-                      : "border-border bg-surface-alt/70 hover:border-teal/30 hover:bg-surface"
+                      ? "border-teal/50 bg-teal/5 shadow-sm"
+                      : "border-border bg-surface hover:border-teal/30 hover:bg-surface-alt"
                   }`}
                   aria-pressed={isSelected}
                   aria-label={`Use ${address.label} address`}
                 >
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground">
+                    <span className="rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-foreground">
                       {address.label}
                     </span>
                     {address.is_default ? (
-                      <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-800 dark:text-amber-300">
+                      <span className="rounded-full bg-amber-100/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
                         Default
                       </span>
                     ) : null}
@@ -539,9 +549,9 @@ export default function BookingAssistantRail({
             })}
           </div>
         ) : (
-          <div className="mt-4 rounded-[20px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
-            No saved addresses are available yet. Use the manual form if you
-            need to enter a new service address.
+          <div className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm leading-6 text-muted">
+            No saved addresses yet. Use the manual form to enter a service
+            address.
           </div>
         )}
 
@@ -551,28 +561,12 @@ export default function BookingAssistantRail({
             still switch back to one of your saved addresses here.
           </p>
         ) : null}
-
-        <p
-          className={`mt-4 text-sm leading-6 ${
-            !hasServiceAddress
-              ? "text-muted"
-              : serviceAddressConfirmed
-                ? "text-teal dark:text-teal-bright"
-                : "text-amber-800 dark:text-amber-300"
-          }`}
-        >
-          {!hasServiceAddress
-            ? "Choose a saved address here or use the manual form to enter one."
-            : serviceAddressConfirmed
-              ? "Clara has a confirmed service address for checkout."
-              : "Clara still needs you to confirm this is the correct address before checkout."}
-        </p>
       </div>
 
       <div className="mt-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-teal dark:text-teal-bright">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
               Recommended matches
             </p>
             <p className="mt-2 text-sm leading-6 text-muted">
@@ -597,10 +591,31 @@ export default function BookingAssistantRail({
         ) : null}
 
         {recommendations.length === 0 ? (
-          <div className="mt-4 rounded-[24px] border border-dashed border-border bg-surface-alt/80 p-4 text-sm leading-6 text-muted">
-            Recommendations appear here after Clara has enough context from your
-            message, selected time, or room photo estimate.
-          </div>
+          isConnected && messages.length > 0 ? (
+            <div className="mt-4 space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="rounded-2xl border border-border bg-surface p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-2">
+                      <div className="skeleton h-3 w-16" />
+                      <div className="skeleton h-5 w-32" />
+                    </div>
+                    <div className="skeleton h-5 w-16" />
+                  </div>
+                  <div className="mt-3 skeleton h-4 w-48" />
+                  <div className="mt-1 skeleton h-3 w-64" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-muted">
+              Recommendations appear here after Clara has enough context from
+              your message, selected time, or room photo estimate.
+            </p>
+          )
         ) : (
           <div className="mt-4 space-y-3">
             {recommendations.map((recommendation) => {
@@ -613,13 +628,13 @@ export default function BookingAssistantRail({
                   onClick={() => onRecommendationSelected(recommendation)}
                   className={`w-full rounded-2xl border p-4 text-left transition-all duration-200 ${
                     isSelected
-                      ? "border-teal/50 bg-linear-to-b from-teal-light/10 via-surface to-surface shadow-[0_18px_40px_var(--teal-glow)]"
-                      : "border-border bg-surface hover:-translate-y-1 hover:border-teal/30 hover:bg-surface-alt/70 hover:shadow-[0_24px_50px_var(--teal-glow)]"
+                      ? "border-teal/50 bg-teal/5 shadow-sm"
+                      : "border-border bg-surface hover:-translate-y-0.5 hover:border-teal/30 hover:shadow-md"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-teal dark:text-teal-bright">
                         {buildRecommendationTitle(recommendation.label)}
                       </p>
                       <h3 className="mt-2 text-lg font-semibold text-foreground">

@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f5efe6;
-  --foreground: #0f2227;
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --surface: #ffffff;
-  --surface-alt: #fbfaf7;
-  --border: rgba(214, 205, 192, 0.7);
-  --border-subtle: rgba(214, 205, 192, 0.4);
+  --surface-alt: #f1f5f9;
+  --border: rgba(226, 232, 240, 0.7);
+  --border-subtle: rgba(226, 232, 240, 0.4);
   --teal: #14645d;
   --teal-glow: rgba(20, 100, 93, 0.35);
   --teal-light: #0f766e;
@@ -16,20 +16,20 @@
   --hero-gradient:
     radial-gradient(
       ellipse 80% 60% at 50% 40%,
-      rgba(20, 100, 93, 0.08),
+      rgba(20, 100, 93, 0.06),
       transparent
     ),
-    radial-gradient(circle at 20% 80%, rgba(217, 119, 6, 0.05), transparent 50%),
-    linear-gradient(180deg, #f8f3eb 0%, #f4ede4 48%, #f7f3ed 100%);
+    radial-gradient(circle at 20% 80%, rgba(20, 100, 93, 0.03), transparent 50%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 48%, #f8fafc 100%);
 }
 
 .dark {
-  --background: #0a1a1f;
-  --foreground: #e8e4df;
-  --surface: #0f2a30;
-  --surface-alt: #0d2228;
-  --border: rgba(45, 100, 95, 0.3);
-  --border-subtle: rgba(45, 100, 95, 0.15);
+  --background: #0c1220;
+  --foreground: #e2e8f0;
+  --surface: #111827;
+  --surface-alt: #0f172a;
+  --border: rgba(51, 65, 85, 0.5);
+  --border-subtle: rgba(51, 65, 85, 0.25);
   --teal: #2dd4bf;
   --teal-glow: rgba(45, 212, 191, 0.25);
   --teal-light: #14b8a6;
@@ -39,11 +39,11 @@
   --hero-gradient:
     radial-gradient(
       ellipse 80% 60% at 50% 40%,
-      rgba(45, 212, 191, 0.06),
+      rgba(45, 212, 191, 0.05),
       transparent
     ),
-    radial-gradient(circle at 80% 20%, rgba(20, 100, 93, 0.12), transparent 50%),
-    linear-gradient(180deg, #0a1a1f 0%, #0d2228 48%, #0a1a1f 100%);
+    radial-gradient(circle at 80% 20%, rgba(20, 100, 93, 0.08), transparent 50%),
+    linear-gradient(180deg, #0c1220 0%, #0f172a 48%, #0c1220 100%);
 }
 
 @theme inline {
@@ -59,8 +59,8 @@
   --color-teal-bright: var(--teal-bright);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --font-sans: var(--font-space-grotesk);
-  --font-display: var(--font-lora);
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -139,7 +139,7 @@
 body {
   background: var(--hero-gradient);
   color: var(--foreground);
-  font-family: var(--font-space-grotesk), sans-serif;
+  font-family: var(--font-inter), sans-serif;
   transition:
     background 0.4s ease,
     color 0.3s ease;

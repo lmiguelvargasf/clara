@@ -25,7 +25,7 @@ type CustomerWorkspaceShellProps = {
 function ShellSkeleton() {
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-border lg:bg-surface">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[250px] lg:flex-col lg:border-r lg:border-border lg:bg-surface">
         <div className="flex h-full flex-col px-5 py-5">
           <div className="flex items-center gap-2.5 px-2">
             <div className="skeleton h-9 w-9 rounded-xl" />
@@ -54,7 +54,7 @@ function ShellSkeleton() {
         <div className="skeleton h-9 w-9 rounded-full" />
       </header>
 
-      <main className="lg:pl-72">
+      <main className="lg:pl-[250px]">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="space-y-6">
             <div className="space-y-3">
@@ -148,7 +148,7 @@ export default function CustomerWorkspaceShell({
       <CustomerMobileDrawer open={drawerOpen} onClose={closeDrawer} />
 
       <motion.main
-        className="lg:pl-72"
+        className="lg:pl-[250px]"
         variants={fadeIn}
         initial="hidden"
         animate="visible"
