@@ -4,7 +4,7 @@ import ipaddress
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import cast
 from urllib.parse import urlparse
 
 import stripe
@@ -19,7 +19,10 @@ from backend.apps.payments.models import (
     PaymentStatus,
     StripeEventModel,
 )
-from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
+from backend.apps.payments.schemas import (
+    ConnectOnboardingLinkRequest,
+    ConnectPayoutStatus,
+)
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -44,14 +47,6 @@ _ALLOWED_CONNECT_RETURN_PATHS = {
     "/cleaner/bookings",
 }
 logger = logging.getLogger(__name__)
-
-ConnectPayoutStatus = Literal[
-    "not_started",
-    "action_required",
-    "under_review",
-    "restricted",
-    "ready",
-]
 
 
 class PaymentError(ValueError):

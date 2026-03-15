@@ -59,61 +59,49 @@ function getFallbackPayoutStatus(
   return "not_started";
 }
 
-function getPayoutStatusCopy(
-  payoutStatus: RestConnectPayoutStatus,
-  {
-    hasStripeReturnNotice,
-  }: {
-    hasStripeReturnNotice: boolean;
-  },
-): {
-  eyebrow: string;
+type PayoutBannerCopy = {
   title: string;
   body: string;
   actionLabel: string | null;
   actionHref: string | null;
   showPrimaryAction: boolean;
   toneClasses: string;
-} {
+  iconColor: string;
+};
+
+function getPayoutStatusCopy(
+  payoutStatus: RestConnectPayoutStatus,
+  { hasStripeReturnNotice }: { hasStripeReturnNotice: boolean },
+): PayoutBannerCopy | null {
   switch (payoutStatus) {
     case "ready":
-      return {
-        eyebrow: "Payouts ready",
-        title: "Stripe payouts are active",
-        body: "Your payout account is ready. Clara can release payouts after completed bookings.",
-        actionLabel: "Open payout settings",
-        actionHref: "/cleaner/settings",
-        showPrimaryAction: false,
-        toneClasses:
-          "border-teal/20 bg-teal/5 dark:border-teal-bright/20 dark:bg-teal-bright/5",
-      };
+      return null;
     case "under_review":
       return {
-        eyebrow: "Under review",
         title: "Stripe is reviewing your payout details",
         body: hasStripeReturnNotice
           ? "Thanks, your details were submitted. Stripe is reviewing them now. No action is needed right now."
-          : "Stripe is reviewing your payout details. No action is needed right now. We'll update your payout status automatically once the review is complete.",
+          : "Stripe is reviewing your payout details. No action is needed right now.",
         actionLabel: "View payout settings",
         actionHref: "/cleaner/settings",
         showPrimaryAction: false,
         toneClasses:
-          "border-teal/20 bg-surface-alt/80 dark:border-teal-bright/20 dark:bg-surface-alt/70",
+          "border-border border-l-teal bg-surface-alt/60 dark:border-l-teal-bright",
+        iconColor: "text-teal dark:text-teal-bright",
       };
     case "restricted":
       return {
-        eyebrow: "Payouts paused",
         title: "Stripe has paused this payout account",
-        body: "No need to keep resubmitting details. Review the latest payout status in settings and contact support if Stripe continues to block payouts.",
+        body: "Review the latest payout status in settings and contact support if Stripe continues to block payouts.",
         actionLabel: "Open payout settings",
         actionHref: "/cleaner/settings",
         showPrimaryAction: false,
         toneClasses:
-          "border-rose-200 bg-rose-50 dark:border-rose-500/20 dark:bg-rose-950/20",
+          "border-rose-200 border-l-rose-500 bg-rose-50/80 dark:border-rose-500/20 dark:border-l-rose-400 dark:bg-rose-950/20",
+        iconColor: "text-rose-500 dark:text-rose-400",
       };
     case "action_required":
       return {
-        eyebrow: "Action required",
         title: hasStripeReturnNotice
           ? "Stripe still needs a few more details"
           : "Your payouts need one more step",
@@ -124,19 +112,94 @@ function getPayoutStatusCopy(
         actionHref: null,
         showPrimaryAction: true,
         toneClasses:
-          "border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-950/20",
+          "border-amber-200 border-l-amber-500 bg-amber-50/80 dark:border-amber-500/20 dark:border-l-amber-400 dark:bg-amber-950/20",
+        iconColor: "text-amber-500 dark:text-amber-400",
       };
     case "not_started":
       return {
-        eyebrow: "Payout setup",
         title: "Finish your Stripe payout setup",
         body: "Set up Stripe Connect so Clara can pay out your completed jobs.",
         actionLabel: "Complete Stripe setup",
         actionHref: null,
         showPrimaryAction: true,
         toneClasses:
-          "border-teal/20 bg-teal/5 dark:border-teal-bright/20 dark:bg-teal-bright/5",
+          "border-teal/20 border-l-teal bg-teal/5 dark:border-teal-bright/20 dark:border-l-teal-bright dark:bg-teal-bright/5",
+        iconColor: "text-teal dark:text-teal-bright",
       };
+  }
+}
+
+function PayoutStatusIcon({
+  status,
+}: {
+  status: Exclude<RestConnectPayoutStatus, "ready">;
+}) {
+  const cls = "h-5 w-5";
+  switch (status) {
+    case "not_started":
+      return (
+        <svg
+          aria-hidden="true"
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+      );
+    case "action_required":
+      return (
+        <svg
+          aria-hidden="true"
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4M12 17h.01" />
+        </svg>
+      );
+    case "under_review":
+      return (
+        <svg
+          aria-hidden="true"
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      );
+    case "restricted":
+      return (
+        <svg
+          aria-hidden="true"
+          className={cls}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+      );
   }
 }
 
@@ -325,9 +388,7 @@ export default function DashboardOverview() {
     payoutStatus == null
       ? null
       : getPayoutStatusCopy(payoutStatus, { hasStripeReturnNotice });
-  const shouldShowPayoutBanner =
-    payoutBannerCopy != null &&
-    (payoutStatus !== "ready" || hasStripeReturnNotice);
+  const shouldShowPayoutBanner = payoutBannerCopy != null;
   const missingItems: string[] = [];
   if (!user.profile_picture_url) missingItems.push("profile photo");
   if (!user.bio) missingItems.push("bio");
@@ -388,27 +449,33 @@ export default function DashboardOverview() {
       {shouldShowPayoutBanner && payoutBannerCopy ? (
         <section
           aria-live="polite"
-          className={`rounded-2xl border p-5 sm:p-6 ${payoutBannerCopy.toneClasses}`}
+          className={`rounded-xl border border-l-[3px] p-4 ${payoutBannerCopy.toneClasses}`}
         >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
-                {payoutBannerCopy.eyebrow}
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-                {payoutBannerCopy.title}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-muted">
-                {payoutBannerCopy.body}
-              </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <div className={`mt-0.5 shrink-0 ${payoutBannerCopy.iconColor}`}>
+                <PayoutStatusIcon
+                  status={
+                    payoutStatus as Exclude<RestConnectPayoutStatus, "ready">
+                  }
+                />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">
+                  {payoutBannerCopy.title}
+                </h2>
+                <p className="mt-0.5 text-sm leading-relaxed text-muted">
+                  {payoutBannerCopy.body}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:items-center lg:justify-end">
+            <div className="shrink-0 pl-8 sm:pl-0">
               {payoutBannerCopy.showPrimaryAction ? (
                 <button
                   type="button"
                   onClick={handlePayoutAction}
                   disabled={payoutActionLoading}
-                  className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex justify-center whitespace-nowrap rounded-lg bg-linear-to-r from-teal-light to-teal-bright px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {payoutActionLoading
                     ? "Opening Stripe..."
@@ -418,7 +485,7 @@ export default function DashboardOverview() {
                 payoutBannerCopy.actionLabel ? (
                 <Link
                   href={payoutBannerCopy.actionHref}
-                  className="inline-flex justify-center rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-teal/40 hover:text-teal dark:bg-surface-alt/70 dark:hover:text-teal-bright"
+                  className="inline-flex justify-center whitespace-nowrap rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-teal/40 hover:text-teal dark:bg-surface-alt/70 dark:hover:text-teal-bright"
                 >
                   {payoutBannerCopy.actionLabel}
                 </Link>
@@ -427,12 +494,12 @@ export default function DashboardOverview() {
           </div>
 
           {payoutStatusError ? (
-            <div className="mt-4">
+            <div className="mt-3">
               <ErrorMessage message={payoutStatusError} />
             </div>
           ) : null}
           {payoutActionError ? (
-            <div className="mt-4">
+            <div className="mt-3">
               <ErrorMessage message={payoutActionError} />
             </div>
           ) : null}

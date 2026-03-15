@@ -155,7 +155,7 @@ test("reopens Stripe from the dashboard only when more payout details are requir
   );
 });
 
-test("shows a success banner when payouts are ready after returning from Stripe", async () => {
+test("hides the payout banner when payouts are ready, even after returning from Stripe", async () => {
   useSearchParamsMock.mockReturnValue(new URLSearchParams("stripe=return"));
   mockedRestRefreshConnectAccountStatus.mockResolvedValue({
     stripe_account_id: "acct_123",
@@ -167,10 +167,9 @@ test("shows a success banner when payouts are ready after returning from Stripe"
 
   render(<DashboardOverview />);
 
+  await screen.findByText(/Good/);
   expect(
-    await screen.findByRole("heading", { name: "Stripe payouts are active" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: "Open payout settings" }),
-  ).toHaveAttribute("href", "/cleaner/settings");
+    screen.queryByRole("heading", { name: "Stripe payouts are active" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/payout account is ready/)).not.toBeInTheDocument();
 });
