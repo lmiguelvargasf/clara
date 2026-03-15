@@ -42,7 +42,9 @@ const CARD =
   "rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur sm:p-6 dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
 const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
 const INPUT =
-  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30";
+  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30 focus:shadow-[0_0_0_4px_rgba(20,100,93,0.08)] dark:focus:shadow-[0_0_0_4px_rgba(45,212,191,0.08)]";
+const SECTION_ICON =
+  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal/10 dark:bg-teal-bright/10";
 
 const initialFormState: FormState = {
   bio: "",
@@ -356,78 +358,109 @@ export default function CleanerSettingsView() {
       />
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
+        <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
           Settings
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-          Account &amp; profile
         </h1>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Manage your profile, payouts, and account preferences.
+        </p>
       </div>
 
       <section className={CARD}>
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="flex items-center gap-3">
+          <div className={SECTION_ICON}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4 text-teal dark:text-teal-bright"
+            >
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+              <path d="M2 12h2M20 12h2M12 2v2M12 20v2" />
+            </svg>
+          </div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Profile photo
+          </h2>
+        </div>
+        <div className="mt-5 flex flex-col items-center">
           {profilePictureSrc ? (
             <Image
               src={profilePictureSrc}
               alt={`${displayName} profile`}
-              width={80}
-              height={80}
+              width={112}
+              height={112}
               unoptimized
-              className="h-20 w-20 rounded-2xl object-cover ring-1 ring-border"
+              className="h-28 w-28 rounded-full object-cover ring-1 ring-border"
             />
           ) : (
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-2xl font-semibold text-white">
+            <div className="flex h-28 w-28 items-center justify-center rounded-full bg-linear-to-br from-teal-light to-teal-bright text-3xl font-semibold text-white">
               {getMonogram(user)}
             </div>
           )}
-          <div className="flex-1">
-            <h2 className="text-lg font-semibold">{displayName}</h2>
-            <p className="mt-1 text-sm text-muted break-all">{user.email}</p>
-            <div className="mt-2 flex items-center gap-3">
-              <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
-                {profilePhotoUploading ? "Uploading..." : "Upload"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleProfilePhotoChange}
-                  className="sr-only"
-                />
-              </label>
-              <span className="text-border">|</span>
-              <button
-                type="button"
-                onClick={handleTakePhotoClick}
-                disabled={profilePhotoUploading}
-                className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
-              >
-                Camera
-              </button>
+          <div className="mt-3 flex items-center gap-3">
+            <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+              {profilePhotoUploading ? "Uploading..." : "Upload photo"}
               <input
-                ref={takePhotoFallbackInputRef}
                 type="file"
                 accept="image/*"
-                capture="user"
                 onChange={handleProfilePhotoChange}
                 className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
               />
-            </div>
-            {profilePhotoError ? (
-              <div className="mt-3">
-                <ErrorMessage message={profilePhotoError} />
-              </div>
-            ) : null}
+            </label>
+            <span className="text-[10px] text-border">|</span>
+            <button
+              type="button"
+              onClick={handleTakePhotoClick}
+              disabled={profilePhotoUploading}
+              className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
+            >
+              Take photo
+            </button>
+            <input
+              ref={takePhotoFallbackInputRef}
+              type="file"
+              accept="image/*"
+              capture="user"
+              onChange={handleProfilePhotoChange}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
           </div>
+          {profilePhotoError ? (
+            <div className="mt-3">
+              <ErrorMessage message={profilePhotoError} />
+            </div>
+          ) : null}
         </div>
       </section>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <section className={CARD}>
-          <h2 className="text-base font-semibold">Profile details</h2>
-          <p className="mt-1 text-sm text-muted">
-            Your name, contact, and cleaner profile information.
-          </p>
+          <div className="flex items-center gap-3">
+            <div className={SECTION_ICON}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-4 w-4 text-teal dark:text-teal-bright"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Personal details
+            </h2>
+          </div>
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <label className="block">
@@ -512,8 +545,24 @@ export default function CleanerSettingsView() {
         </section>
 
         <section className={CARD}>
-          <h2 className="text-base font-semibold">Security</h2>
-          <p className="mt-1 text-sm text-muted">
+          <div className="flex items-center gap-3">
+            <div className={SECTION_ICON}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4 text-teal dark:text-teal-bright"
+              >
+                <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+              </svg>
+            </div>
+            <h2 className="text-sm font-semibold text-foreground">Security</h2>
+          </div>
+          <p className="mt-3 text-sm text-muted">
             Change your password. Leave blank to keep the current one.
           </p>
           <label className="mt-5 block max-w-sm">
@@ -541,9 +590,28 @@ export default function CleanerSettingsView() {
 
       {cleanerProfile ? (
         <section className={CARD}>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className={SECTION_ICON}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4 text-teal dark:text-teal-bright"
+              >
+                <rect width="20" height="14" x="2" y="5" rx="2" />
+                <path d="M2 10h20" />
+              </svg>
+            </div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Stripe payouts
+            </h2>
+          </div>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-semibold">Stripe payouts</h2>
               <p className="mt-1 text-sm text-muted">
                 {stripeState === "ready"
                   ? "Stripe is set up and ready to receive payouts."
