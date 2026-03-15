@@ -10,13 +10,17 @@ const completeProfile: OnboardingProfile = {
   phone: "+15555550123",
 };
 
-function renderSidebar(profile: OnboardingProfile = completeProfile) {
+function renderSidebar(
+  profile: OnboardingProfile = completeProfile,
+  options?: { showGuidedField?: boolean },
+) {
   const onSubmitAccount = vi.fn();
   const rendered = render(
     <ProfileSidebar
       profile={profile}
       isSubmitting={false}
       onSubmitAccount={onSubmitAccount}
+      showGuidedField={options?.showGuidedField}
     />,
   );
   return { onSubmitAccount, ...rendered };
@@ -27,7 +31,7 @@ test("keeps create account disabled until required profile fields are complete",
 
   const createButton = screen.getByRole("button", { name: /Create account/i });
   expect(createButton).toBeDisabled();
-  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument();
 
   rerender(
     <ProfileSidebar
@@ -40,6 +44,12 @@ test("keeps create account disabled until required profile fields are complete",
   await waitFor(() => {
     expect(createButton).toBeEnabled();
   });
+});
+
+test("reveals the first field when guided onboarding starts", () => {
+  renderSidebar({}, { showGuidedField: true });
+
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 });
 
 test("shows the next missing required field for immediate feedback", async () => {

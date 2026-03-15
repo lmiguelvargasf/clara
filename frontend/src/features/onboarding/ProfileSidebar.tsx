@@ -21,6 +21,7 @@ type ProfileSidebarProps = {
     passwordConfirmation: string,
     profilePatch: OnboardingProfile,
   ) => void;
+  showGuidedField?: boolean;
 };
 
 const requiredFields: Array<keyof OnboardingProfile> = [
@@ -61,6 +62,7 @@ export default function ProfileSidebar({
   profile,
   isSubmitting,
   onSubmitAccount,
+  showGuidedField = false,
 }: ProfileSidebarProps) {
   const [draftProfile, setDraftProfile] = useState<OnboardingProfile>({});
   const [dirtyFields, setDirtyFields] = useState<
@@ -136,18 +138,19 @@ export default function ProfileSidebar({
   const completedFieldCount =
     requiredFields.length - missingRequiredFields.length;
   const nextMissingRequiredField = missingRequiredFields[0];
+  const hasAnyFilledField = fieldConfigs.some((field) => {
+    const value = draftProfile[field.key];
+    return !!value && !!value.trim();
+  });
+  const shouldShowNextRequiredField = showGuidedField || hasAnyFilledField;
 
   const visibleFields = fieldConfigs.filter(
     (f) =>
       revealedFields.has(f.key) ||
       dirtyFields[f.key] ||
       (draftProfile[f.key] && draftProfile[f.key]?.trim()) ||
-      f.key === nextMissingRequiredField,
+      (f.key === nextMissingRequiredField && shouldShowNextRequiredField),
   );
-  const hasAnyFilledField = fieldConfigs.some((field) => {
-    const value = draftProfile[field.key];
-    return !!value && !!value.trim();
-  });
   const hasHiddenFields = visibleFields.length < fieldConfigs.length;
 
   const handleFillManually = () => {

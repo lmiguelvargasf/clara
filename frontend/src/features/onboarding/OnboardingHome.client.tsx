@@ -102,6 +102,9 @@ export default function OnboardingHome() {
 
   const shouldShowProfileDot =
     mobileTab !== "profile" && status !== "connecting";
+  const hasAssistantStarted = messages.some(
+    (message) => message.sender === "assistant",
+  );
 
   if (redirectingCleaner) {
     return (
@@ -315,6 +318,7 @@ export default function OnboardingHome() {
                     profile={profile}
                     isSubmitting={isSubmitting}
                     onSubmitAccount={submitAccount}
+                    showGuidedField={hasAssistantStarted}
                   />
                 </div>
               </div>

@@ -47,11 +47,16 @@ const mockedGetStoredUserType = vi.mocked(getStoredUserType);
 const mockedRestGetMe = vi.mocked(restGetMe);
 
 function buildUseOnboardingLiveState(overrides?: {
+  messages?: Array<{
+    id: string;
+    sender: "assistant" | "user";
+    text: string;
+  }>;
   profile?: OnboardingProfile;
   status?: string;
 }) {
   return {
-    messages: [],
+    messages: overrides?.messages ?? [],
     profile: overrides?.profile ?? {},
     status: overrides?.status ?? "ready",
     errorMessage: null,
@@ -87,7 +92,27 @@ test("renders onboarding layout and supports mobile tab switching", () => {
   expect(talkTab.className).toContain("from-teal-light");
   fireEvent.click(profileTab);
   expect(profileTab.className).toContain("from-teal-light");
+  expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument();
 }, 10000);
+
+test("reveals the first field after Clara asks the first question", () => {
+  mockedUseOnboardingLive.mockReturnValue(
+    buildUseOnboardingLiveState({
+      messages: [
+        {
+          id: "assistant-1",
+          sender: "assistant",
+          text: "Hi, I'm Clara. What's your first name?",
+        },
+      ],
+    }),
+  );
+
+  render(<OnboardingHome />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+});
 
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
