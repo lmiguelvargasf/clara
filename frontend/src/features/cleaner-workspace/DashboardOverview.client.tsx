@@ -1,20 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import { redirectToUrl } from "@/lib/browserRedirect";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
 import {
   hasUnlockedCleanerProfile,
   type RestAssignedBooking,
   type RestAvailabilityDisplayDay,
   type RestCleanerProfileSummary,
+  type RestConnectAccountStatus,
+  type RestConnectPayoutStatus,
+  restCreateConnectOnboardingLink,
   restGetAssignedBookings,
   restGetAvailabilityDisplay,
   restGetMe,
   restGetMyWeeklyAvailability,
+  restRefreshConnectAccountStatus,
   type User,
 } from "@/lib/restClient";
 
@@ -44,13 +50,113 @@ function getTodayDateString(): string {
   }).format(new Date());
 }
 
+function getFallbackPayoutStatus(
+  cleanerProfile: RestCleanerProfileSummary | null | undefined,
+): RestConnectPayoutStatus | null {
+  if (!cleanerProfile) return null;
+  if (getStripeReady(cleanerProfile)) return "ready";
+  if (cleanerProfile.stripe_account_id) return "action_required";
+  return "not_started";
+}
+
+function getPayoutStatusCopy(
+  payoutStatus: RestConnectPayoutStatus,
+  {
+    hasStripeReturnNotice,
+  }: {
+    hasStripeReturnNotice: boolean;
+  },
+): {
+  eyebrow: string;
+  title: string;
+  body: string;
+  actionLabel: string | null;
+  actionHref: string | null;
+  showPrimaryAction: boolean;
+  toneClasses: string;
+} {
+  switch (payoutStatus) {
+    case "ready":
+      return {
+        eyebrow: "Payouts ready",
+        title: "Stripe payouts are active",
+        body: "Your payout account is ready. Clara can release payouts after completed bookings.",
+        actionLabel: "Open payout settings",
+        actionHref: "/cleaner/settings",
+        showPrimaryAction: false,
+        toneClasses:
+          "border-teal/20 bg-teal/5 dark:border-teal-bright/20 dark:bg-teal-bright/5",
+      };
+    case "under_review":
+      return {
+        eyebrow: "Under review",
+        title: "Stripe is reviewing your payout details",
+        body: hasStripeReturnNotice
+          ? "Thanks, your details were submitted. Stripe is reviewing them now. No action is needed right now."
+          : "Stripe is reviewing your payout details. No action is needed right now. We'll update your payout status automatically once the review is complete.",
+        actionLabel: "View payout settings",
+        actionHref: "/cleaner/settings",
+        showPrimaryAction: false,
+        toneClasses:
+          "border-teal/20 bg-surface-alt/80 dark:border-teal-bright/20 dark:bg-surface-alt/70",
+      };
+    case "restricted":
+      return {
+        eyebrow: "Payouts paused",
+        title: "Stripe has paused this payout account",
+        body: "No need to keep resubmitting details. Review the latest payout status in settings and contact support if Stripe continues to block payouts.",
+        actionLabel: "Open payout settings",
+        actionHref: "/cleaner/settings",
+        showPrimaryAction: false,
+        toneClasses:
+          "border-rose-200 bg-rose-50 dark:border-rose-500/20 dark:bg-rose-950/20",
+      };
+    case "action_required":
+      return {
+        eyebrow: "Action required",
+        title: hasStripeReturnNotice
+          ? "Stripe still needs a few more details"
+          : "Your payouts need one more step",
+        body: hasStripeReturnNotice
+          ? "You're close. Stripe still needs a few more details before payouts can be enabled."
+          : "Finish the missing Stripe requirements so Clara can release payouts for completed jobs.",
+        actionLabel: "Continue Stripe setup",
+        actionHref: null,
+        showPrimaryAction: true,
+        toneClasses:
+          "border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-950/20",
+      };
+    case "not_started":
+      return {
+        eyebrow: "Payout setup",
+        title: "Finish your Stripe payout setup",
+        body: "Set up Stripe Connect so Clara can pay out your completed jobs.",
+        actionLabel: "Complete Stripe setup",
+        actionHref: null,
+        showPrimaryAction: true,
+        toneClasses:
+          "border-teal/20 bg-teal/5 dark:border-teal-bright/20 dark:bg-teal-bright/5",
+      };
+  }
+}
+
 export default function DashboardOverview() {
   const { isReady, userId } = useAuthSession();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<User | null>(null);
   const [bookings, setBookings] = useState<RestAssignedBooking[]>([]);
   const [weeklyHours, setWeeklyHours] = useState<number>(0);
   const [displayDays, setDisplayDays] = useState<RestAvailabilityDisplayDay[]>(
     [],
+  );
+  const [connectAccountStatus, setConnectAccountStatus] =
+    useState<RestConnectAccountStatus | null>(null);
+  const [payoutStatusError, setPayoutStatusError] = useState<string | null>(
+    null,
+  );
+  const [payoutActionLoading, setPayoutActionLoading] = useState(false);
+  const [payoutActionError, setPayoutActionError] = useState<string | null>(
+    null,
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,26 +167,59 @@ export default function DashboardOverview() {
     let active = true;
     setLoading(true);
     setError(null);
+    setPayoutStatusError(null);
 
     (async () => {
       try {
         const me = await restGetMe();
         if (!active) return;
-        setUser(me);
 
         const cleanerProfile = me.cleaner_profile;
-        if (!cleanerProfile || !hasUnlockedCleanerProfile(me)) return;
+        if (!cleanerProfile || !hasUnlockedCleanerProfile(me)) {
+          setUser(me);
+          return;
+        }
 
         const weekRange = buildCurrentWeekRange();
-        const [assigned, weekly, display] = await Promise.all([
-          cleanerProfile.background_check_status === "verified"
-            ? restGetAssignedBookings()
-            : Promise.resolve([]),
-          restGetMyWeeklyAvailability(),
-          restGetAvailabilityDisplay(cleanerProfile.id, weekRange),
-        ]);
+        const connectStatusPromise =
+          cleanerProfile.stripe_account_id && !getStripeReady(cleanerProfile)
+            ? restRefreshConnectAccountStatus()
+                .then((status) => ({ status, errorMessage: null }))
+                .catch(() => ({
+                  status: null,
+                  errorMessage: "Unable to refresh your payout status.",
+                }))
+            : Promise.resolve({
+                status: null,
+                errorMessage: null,
+              });
+        const [assigned, weekly, display, payoutStatusResult] =
+          await Promise.all([
+            cleanerProfile.background_check_status === "verified"
+              ? restGetAssignedBookings()
+              : Promise.resolve([]),
+            restGetMyWeeklyAvailability(),
+            restGetAvailabilityDisplay(cleanerProfile.id, weekRange),
+            connectStatusPromise,
+          ]);
 
         if (!active) return;
+        if (payoutStatusResult.status) {
+          setConnectAccountStatus(payoutStatusResult.status);
+          setUser({
+            ...me,
+            cleaner_profile: {
+              ...cleanerProfile,
+              stripe_account_id: payoutStatusResult.status.stripe_account_id,
+              stripe_charges_enabled: payoutStatusResult.status.charges_enabled,
+              stripe_payouts_enabled: payoutStatusResult.status.payouts_enabled,
+            },
+          });
+        } else {
+          setConnectAccountStatus(null);
+          setUser(me);
+        }
+        setPayoutStatusError(payoutStatusResult.errorMessage);
         setBookings(assigned);
         setDisplayDays(display.schedule);
 
@@ -108,6 +247,38 @@ export default function DashboardOverview() {
       active = false;
     };
   }, [isReady, userId]);
+
+  const handlePayoutAction = async () => {
+    if (!user?.cleaner_profile) return;
+
+    const payoutStatus =
+      connectAccountStatus?.payout_status ??
+      getFallbackPayoutStatus(user.cleaner_profile);
+    if (payoutStatus === "not_started") {
+      redirectToUrl("/cleaner/onboarding");
+      return;
+    }
+    if (payoutStatus !== "action_required") {
+      return;
+    }
+
+    setPayoutActionLoading(true);
+    setPayoutActionError(null);
+    try {
+      const result = await restCreateConnectOnboardingLink({
+        returnPath: "/cleaner/dashboard",
+      });
+      redirectToUrl(result.url);
+    } catch (err: unknown) {
+      setPayoutActionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to open Stripe payout setup.",
+      );
+    } finally {
+      setPayoutActionLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -144,11 +315,23 @@ export default function DashboardOverview() {
   const payoutCurrency =
     confirmedBookings[0]?.currency ?? cleanerProfile?.currency ?? "USD";
   const stripeReady = cleanerProfile ? getStripeReady(cleanerProfile) : false;
+  const stripeStatusParam = searchParams.get("stripe");
+  const hasStripeReturnNotice =
+    stripeStatusParam === "return" || stripeStatusParam === "refresh";
+  const payoutStatus =
+    connectAccountStatus?.payout_status ??
+    getFallbackPayoutStatus(cleanerProfile);
+  const payoutBannerCopy =
+    payoutStatus == null
+      ? null
+      : getPayoutStatusCopy(payoutStatus, { hasStripeReturnNotice });
+  const shouldShowPayoutBanner =
+    payoutBannerCopy != null &&
+    (payoutStatus !== "ready" || hasStripeReturnNotice);
   const missingItems: string[] = [];
   if (!user.profile_picture_url) missingItems.push("profile photo");
   if (!user.bio) missingItems.push("bio");
   if (!cleanerProfile?.hourly_rate_cents) missingItems.push("hourly rate");
-  if (!stripeReady) missingItems.push("Stripe payouts");
 
   return (
     <div className="space-y-6">
@@ -172,13 +355,25 @@ export default function DashboardOverview() {
         </div>
         <div className={CARD}>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-            Pending payout
+            {stripeReady ? "Pending payout" : "Payout status"}
           </p>
-          <p className="mt-2 text-3xl font-semibold tracking-tight">
-            {totalPayout > 0
-              ? formatCurrency(totalPayout, payoutCurrency)
-              : formatCurrency(0, payoutCurrency)}
-          </p>
+          {stripeReady ? (
+            <p className="mt-2 text-3xl font-semibold tracking-tight">
+              {totalPayout > 0
+                ? formatCurrency(totalPayout, payoutCurrency)
+                : formatCurrency(0, payoutCurrency)}
+            </p>
+          ) : (
+            <p className="mt-2 text-lg font-semibold tracking-tight">
+              {payoutStatus === "under_review"
+                ? "Under review"
+                : payoutStatus === "restricted"
+                  ? "Paused"
+                  : payoutStatus === "action_required"
+                    ? "Needs action"
+                    : "Not started"}
+            </p>
+          )}
         </div>
         <div className={CARD}>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
@@ -189,6 +384,60 @@ export default function DashboardOverview() {
           </p>
         </div>
       </div>
+
+      {shouldShowPayoutBanner && payoutBannerCopy ? (
+        <section
+          aria-live="polite"
+          className={`rounded-2xl border p-5 sm:p-6 ${payoutBannerCopy.toneClasses}`}
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-3xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
+                {payoutBannerCopy.eyebrow}
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+                {payoutBannerCopy.title}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                {payoutBannerCopy.body}
+              </p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:items-center lg:justify-end">
+              {payoutBannerCopy.showPrimaryAction ? (
+                <button
+                  type="button"
+                  onClick={handlePayoutAction}
+                  disabled={payoutActionLoading}
+                  className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {payoutActionLoading
+                    ? "Opening Stripe..."
+                    : payoutBannerCopy.actionLabel}
+                </button>
+              ) : payoutBannerCopy.actionHref &&
+                payoutBannerCopy.actionLabel ? (
+                <Link
+                  href={payoutBannerCopy.actionHref}
+                  className="inline-flex justify-center rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-foreground transition hover:border-teal/40 hover:text-teal dark:bg-surface-alt/70 dark:hover:text-teal-bright"
+                >
+                  {payoutBannerCopy.actionLabel}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+
+          {payoutStatusError ? (
+            <div className="mt-4">
+              <ErrorMessage message={payoutStatusError} />
+            </div>
+          ) : null}
+          {payoutActionError ? (
+            <div className="mt-4">
+              <ErrorMessage message={payoutActionError} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {missingItems.length > 0 ? (
         <div className="rounded-2xl border border-teal/20 bg-teal/5 p-5 dark:border-teal-bright/20 dark:bg-teal-bright/5">

@@ -394,6 +394,8 @@ test("redirects cleaners with a saved rate back to the profile even if Stripe is
     stripe_account_id: "acct_123",
     charges_enabled: false,
     payouts_enabled: false,
+    payout_status: "under_review",
+    disabled_reason: "requirements.pending_verification",
   });
 
   render(<CleanerSetupOnboarding />);
@@ -429,6 +431,8 @@ test("refreshes Stripe status and redirects to the profile once payouts are read
     stripe_account_id: "acct_123",
     charges_enabled: true,
     payouts_enabled: true,
+    payout_status: "ready",
+    disabled_reason: null,
   });
 
   render(<CleanerSetupOnboarding />);

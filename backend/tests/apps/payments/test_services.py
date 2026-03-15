@@ -11,6 +11,7 @@ from backend.apps.bookings.models import BookingModel, BookingSlotModel, Booking
 from backend.apps.payments.models import PaymentModel, PaymentStatus, StripeEventModel
 from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
 from backend.apps.payments.services import (
+    ConnectAccountStatus,
     ConnectOnboardingPrefill,
     PaymentAccessError,
     PaymentService,
@@ -64,6 +65,8 @@ class _StubConnectStripeService(StripeService):
         self.payouts_enabled_to_return = False
         self.charges_enabled_from_retrieve = False
         self.payouts_enabled_from_retrieve = False
+        self.payout_status_from_retrieve = "action_required"
+        self.disabled_reason_from_retrieve: str | None = None
 
     async def ensure_connected_account(
         self,
@@ -94,11 +97,14 @@ class _StubConnectStripeService(StripeService):
         self,
         *,
         account_id: str,
-    ) -> tuple[bool, bool]:
+    ) -> ConnectAccountStatus:
         self.last_retrieved_account_id = account_id
-        return (
-            self.charges_enabled_from_retrieve,
-            self.payouts_enabled_from_retrieve,
+        return ConnectAccountStatus(
+            stripe_account_id=account_id,
+            charges_enabled=self.charges_enabled_from_retrieve,
+            payouts_enabled=self.payouts_enabled_from_retrieve,
+            payout_status=self.payout_status_from_retrieve,
+            disabled_reason=self.disabled_reason_from_retrieve,
         )
 
     async def delete_connected_account(
@@ -577,17 +583,15 @@ async def test_refresh_connect_account_status_syncs_live_stripe_flags(
         stripe_service = _StubConnectStripeService()
         stripe_service.charges_enabled_from_retrieve = True
         stripe_service.payouts_enabled_from_retrieve = True
+        stripe_service.payout_status_from_retrieve = "ready"
         service = PaymentService(session, stripe_service=stripe_service)
 
-        (
-            stripe_account_id,
-            charges_enabled,
-            payouts_enabled,
-        ) = await service.refresh_connect_account_status(user=cleaner)
+        account_status = await service.refresh_connect_account_status(user=cleaner)
 
-        assert stripe_account_id == "acct_existing_123"
-        assert charges_enabled is True
-        assert payouts_enabled is True
+        assert account_status.stripe_account_id == "acct_existing_123"
+        assert account_status.charges_enabled is True
+        assert account_status.payouts_enabled is True
+        assert account_status.payout_status == "ready"
         assert stripe_service.last_retrieved_account_id == "acct_existing_123"
         await session.refresh(cleaner.cleaner_profile)
         assert cleaner.cleaner_profile.stripe_charges_enabled is True
@@ -721,6 +725,62 @@ async def test_create_account_link_rejects_unknown_return_paths() -> None:
             account_id="acct_test_123",
             return_path="/admin",
         )
+
+
+def test_pending_verification_maps_to_under_review() -> None:
+    account_status = StripeService._build_connect_account_status(
+        account_id="acct_test_123",
+        account={
+            "charges_enabled": False,
+            "payouts_enabled": False,
+            "requirements": {
+                "disabled_reason": "requirements.pending_verification",
+                "pending_verification": ["individual.verification.document"],
+                "currently_due": [],
+                "past_due": [],
+            },
+        },
+    )
+
+    assert account_status.payout_status == "under_review"
+    assert account_status.disabled_reason == "requirements.pending_verification"
+
+
+def test_build_connect_account_status_marks_missing_fields_as_action_required() -> None:
+    account_status = StripeService._build_connect_account_status(
+        account_id="acct_test_123",
+        account={
+            "charges_enabled": False,
+            "payouts_enabled": False,
+            "requirements": {
+                "currently_due": ["external_account"],
+                "past_due": [],
+                "pending_verification": [],
+            },
+        },
+    )
+
+    assert account_status.payout_status == "action_required"
+    assert account_status.disabled_reason is None
+
+
+def test_build_connect_account_status_marks_restricted_accounts_as_restricted() -> None:
+    account_status = StripeService._build_connect_account_status(
+        account_id="acct_test_123",
+        account={
+            "charges_enabled": False,
+            "payouts_enabled": False,
+            "requirements": {
+                "disabled_reason": "rejected.fraud",
+                "currently_due": [],
+                "past_due": [],
+                "pending_verification": [],
+            },
+        },
+    )
+
+    assert account_status.payout_status == "restricted"
+    assert account_status.disabled_reason == "rejected.fraud"
 
 
 def test_resolve_public_business_profile_url_rejects_localhost() -> None:

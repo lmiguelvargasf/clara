@@ -88,15 +88,15 @@ class PaymentController(Controller):
             stripe_service=self._build_stripe_service(),
         )
         try:
-            (
-                stripe_account_id,
-                charges_enabled,
-                payouts_enabled,
-            ) = await payment_service.refresh_connect_account_status(user=db_user)
+            account_status = await payment_service.refresh_connect_account_status(
+                user=db_user
+            )
             return ConnectAccountStatusResponse(
-                stripe_account_id=stripe_account_id,
-                charges_enabled=charges_enabled,
-                payouts_enabled=payouts_enabled,
+                stripe_account_id=account_status.stripe_account_id,
+                charges_enabled=account_status.charges_enabled,
+                payouts_enabled=account_status.payouts_enabled,
+                payout_status=account_status.payout_status,
+                disabled_reason=account_status.disabled_reason,
             )
         except PaymentAccessError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from None
