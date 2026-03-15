@@ -1,7 +1,7 @@
 export function normalizeUSPhoneInput(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   const normalized =
-    digits.length > 10 && digits.startsWith("1") ? digits.slice(1) : digits;
+    digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
   return normalized.slice(0, 10);
 }
 
