@@ -58,7 +58,7 @@ export default function DangerZoneCard({
         type="button"
         onClick={onAction}
         disabled={isBusy}
-        className="mt-4 inline-flex justify-center rounded-xl border border-border px-5 py-2.5 text-sm font-medium text-red-600 transition hover:border-red-300 hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/20"
+        className="mt-4 inline-flex justify-center rounded-xl border border-border px-5 py-2.5 text-sm font-medium text-red-600 transition hover:border-red-300 hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 dark:hover:border-red-400/50 dark:hover:text-red-300"
       >
         {isBusy ? busyLabel : buttonLabel}
       </button>
