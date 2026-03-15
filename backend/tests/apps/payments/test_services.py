@@ -1,4 +1,5 @@
 import datetime
+import logging
 from typing import cast
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.apps.bookings.models import BookingModel, BookingSlotModel, BookingStatus
 from backend.apps.payments.models import PaymentModel, PaymentStatus, StripeEventModel
+from backend.apps.payments.notifications import BookingNotificationService
 from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
 from backend.apps.payments.services import (
     ConnectAccountStatus,
@@ -30,6 +32,8 @@ from backend.apps.users.models import (
     UserType,
 )
 from backend.config.base import settings
+
+_TEST_RESEND_SEND_FAILED = "Resend send failed."
 
 
 class _StubStripeService(StripeService):
@@ -181,6 +185,38 @@ class _StubCheckoutStripeService(StripeService):
         )
 
 
+class _CapturingBookingNotificationService(BookingNotificationService):
+    def __init__(
+        self,
+        *,
+        api_key: str | None = "re_test_123",
+        from_email: str | None = "Clara <onboarding@resend.dev>",
+        fail_on_idempotency_key: str | None = None,
+    ) -> None:
+        super().__init__(api_key=api_key, from_email=from_email)
+        self.sent_messages: list[dict[str, str]] = []
+        self.fail_on_idempotency_key = fail_on_idempotency_key
+        self.failed_keys: set[str] = set()
+
+    def _send_email_message(self, message) -> None:
+        self.sent_messages.append(
+            {
+                "recipient_email": message.recipient_email,
+                "subject": message.subject,
+                "html_body": message.html_body,
+                "text_body": message.text_body,
+                "idempotency_key": message.idempotency_key,
+            }
+        )
+        if (
+            self.fail_on_idempotency_key is not None
+            and message.idempotency_key == self.fail_on_idempotency_key
+            and message.idempotency_key not in self.failed_keys
+        ):
+            self.failed_keys.add(message.idempotency_key)
+            raise RuntimeError(_TEST_RESEND_SEND_FAILED)
+
+
 def _future_service_date() -> datetime.date:
     return datetime.datetime.now(datetime.UTC).date() + datetime.timedelta(days=7)
 
@@ -329,9 +365,17 @@ async def _create_booking_with_payment(
 
 
 @pytest.mark.asyncio
-async def test_checkout_session_completed_confirms_booking(db_sessionmaker) -> None:
+async def test_checkout_session_completed_confirms_booking_and_sends_notifications(
+    db_sessionmaker,
+) -> None:
     async with db_sessionmaker() as session:
         booking, payment, _cleaner_profile = await _create_booking_with_payment(session)
+        booking.address_instructions = "Ring the side doorbell."
+        booking.notes = "Please focus on the kitchen and bathrooms."
+        booking.mission_brief = "Bring supplies for a deeper clean."
+        await session.commit()
+
+        notification_service = _CapturingBookingNotificationService()
         service = PaymentService(
             session,
             stripe_service=_StubStripeService(
@@ -348,6 +392,7 @@ async def test_checkout_session_completed_confirms_booking(db_sessionmaker) -> N
                     },
                 }
             ),
+            notification_service=notification_service,
         )
 
         await service.handle_platform_webhook(payload=b"{}", signature="sig_test")
@@ -357,6 +402,169 @@ async def test_checkout_session_completed_confirms_booking(db_sessionmaker) -> N
         assert booking.status is BookingStatus.CONFIRMED
         assert payment.status is PaymentStatus.SUCCEEDED
         assert payment.paid_at is not None
+        assert len(notification_service.sent_messages) == 2
+
+        customer_message = next(
+            message
+            for message in notification_service.sent_messages
+            if message["recipient_email"] == "customer@example.com"
+        )
+        cleaner_message = next(
+            message
+            for message in notification_service.sent_messages
+            if message["recipient_email"] == "cleaner@example.com"
+        )
+        customer_detail_url = (
+            f"{settings.frontend_base_url.rstrip('/')}/bookings/{booking.id}"
+        )
+        cleaner_detail_url = (
+            f"{settings.frontend_base_url.rstrip('/')}/bookings/assigned/{booking.id}"
+        )
+
+        assert customer_message["subject"] == "Your Clara cleaning is confirmed"
+        assert customer_message["idempotency_key"] == (
+            f"booking-confirmed/{booking.id}/customer"
+        )
+        assert customer_detail_url in customer_message["html_body"]
+        assert customer_detail_url in customer_message["text_body"]
+        assert "Casey Cleaner" in customer_message["text_body"]
+        assert "$150.00" in customer_message["text_body"]
+
+        assert cleaner_message["subject"] == "You have a new Clara booking"
+        assert cleaner_message["idempotency_key"] == (
+            f"booking-confirmed/{booking.id}/cleaner"
+        )
+        assert cleaner_detail_url in cleaner_message["html_body"]
+        assert cleaner_detail_url in cleaner_message["text_body"]
+        assert "Customer User" in cleaner_message["text_body"]
+        assert "$120.00" in cleaner_message["text_body"]
+
+
+@pytest.mark.asyncio
+async def test_checkout_session_completed_skips_notifications_when_resend_missing(
+    db_sessionmaker, monkeypatch, caplog
+) -> None:
+    monkeypatch.setattr(settings, "resend_api_key", None)
+    monkeypatch.setattr(settings, "resend_from_email", None)
+
+    async with db_sessionmaker() as session:
+        booking, payment, _cleaner_profile = await _create_booking_with_payment(session)
+        notification_service = _CapturingBookingNotificationService(
+            api_key=None,
+            from_email=None,
+        )
+        service = PaymentService(
+            session,
+            stripe_service=_StubStripeService(
+                {
+                    "id": "evt_checkout_completed_missing_resend",
+                    "type": "checkout.session.completed",
+                    "account": None,
+                    "livemode": False,
+                    "data": {
+                        "object": {
+                            "id": "cs_test_123",
+                            "payment_intent": "pi_test_123",
+                        }
+                    },
+                }
+            ),
+            notification_service=notification_service,
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await service.handle_platform_webhook(payload=b"{}", signature="sig_test")
+
+        await session.refresh(booking)
+        await session.refresh(payment)
+        event = await session.scalar(
+            select(StripeEventModel).where(
+                StripeEventModel.stripe_event_id
+                == "evt_checkout_completed_missing_resend"
+            )
+        )
+        assert booking.status is BookingStatus.CONFIRMED
+        assert payment.status is PaymentStatus.SUCCEEDED
+        assert notification_service.sent_messages == []
+        assert event is not None
+        assert event.processed_at is not None
+        assert event.processing_error is None
+        assert "Resend is not configured" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_checkout_session_completed_retries_notifications_and_keeps_paid_at(
+    db_sessionmaker,
+) -> None:
+    async with db_sessionmaker() as session:
+        booking, payment, _cleaner_profile = await _create_booking_with_payment(session)
+        failure_key = f"booking-confirmed/{booking.id}/cleaner"
+        notification_service = _CapturingBookingNotificationService(
+            fail_on_idempotency_key=failure_key
+        )
+        service = PaymentService(
+            session,
+            stripe_service=_StubStripeService(
+                {
+                    "id": "evt_checkout_completed_retry",
+                    "type": "checkout.session.completed",
+                    "account": None,
+                    "livemode": False,
+                    "data": {
+                        "object": {
+                            "id": "cs_test_123",
+                            "payment_intent": "pi_test_123",
+                        }
+                    },
+                }
+            ),
+            notification_service=notification_service,
+        )
+
+        with pytest.raises(RuntimeError, match=_TEST_RESEND_SEND_FAILED):
+            await service.handle_platform_webhook(payload=b"{}", signature="sig_test")
+
+        await session.refresh(booking)
+        await session.refresh(payment)
+        event = await session.scalar(
+            select(StripeEventModel).where(
+                StripeEventModel.stripe_event_id == "evt_checkout_completed_retry"
+            )
+        )
+        assert booking.status is BookingStatus.CONFIRMED
+        assert payment.status is PaymentStatus.SUCCEEDED
+        assert payment.paid_at is not None
+        original_paid_at = payment.paid_at
+        assert event is not None
+        assert event.processed_at is None
+        assert event.processing_error == _TEST_RESEND_SEND_FAILED
+
+        await service.handle_platform_webhook(payload=b"{}", signature="sig_test")
+
+        await session.refresh(payment)
+        await session.refresh(event)
+        assert payment.paid_at == original_paid_at
+        assert event.processed_at is not None
+        assert event.processing_error is None
+
+        customer_messages = [
+            message
+            for message in notification_service.sent_messages
+            if message["recipient_email"] == "customer@example.com"
+        ]
+        cleaner_messages = [
+            message
+            for message in notification_service.sent_messages
+            if message["recipient_email"] == "cleaner@example.com"
+        ]
+        assert len(customer_messages) == 2
+        assert len(cleaner_messages) == 2
+        assert {message["idempotency_key"] for message in customer_messages} == {
+            f"booking-confirmed/{booking.id}/customer"
+        }
+        assert {message["idempotency_key"] for message in cleaner_messages} == {
+            f"booking-confirmed/{booking.id}/cleaner"
+        }
 
 
 @pytest.mark.asyncio

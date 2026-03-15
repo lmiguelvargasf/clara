@@ -59,6 +59,7 @@ module "secrets" {
     jwt_secret             = var.jwt_secret_id
     admin_session          = var.admin_session_secret_id
     gemini_api_key         = var.gemini_api_key_secret_id
+    resend_api_key         = var.resend_api_key_secret_id
     stripe_secret_key      = var.stripe_secret_key_secret_id
     stripe_webhook         = var.stripe_webhook_secret_id
     stripe_connect_webhook = var.stripe_connect_webhook_secret_id
@@ -203,6 +204,11 @@ module "compute_vm" {
   jwt_secret_id               = module.secrets.secret_ids["jwt_secret"]
   admin_session_secret_id     = module.secrets.secret_ids["admin_session"]
   gemini_api_key_secret_id    = module.secrets.secret_ids["gemini_api_key"]
+  resend_api_key_secret_id = lookup(
+    module.secrets.secret_ids,
+    "resend_api_key",
+    var.resend_api_key_secret_id,
+  )
   stripe_secret_key_secret_id = lookup(
     module.secrets.secret_ids,
     "stripe_secret_key",
@@ -220,6 +226,7 @@ module "compute_vm" {
   )
   cleaner_onboarding_upload_bucket = google_storage_bucket.cleaner_onboarding_uploads.name
   frontend_base_url                = var.frontend_base_url
+  resend_from_email                = var.resend_from_email
 
   cors_allow_origins_json = jsonencode(var.cors_allow_origins)
   celery_broker_url       = var.celery_broker_url

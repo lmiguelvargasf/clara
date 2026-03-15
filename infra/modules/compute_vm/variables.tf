@@ -154,6 +154,11 @@ variable "gemini_api_key_secret_id" {
   type        = string
 }
 
+variable "resend_api_key_secret_id" {
+  description = "Secret Manager secret ID for the Resend API key."
+  type        = string
+}
+
 variable "stripe_secret_key_secret_id" {
   description = "Secret Manager secret ID for the Stripe secret key."
   type        = string
@@ -176,6 +181,11 @@ variable "cleaner_onboarding_upload_bucket" {
 
 variable "frontend_base_url" {
   description = "Public frontend base URL used for backend-generated redirects."
+  type        = string
+}
+
+variable "resend_from_email" {
+  description = "Sender identity used for Resend booking emails."
   type        = string
 }
 
