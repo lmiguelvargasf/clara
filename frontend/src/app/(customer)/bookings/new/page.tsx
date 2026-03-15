@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -1263,7 +1264,7 @@ export default function NewBookingPage() {
                     </p>
                   </div>
                   <div
-                    className="inline-flex w-full rounded-full border border-border bg-surface-alt/90 p-1 sm:w-auto"
+                    className="inline-flex w-full border-b border-border sm:w-auto"
                     role="tablist"
                     aria-label="Booking flow modes"
                   >
@@ -1274,13 +1275,24 @@ export default function NewBookingPage() {
                       aria-selected={isAssistantFlowActive}
                       aria-controls="booking-flow-panel-assistant"
                       onClick={() => setBookingFlowMode("assistant")}
-                      className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold transition sm:flex-none ${
+                      className={`relative px-5 py-3 text-sm font-semibold transition ${
                         isAssistantFlowActive
-                          ? "bg-surface text-foreground shadow-[0_12px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.2)]"
+                          ? "text-foreground"
                           : "text-muted hover:text-foreground"
                       }`}
                     >
                       Assistant
+                      {isAssistantFlowActive ? (
+                        <motion.span
+                          layoutId="booking-tab-indicator"
+                          className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-teal dark:bg-teal-bright"
+                          transition={{
+                            type: "spring",
+                            stiffness: 400,
+                            damping: 30,
+                          }}
+                        />
+                      ) : null}
                     </button>
                     <button
                       id="booking-flow-tab-form"
@@ -1289,13 +1301,24 @@ export default function NewBookingPage() {
                       aria-selected={!isAssistantFlowActive}
                       aria-controls="booking-flow-panel-form"
                       onClick={() => setBookingFlowMode("form")}
-                      className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold transition sm:flex-none ${
+                      className={`relative px-5 py-3 text-sm font-semibold transition ${
                         !isAssistantFlowActive
-                          ? "bg-surface text-foreground shadow-[0_12px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.2)]"
+                          ? "text-foreground"
                           : "text-muted hover:text-foreground"
                       }`}
                     >
                       Manual form
+                      {!isAssistantFlowActive ? (
+                        <motion.span
+                          layoutId="booking-tab-indicator"
+                          className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-teal dark:bg-teal-bright"
+                          transition={{
+                            type: "spring",
+                            stiffness: 400,
+                            damping: 30,
+                          }}
+                        />
+                      ) : null}
                     </button>
                   </div>
                 </div>
@@ -1879,50 +1902,50 @@ export default function NewBookingPage() {
         </div>
 
         <aside className="space-y-5">
-          <section className="rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]">
+          <section className="rounded-2xl border border-border bg-surface/60 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.06)]">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
               Booking summary
             </p>
             <div className="mt-4 space-y-2.5">
-              <div className="rounded-xl border border-border bg-surface-alt/80 px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Cleaner
                 </p>
-                <p className="mt-1.5 text-sm text-foreground">
+                <p className="mt-1.5 text-sm font-medium text-foreground transition-colors duration-300">
                   {selectedCleaner
                     ? `${selectedCleaner.first_name} ${selectedCleaner.last_name}`
                     : "Choose a cleaner"}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-surface-alt/80 px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Visit window
                 </p>
-                <p className="mt-1.5 text-sm text-foreground">
+                <p className="mt-1.5 text-sm font-medium text-foreground transition-colors duration-300">
                   {selectedDay && startHour && endHour
                     ? `${formatDateLabel(selectedDay.date)} · ${formatHour(Number(startHour))} to ${formatHour(Number(endHour))}`
                     : "Choose a date and time"}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-surface-alt/80 px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              <div className="rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Service address
                 </p>
-                <p className="mt-1.5 whitespace-pre-line text-sm text-foreground">
+                <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-foreground transition-colors duration-300">
                   {selectedAddressSummary ||
                     "Choose a saved address or add a new one"}
                 </p>
               </div>
-              <div className="rounded-xl border border-border bg-surface-alt/80 px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              <div className="rounded-xl border border-teal/20 bg-linear-to-br from-teal-light/10 to-teal-bright/5 px-4 py-3 dark:border-teal-bright/15">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Total
                 </p>
-                <p className="mt-1.5 text-xl font-semibold tracking-tight text-foreground">
+                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground transition-colors duration-300">
                   {selectedCleaner && durationHours > 0
                     ? formatCurrency(grossAmountCents, selectedCleaner.currency)
                     : formatCurrency(0)}
                 </p>
-                <p className="mt-1 text-sm text-muted">
+                <p className="mt-1 text-xs text-muted">
                   {selectedCleaner
                     ? `${formatCurrency(selectedCleaner.hourly_rate_cents, selectedCleaner.currency)} per hour`
                     : "Cleaner rate appears here"}

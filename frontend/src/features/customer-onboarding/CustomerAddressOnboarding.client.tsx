@@ -1,5 +1,7 @@
 "use client";
 
+import confetti from "canvas-confetti";
+import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,13 +11,14 @@ import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import ThemeToggle from "@/features/onboarding/ThemeToggle";
+import { fadeUp } from "@/lib/motionVariants";
 import {
   type RestAddressLabel,
   restCreateMySavedAddress,
 } from "@/lib/restClient";
 
 const INPUT =
-  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30";
+  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30 focus:shadow-[0_0_0_4px_rgba(20,100,93,0.08)] dark:focus:shadow-[0_0_0_4px_rgba(45,212,191,0.08)]";
 const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
 
 type FormState = {
@@ -108,6 +111,14 @@ export default function CustomerAddressOnboarding() {
           : {}),
       });
 
+      confetti({
+        particleCount: 80,
+        spread: 60,
+        origin: { y: 0.7 },
+        colors: ["#0f766e", "#1d8f84", "#14b8a6", "#5eead4"],
+      });
+
+      await new Promise((r) => setTimeout(r, 600));
       router.replace("/bookings");
     } catch (err: unknown) {
       setErrorMessage(
@@ -138,8 +149,8 @@ export default function CustomerAddressOnboarding() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
-        <div className="absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-teal-glow opacity-30 blur-[120px]" />
-        <div className="absolute -bottom-20 right-1/3 h-56 w-56 rounded-full bg-teal-glow opacity-20 blur-[100px]" />
+        <div className="absolute -top-32 left-1/4 h-72 w-72 rounded-full bg-teal-glow opacity-30 blur-[120px] animate-[float_8s_ease-in-out_infinite]" />
+        <div className="absolute -bottom-20 right-1/3 h-56 w-56 rounded-full bg-teal-glow opacity-20 blur-[100px] animate-[float_10s_ease-in-out_1.5s_infinite]" />
       </div>
 
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
@@ -162,7 +173,22 @@ export default function CustomerAddressOnboarding() {
         <ThemeToggle />
       </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:px-6">
+      <motion.div
+        className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:px-6"
+        variants={fadeUp}
+        initial="hidden"
+        animate="visible"
+        transition={{ duration: 0.5, ease: "easeOut" }}
+      >
+        <div className="mb-6 flex justify-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted backdrop-blur">
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inset-0 animate-ping rounded-full bg-teal opacity-50 dark:bg-teal-bright" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-teal dark:bg-teal-bright" />
+            </span>
+            Quick setup
+          </span>
+        </div>
         <div className="text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
             Welcome to Clara
@@ -299,7 +325,7 @@ export default function CustomerAddressOnboarding() {
             You can add more addresses later from your profile.
           </p>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }

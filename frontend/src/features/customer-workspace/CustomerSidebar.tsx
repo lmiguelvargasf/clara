@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -111,7 +112,7 @@ export default function CustomerSidebar({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="group relative mt-1 mb-1 flex items-center gap-3 rounded-xl bg-teal/10 px-3 py-2.5 text-sm font-semibold text-teal transition hover:bg-teal/15 dark:text-teal-bright dark:hover:bg-teal/20"
+                  className="group relative mt-1 mb-1 flex items-center gap-3 rounded-xl bg-teal/10 px-3 py-2.5 text-sm font-semibold text-teal shadow-[0_0_20px_rgba(20,100,93,0.1)] transition-all duration-200 hover:bg-teal/15 hover:shadow-[0_0_28px_rgba(20,100,93,0.2)] dark:text-teal-bright dark:shadow-[0_0_20px_rgba(45,212,191,0.08)] dark:hover:bg-teal/20 dark:hover:shadow-[0_0_28px_rgba(45,212,191,0.15)]"
                 >
                   <span className="text-teal dark:text-teal-bright">
                     {item.icon}
@@ -132,7 +133,11 @@ export default function CustomerSidebar({
                 }`}
               >
                 {isActive ? (
-                  <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-teal dark:bg-teal-bright" />
+                  <motion.span
+                    layoutId="customer-nav-indicator"
+                    className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-teal dark:bg-teal-bright"
+                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                  />
                 ) : null}
                 <span
                   className={
@@ -158,10 +163,10 @@ export default function CustomerSidebar({
                 width={36}
                 height={36}
                 unoptimized
-                className="h-9 w-9 rounded-xl object-cover ring-1 ring-border"
+                className="h-9 w-9 rounded-xl object-cover ring-1 ring-border transition-shadow hover:ring-2 hover:ring-teal/30"
               />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-teal-light to-teal-bright text-xs font-semibold text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-teal-light to-teal-bright text-xs font-semibold text-white transition-shadow hover:ring-2 hover:ring-teal/30">
                 {displayName ? displayName.charAt(0).toUpperCase() : "?"}
               </div>
             )}

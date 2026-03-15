@@ -1,11 +1,13 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
+import { fadeIn } from "@/lib/motionVariants";
 import {
   restGetMe,
   restGetMySavedAddresses,
@@ -19,6 +21,59 @@ import CustomerSidebar from "./CustomerSidebar";
 type CustomerWorkspaceShellProps = {
   children: ReactNode;
 };
+
+function ShellSkeleton() {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-72 lg:flex-col lg:border-r lg:border-border lg:bg-surface">
+        <div className="flex h-full flex-col px-5 py-5">
+          <div className="flex items-center gap-2.5 px-2">
+            <div className="skeleton h-9 w-9 rounded-xl" />
+            <div className="skeleton h-5 w-16" />
+          </div>
+          <nav className="mt-8 flex flex-1 flex-col gap-2">
+            <div className="skeleton h-10 w-full rounded-xl" />
+            <div className="skeleton h-10 w-full rounded-xl" />
+            <div className="skeleton h-10 w-full rounded-xl" />
+          </nav>
+          <div className="border-t border-border pt-4">
+            <div className="flex items-center gap-3 px-2">
+              <div className="skeleton h-9 w-9 rounded-xl" />
+              <div className="skeleton h-4 w-24" />
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <header className="flex items-center justify-between border-b border-border bg-surface/80 px-4 py-3 backdrop-blur-xl lg:hidden">
+        <div className="skeleton h-9 w-9 rounded-full" />
+        <div className="flex items-center gap-2">
+          <div className="skeleton h-8 w-8 rounded-lg" />
+          <div className="skeleton h-5 w-12" />
+        </div>
+        <div className="skeleton h-9 w-9 rounded-full" />
+      </header>
+
+      <main className="lg:pl-72">
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <div className="skeleton h-3 w-24" />
+              <div className="skeleton h-8 w-56" />
+              <div className="skeleton h-4 w-80" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="skeleton h-24 rounded-2xl" />
+              <div className="skeleton h-24 rounded-2xl" />
+              <div className="skeleton h-24 rounded-2xl" />
+            </div>
+            <div className="skeleton h-64 rounded-2xl" />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
 
 export default function CustomerWorkspaceShell({
   children,
@@ -76,17 +131,7 @@ export default function CustomerWorkspaceShell({
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   if (!isReady || loading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div className="flex items-center gap-3">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
-          </span>
-          <p className="text-sm text-muted">Loading&hellip;</p>
-        </div>
-      </div>
-    );
+    return <ShellSkeleton />;
   }
 
   return (
@@ -96,11 +141,17 @@ export default function CustomerWorkspaceShell({
       <CustomerMobileHeader onMenuOpen={() => setDrawerOpen(true)} />
       <CustomerMobileDrawer open={drawerOpen} onClose={closeDrawer} />
 
-      <main className="lg:pl-72">
+      <motion.main
+        className="lg:pl-72"
+        variants={fadeIn}
+        initial="hidden"
+        animate="visible"
+        transition={{ duration: 0.3, ease: "easeOut" }}
+      >
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           {children}
         </div>
-      </main>
+      </motion.main>
     </div>
   );
 }

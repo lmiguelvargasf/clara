@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Image from "next/image";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import CustomerSavedAddressesSection from "@/features/addresses/CustomerSavedAdd
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { useProfilePicture } from "@/features/auth/useProfilePicture";
 import CustomerBookingsSection from "@/features/bookings/CustomerBookingsSection.client";
+import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import {
   clearStoredAuth,
   restGetMe,
@@ -27,7 +29,7 @@ const CARD =
   "rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur sm:p-6 dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
 const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
 const INPUT =
-  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30";
+  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30 focus:shadow-[0_0_0_4px_rgba(20,100,93,0.08)] dark:focus:shadow-[0_0_0_4px_rgba(45,212,191,0.08)]";
 
 type FormState = {
   email: string;
@@ -228,12 +230,29 @@ export default function ProfilePage() {
 
   if (!isReady || loading) {
     return (
-      <div className="flex items-center gap-3 py-12">
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
-        </span>
-        <p className="text-sm text-muted">Loading your profile&hellip;</p>
+      <div className="space-y-6">
+        <div className="flex items-start gap-5">
+          <div className="skeleton h-18 w-18 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-3 w-16" />
+            <div className="skeleton h-7 w-48" />
+            <div className="skeleton h-4 w-40" />
+          </div>
+        </div>
+        <div className={`${CARD} space-y-4`}>
+          <div className="skeleton h-3 w-24" />
+          <div className="skeleton h-6 w-48" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className="skeleton h-3 w-16" />
+              <div className="skeleton h-10 w-full rounded-xl" />
+            </div>
+            <div className="space-y-2">
+              <div className="skeleton h-3 w-16" />
+              <div className="skeleton h-10 w-full rounded-xl" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -249,7 +268,12 @@ export default function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      className="space-y-6"
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+    >
       {toast.message ? <Toast message={toast.message} tone="success" /> : null}
       <ConfirmDialog
         isOpen={showDeleteDialog}
@@ -273,7 +297,11 @@ export default function ProfilePage() {
         onCancel={() => setShowCamera(false)}
       />
 
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+      <motion.div
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        className="flex flex-col gap-5 sm:flex-row sm:items-start"
+      >
         {picSrc ? (
           <Image
             src={picSrc}
@@ -281,10 +309,10 @@ export default function ProfilePage() {
             width={72}
             height={72}
             unoptimized
-            className="h-18 w-18 rounded-2xl object-cover shadow-[0_14px_30px_rgba(15,118,110,0.15)]"
+            className="h-18 w-18 rounded-2xl object-cover shadow-[0_14px_30px_rgba(15,118,110,0.15)] transition-shadow hover:ring-2 hover:ring-teal/30 hover:shadow-[0_18px_40px_rgba(15,118,110,0.22)]"
           />
         ) : (
-          <div className="flex h-18 w-18 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)]">
+          <div className="flex h-18 w-18 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-shadow hover:ring-2 hover:ring-teal/30 hover:shadow-[0_18px_40px_rgba(15,118,110,0.22)]">
             {getMonogram(user, formState)}
           </div>
         )}
@@ -334,9 +362,14 @@ export default function ProfilePage() {
             </div>
           ) : null}
         </div>
-      </div>
+      </motion.div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <motion.form
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        onSubmit={handleSubmit}
+        className="space-y-6"
+      >
         <section className={CARD}>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
             Profile details
@@ -427,17 +460,42 @@ export default function ProfilePage() {
             </button>
           </div>
         </section>
-      </form>
+      </motion.form>
 
-      <CustomerBookingsSection limit={3} showViewAllLink={true} />
+      <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+        <CustomerBookingsSection limit={3} showViewAllLink={true} />
+      </motion.div>
 
-      <CustomerSavedAddressesSection />
+      <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+        <CustomerSavedAddressesSection />
+      </motion.div>
 
-      <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 dark:border-red-500/20 dark:bg-red-500/5">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-500">
-          Danger zone
-        </p>
-        <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
+      <motion.section
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        className="rounded-2xl border border-red-200 bg-red-50/60 p-5 dark:border-red-500/20 dark:bg-red-500/5"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100 dark:bg-red-500/10">
+            <svg
+              aria-hidden="true"
+              className="h-4 w-4 text-red-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+              <path d="M12 9v4M12 17h.01" />
+            </svg>
+          </div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-500">
+            Danger zone
+          </p>
+        </div>
+        <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
           Delete this account
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
@@ -457,7 +515,7 @@ export default function ProfilePage() {
         >
           {deleting ? "Deleting..." : "Delete account"}
         </button>
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
   );
 }

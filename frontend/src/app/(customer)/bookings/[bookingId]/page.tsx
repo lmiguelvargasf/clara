@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { useEffect, useState } from "react";
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
+import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import {
   type RestBookingSummary,
   restGetMyBooking,
@@ -60,6 +62,114 @@ function getStatusCopy(booking: RestBookingSummary): string {
   }
 }
 
+function getStatusAccent(status: RestBookingSummary["status"]): string {
+  switch (status) {
+    case "confirmed":
+      return "border-l-[3px] border-l-teal dark:border-l-teal-bright";
+    case "pending_payment":
+      return "border-l-[3px] border-l-amber-500 dark:border-l-amber-400";
+    case "completed":
+      return "border-l-[3px] border-l-emerald-500 dark:border-l-emerald-400";
+    case "cancelled":
+    case "refunded":
+      return "border-l-[3px] border-l-rose-500 dark:border-l-rose-400";
+  }
+}
+
+function StatusIcon({ status }: { status: RestBookingSummary["status"] }) {
+  const size = "h-10 w-10 sm:h-12 sm:w-12";
+  if (status === "confirmed") {
+    return (
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        className={`flex ${size} items-center justify-center rounded-full bg-teal/10 dark:bg-teal-bright/10`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="h-5 w-5 text-teal sm:h-6 sm:w-6 dark:text-teal-bright"
+        >
+          <path
+            fillRule="evenodd"
+            d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </motion.div>
+    );
+  }
+  if (status === "pending_payment") {
+    return (
+      <motion.div
+        animate={{ scale: [1, 1.06, 1] }}
+        transition={{
+          duration: 2,
+          repeat: Number.POSITIVE_INFINITY,
+          ease: "easeInOut",
+        }}
+        className={`flex ${size} items-center justify-center rounded-full bg-amber-500/10 dark:bg-amber-400/10`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="h-5 w-5 text-amber-600 sm:h-6 sm:w-6 dark:text-amber-400"
+        >
+          <path
+            fillRule="evenodd"
+            d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </motion.div>
+    );
+  }
+  if (status === "completed") {
+    return (
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        className={`flex ${size} items-center justify-center rounded-full bg-emerald-500/10 dark:bg-emerald-400/10`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="h-5 w-5 text-emerald-600 sm:h-6 sm:w-6 dark:text-emerald-400"
+        >
+          <path
+            fillRule="evenodd"
+            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </motion.div>
+    );
+  }
+  return (
+    <div
+      className={`flex ${size} items-center justify-center rounded-full bg-rose-500/10 dark:bg-rose-400/10`}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        className="h-5 w-5 text-rose-500 sm:h-6 sm:w-6 dark:text-rose-400"
+      >
+        <path
+          fillRule="evenodd"
+          d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
+          clipRule="evenodd"
+        />
+      </svg>
+    </div>
+  );
+}
+
 function getCheckoutBanner(checkoutState: string | null): {
   body: string;
   title: string;
@@ -73,7 +183,6 @@ function getCheckoutBanner(checkoutState: string | null): {
         "border-teal/30 bg-teal/5 text-foreground dark:border-teal/20 dark:bg-teal/5",
     };
   }
-
   if (checkoutState === "cancel") {
     return {
       body: "Checkout was cancelled in the browser. If payment does not complete, the reserved slot will expire and you can start a new booking.",
@@ -82,7 +191,6 @@ function getCheckoutBanner(checkoutState: string | null): {
         "border-amber-200 bg-amber-50/60 text-foreground dark:border-amber-500/20 dark:bg-amber-500/5",
     };
   }
-
   return null;
 }
 
@@ -103,12 +211,50 @@ function getEstimateObstacles(booking: RestBookingSummary): string {
   if (!booking.cleaning_estimate) return "None noted.";
   const obstacles = Array.from(
     new Set(
-      booking.cleaning_estimate.analyses.flatMap(
-        (analysis) => analysis.identified_obstacles,
-      ),
+      booking.cleaning_estimate.analyses.flatMap((a) => a.identified_obstacles),
     ),
   );
   return obstacles.length > 0 ? obstacles.join(", ") : "None noted.";
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="skeleton h-4 w-28" />
+      <div className={`${CARD} space-y-4`}>
+        <div className="flex items-center gap-4">
+          <div className="skeleton h-12 w-12 rounded-full" />
+          <div className="space-y-2">
+            <div className="skeleton h-6 w-48" />
+            <div className="skeleton h-4 w-64" />
+          </div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className={`${INNER_CARD} space-y-2`}>
+            <div className="skeleton h-3 w-20" />
+            <div className="skeleton h-5 w-36" />
+          </div>
+          <div className={`${INNER_CARD} space-y-2`}>
+            <div className="skeleton h-3 w-20" />
+            <div className="skeleton h-5 w-36" />
+          </div>
+        </div>
+      </div>
+      <div className={`${CARD} space-y-3`}>
+        <div className="skeleton h-3 w-16" />
+        <div className="skeleton h-5 w-48" />
+        <div className="skeleton h-4 w-72" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className={`${INNER_CARD} space-y-2`}>
+            <div className="skeleton h-3 w-20" />
+            <div className="skeleton h-6 w-24" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function BookingDetailPage() {
@@ -136,35 +282,30 @@ export default function BookingDetailPage() {
       setErrorMessage(null);
       return;
     }
-
     if (!Number.isInteger(bookingId) || bookingId <= 0) {
       setBooking(null);
       setLoading(false);
       setErrorMessage("Booking id is invalid.");
       return;
     }
-
     let active = true;
     setLoading(true);
     setErrorMessage(null);
-
     restGetMyBooking(bookingId)
       .then((response) => {
-        if (!active) return;
-        setBooking(response);
+        if (active) setBooking(response);
       })
       .catch((error: unknown) => {
-        if (!active) return;
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : "Unable to load this booking.",
-        );
+        if (active)
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load this booking.",
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
       });
-
     return () => {
       active = false;
     };
@@ -177,12 +318,10 @@ export default function BookingDetailPage() {
       setPhotoStatus("idle");
       return;
     }
-
     let active = true;
     let objectUrl = "";
     setPhotoStatus("loading");
     setPhotoErrorMessage(null);
-
     restGetMyBookingPhoto(booking.id)
       .then((blob) => {
         if (!active) return;
@@ -196,24 +335,13 @@ export default function BookingDetailPage() {
         setPhotoErrorMessage("Unable to load the private booking photo.");
         setPhotoStatus("error");
       });
-
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [booking]);
 
-  if (!isReady || loading) {
-    return (
-      <div className="flex items-center gap-3 py-12">
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
-        </span>
-        <p className="text-sm text-muted">Loading booking details&hellip;</p>
-      </div>
-    );
-  }
+  if (!isReady || loading) return <DetailSkeleton />;
 
   if (errorMessage) {
     return (
@@ -226,8 +354,13 @@ export default function BookingDetailPage() {
   if (!booking) return null;
 
   return (
-    <div className="space-y-6">
-      <div>
+    <motion.div
+      className="space-y-6"
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+    >
+      <motion.div variants={fadeUp} transition={{ duration: 0.3 }}>
         <Link
           href="/bookings"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition hover:text-foreground"
@@ -246,27 +379,38 @@ export default function BookingDetailPage() {
           </svg>
           Back to bookings
         </Link>
-      </div>
+      </motion.div>
 
       {checkoutBanner ? (
-        <section
+        <motion.section
+          variants={fadeUp}
+          transition={{ duration: 0.3 }}
           className={`rounded-2xl border p-5 ${checkoutBanner.toneClasses}`}
         >
           <p className={LABEL}>{checkoutBanner.title}</p>
           <p className="mt-2 text-sm leading-6">{checkoutBanner.body}</p>
-        </section>
+        </motion.section>
       ) : null}
 
-      <section className={CARD}>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-          Booking #{booking.id}
-        </p>
-        <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          {getStatusHeadline(booking)}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-          {getStatusCopy(booking)}
-        </p>
+      <motion.section
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        className={`${CARD} ${getStatusAccent(booking.status)}`}
+      >
+        <div className="flex items-start gap-4">
+          <StatusIcon status={booking.status} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
+              Booking #{booking.id}
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {getStatusHeadline(booking)}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+              {getStatusCopy(booking)}
+            </p>
+          </div>
+        </div>
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           <div className={INNER_CARD}>
@@ -291,9 +435,13 @@ export default function BookingDetailPage() {
             </p>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      <section className={CARD}>
+      <motion.section
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        className={CARD}
+      >
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
           Address
         </p>
@@ -319,9 +467,13 @@ export default function BookingDetailPage() {
             </p>
           </div>
         ) : null}
-      </section>
+      </motion.section>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <motion.div
+        variants={fadeUp}
+        transition={{ duration: 0.35 }}
+        className="grid gap-4 md:grid-cols-3"
+      >
         <div className={INNER_CARD}>
           <p className={LABEL}>Hourly rate</p>
           <p className="mt-2 text-sm text-foreground">
@@ -335,16 +487,20 @@ export default function BookingDetailPage() {
             {booking.duration_hours === 1 ? "" : "s"}
           </p>
         </div>
-        <div className={INNER_CARD}>
+        <div className="rounded-xl border border-teal/20 bg-linear-to-br from-teal-light/10 to-teal-bright/5 px-4 py-4 dark:border-teal-bright/15">
           <p className={LABEL}>Total charged</p>
           <p className="mt-2 text-xl font-semibold tracking-tight text-foreground">
             {formatCurrency(booking.gross_amount_cents, booking.currency)}
           </p>
         </div>
-      </div>
+      </motion.div>
 
       {booking.mission_brief || booking.cleaning_estimate ? (
-        <section className={CARD}>
+        <motion.section
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className={CARD}
+        >
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
             Cleaning brief
           </p>
@@ -384,11 +540,15 @@ export default function BookingDetailPage() {
               </div>
             </div>
           ) : null}
-        </section>
+        </motion.section>
       ) : null}
 
       {booking.has_private_photo ? (
-        <section className={CARD}>
+        <motion.section
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className={CARD}
+        >
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
             Private photo
           </p>
@@ -398,13 +558,13 @@ export default function BookingDetailPage() {
           <p className="mt-2 text-sm text-muted">
             This photo stays customer-private and is not shown to the cleaner.
           </p>
-          <div className="mt-4 overflow-hidden rounded-xl border border-border bg-surface-alt/80">
+          <div className="group mt-4 overflow-hidden rounded-xl border border-border bg-surface-alt/80">
             {photoUrl ? (
               // biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag
               <img
                 src={photoUrl}
                 alt="Private room reference"
-                className="h-80 w-full object-cover"
+                className="h-80 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />
             ) : photoStatus === "error" ? (
               <div className="px-5 py-5">
@@ -417,17 +577,21 @@ export default function BookingDetailPage() {
               </div>
             ) : (
               <div className="flex h-48 items-center justify-center text-sm text-muted">
-                Loading the private booking photo...
+                <span className="skeleton inline-block h-full w-full" />
               </div>
             )}
           </div>
-        </section>
+        </motion.section>
       ) : null}
 
-      <div className="flex items-center gap-3 pt-2">
+      <motion.div
+        variants={fadeUp}
+        transition={{ duration: 0.3 }}
+        className="flex items-center gap-3 pt-2"
+      >
         <Link
           href="/bookings/new"
-          className="inline-flex items-center justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition hover:-translate-y-0.5 hover:brightness-105"
+          className="inline-flex items-center justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(15,118,110,0.3)] hover:brightness-105"
         >
           Book another cleaning
         </Link>
@@ -437,7 +601,7 @@ export default function BookingDetailPage() {
         >
           All bookings
         </Link>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
