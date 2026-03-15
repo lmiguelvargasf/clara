@@ -1,5 +1,10 @@
 from collections.abc import Sequence
+from html import escape
+from urllib.parse import urlencode
 
+from asyncpg.exceptions import ForeignKeyViolationError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from starlette_admin import action
@@ -10,6 +15,7 @@ from starlette_admin.contrib.sqla.converters import BaseSQLAModelConverter
 from starlette_admin.exceptions import ActionFailed, FormValidationError
 from starlette_admin.fields import BaseField
 
+from backend.apps.bookings.models import BookingModel
 from backend.apps.payments.services import PaymentError, PaymentService
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
@@ -44,6 +50,36 @@ _REMOVE_STRIPE_ACCOUNT_CONFIRMATION = (
 _REMOVE_STRIPE_ACCOUNT_SUBMIT_TEXT = "Remove Stripe account"
 _REMOVE_STRIPE_ACCOUNT_SUCCESS = "Stripe connected account was successfully removed."
 _CLEANER_STRIPE_ACCOUNT_REQUIRED = "Cleaner profile does not have a Stripe account."
+_BOOKING_ADMIN_IDENTITY = "booking"
+_DELETE_CLEANER_RELATED_RECORDS_MESSAGE = (
+    "This cleaner can't be deleted yet because it is still linked to other "
+    "records. Delete those related records first, then try again."
+)
+
+
+def _format_cleaner_booking_delete_blocked_message(
+    *,
+    blocked_profiles: int,
+    booking_count: int,
+    booking_list_links: Sequence[str],
+) -> str:
+    booking_label = "booking" if booking_count == 1 else "bookings"
+    linked_lists = ", ".join(booking_list_links)
+    if blocked_profiles == 1:
+        return (
+            "This cleaner can't be deleted yet because they are attached to "
+            f"{booking_count} existing {booking_label}. {linked_lists}, delete "
+            f"{'that booking' if booking_count == 1 else 'those bookings'}, then try "
+            "again."
+        )
+
+    cleaner_label = "cleaner" if blocked_profiles == 1 else "cleaners"
+    return (
+        "These cleaners can't be deleted yet because "
+        f"{blocked_profiles} selected {cleaner_label} are attached to "
+        f"{booking_count} existing {booking_label}. Open the filtered booking "
+        f"lists: {linked_lists}. Delete those bookings first, then try again."
+    )
 
 
 class CleanerProfileAdminView(ModelView):
@@ -273,6 +309,28 @@ class CleanerProfileAdminView(ModelView):
             raise ActionFailed(_ADMIN_SESSION_UNAVAILABLE)
 
         cleaner_profiles = await self.find_by_pks(request, pks)
+        blocked_booking_counts: dict[int, int] = {}
+        for cleaner_profile in cleaner_profiles:
+            booking_ids = await self._list_booking_ids(
+                session=session,
+                cleaner_profile_id=cleaner_profile.id,
+            )
+            if not booking_ids:
+                continue
+            blocked_booking_counts[cleaner_profile.id] = len(booking_ids)
+
+        if blocked_booking_counts:
+            raise ActionFailed(
+                _format_cleaner_booking_delete_blocked_message(
+                    blocked_profiles=len(blocked_booking_counts),
+                    booking_count=sum(blocked_booking_counts.values()),
+                    booking_list_links=self._build_booking_list_links(
+                        request=request,
+                        cleaner_profile_ids=tuple(blocked_booking_counts.keys()),
+                    ),
+                )
+            )
+
         for cleaner_profile in cleaner_profiles:
             await self.before_delete(request, cleaner_profile)
             user = cleaner_profile.user
@@ -280,11 +338,54 @@ class CleanerProfileAdminView(ModelView):
                 raise ActionFailed(_CLEANER_PROFILE_USER_REQUIRED)
             await session.delete(user)
 
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError as exc:
+            await session.rollback()
+            if self._is_related_record_violation(exc):
+                raise ActionFailed(_DELETE_CLEANER_RELATED_RECORDS_MESSAGE) from None
+            raise
 
         for cleaner_profile in cleaner_profiles:
             await self.after_delete(request, cleaner_profile)
         return len(cleaner_profiles)
+
+    @staticmethod
+    async def _list_booking_ids(
+        *,
+        session: AsyncSession,
+        cleaner_profile_id: int,
+    ) -> list[int]:
+        rows = await session.scalars(
+            select(BookingModel.id)
+            .where(BookingModel.cleaner_profile_id == cleaner_profile_id)
+            .order_by(BookingModel.id.asc())
+        )
+        return list(rows)
+
+    @staticmethod
+    def _build_booking_list_links(
+        *,
+        request: Request,
+        cleaner_profile_ids: Sequence[int],
+    ) -> list[str]:
+        list_route = f"{request.app.state.ROUTE_NAME}:list"
+        links: list[str] = []
+        for cleaner_profile_id in cleaner_profile_ids:
+            list_url = request.url_for(
+                list_route,
+                identity=_BOOKING_ADMIN_IDENTITY,
+            )
+            query = urlencode({"cleaner_profile_id": cleaner_profile_id})
+            links.append(
+                f'<a href="{escape(f"{list_url}?{query}")}" class="alert-link">'
+                f"View cleaner #{cleaner_profile_id} bookings in admin</a>"
+            )
+        return links
+
+    @staticmethod
+    def _is_related_record_violation(exc: IntegrityError) -> bool:
+        return getattr(exc.orig, "sqlstate", None) == ForeignKeyViolationError.sqlstate
 
     async def _get_cleaner_profile_for_request(
         self, request: Request
