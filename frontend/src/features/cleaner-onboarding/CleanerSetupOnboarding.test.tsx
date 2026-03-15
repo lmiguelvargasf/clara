@@ -134,6 +134,18 @@ async function navigateToStep(stepHeading: string) {
   await screen.findByRole("heading", { name: "Get paid" });
 }
 
+function fillDateOfBirth(month: string, day: string, year: string) {
+  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
+    target: { value: month },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Day" }), {
+    target: { value: day },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
+    target: { value: year },
+  });
+}
+
 test("redirects pending cleaners back to application status", async () => {
   mockedRestGetMe.mockResolvedValue(
     verifiedCleanerUser({
@@ -227,9 +239,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
 
   await navigateToStep("Get paid");
 
-  fireEvent.change(screen.getByLabelText(/Date of birth/i), {
-    target: { value: "1992-04-18" },
-  });
+  fillDateOfBirth("04", "18", "1992");
   fireEvent.change(screen.getByLabelText("Address line 1"), {
     target: { value: "123 Main St" },
   });
@@ -323,9 +333,9 @@ test("shows inline Stripe field validation and focuses the first missing payout 
     screen.getByRole("button", { name: "Save and continue to Stripe" }),
   );
 
-  const dateOfBirthInput = screen.getByLabelText(/Date of birth/i);
-  expect(dateOfBirthInput).toHaveFocus();
-  expect(dateOfBirthInput).toHaveAttribute("aria-invalid", "true");
+  const monthSelect = screen.getByRole("combobox", { name: "Month" });
+  expect(monthSelect).toHaveFocus();
+  expect(monthSelect).toHaveAttribute("aria-invalid", "true");
   expect(
     await screen.findByText(
       "Add the missing payout details below to continue to Stripe.",
@@ -346,9 +356,7 @@ test("blocks underage date of birth before calling Stripe onboarding", async () 
 
   await navigateToStep("Get paid");
 
-  fireEvent.change(screen.getByLabelText(/Date of birth/i), {
-    target: { value: "2016-04-18" },
-  });
+  fillDateOfBirth("12", "25", "2013");
   fireEvent.change(screen.getByLabelText("Address line 1"), {
     target: { value: "123 Main St" },
   });
@@ -402,7 +410,9 @@ test("redirects cleaners with a saved rate back to the profile even if Stripe is
   await waitFor(() => {
     expect(mockedRestRefreshConnectAccountStatus).toHaveBeenCalledTimes(1);
   });
-  expect(screen.queryByLabelText("Date of birth")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("combobox", { name: "Month" }),
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Save and continue to Stripe" }),
   ).not.toBeInTheDocument();

@@ -313,6 +313,44 @@ function getFieldErrorId(field: FormField): string {
   return `${FORM_FIELD_IDS[field]}-error`;
 }
 
+function getSelectClasses(hasError: boolean): string {
+  return [
+    "mt-2 block w-full appearance-none rounded-xl border px-4 py-3 text-sm text-foreground",
+    "shadow-sm outline-none transition",
+    "bg-[length:16px_16px] bg-[position:right_12px_center] bg-no-repeat",
+    "bg-[image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E\")]",
+    "pr-10",
+    hasError
+      ? "border-rose-400/70 bg-rose-50/70 focus:border-rose-500 focus:bg-surface dark:bg-rose-950/20 dark:border-rose-500/40"
+      : "border-border bg-surface-alt/80 focus:border-teal focus:bg-surface",
+  ].join(" ");
+}
+
+const MONTHS = [
+  { value: "01", label: "January" },
+  { value: "02", label: "February" },
+  { value: "03", label: "March" },
+  { value: "04", label: "April" },
+  { value: "05", label: "May" },
+  { value: "06", label: "June" },
+  { value: "07", label: "July" },
+  { value: "08", label: "August" },
+  { value: "09", label: "September" },
+  { value: "10", label: "October" },
+  { value: "11", label: "November" },
+  { value: "12", label: "December" },
+] as const;
+
+function getDaysInMonth(month: string, year: string): number {
+  if (!month || !year) return 31;
+  return new Date(Number(year), Number(month), 0).getDate();
+}
+
+function buildDobIso(month: string, day: string, year: string): string {
+  if (!month || !day || !year) return "";
+  return `${year}-${month}-${day}`;
+}
+
 function getInputClasses(hasError: boolean): string {
   return [
     "mt-2 block w-full rounded-xl border px-4 py-3 text-sm text-foreground",
@@ -466,9 +504,9 @@ function StepShell({
 export default function CleanerSetupOnboarding() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const fieldRefs = useRef<Partial<Record<FormField, HTMLInputElement | null>>>(
-    {},
-  );
+  const fieldRefs = useRef<
+    Partial<Record<FormField, HTMLInputElement | HTMLSelectElement | null>>
+  >({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const takePhotoFallbackRef = useRef<HTMLInputElement>(null);
 
@@ -489,6 +527,32 @@ export default function CleanerSetupOnboarding() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [direction, setDirection] = useState(0);
   const currentStep = WIZARD_STEPS[currentStepIndex];
+
+  // DOB select state
+  const [dobMonth, setDobMonth] = useState("");
+  const [dobDay, setDobDay] = useState("");
+  const [dobYear, setDobYear] = useState("");
+
+  const handleDobChange = useCallback(
+    (month: string, day: string, year: string) => {
+      setDobMonth(month);
+      setDobDay(day);
+      setDobYear(year);
+      const maxDay = getDaysInMonth(month, year);
+      const clampedDay =
+        day && Number(day) > maxDay ? String(maxDay).padStart(2, "0") : day;
+      if (day && Number(day) > maxDay) setDobDay(clampedDay);
+      const iso = buildDobIso(month, clampedDay, year);
+      setFormState((s) => ({ ...s, dateOfBirth: iso }));
+      setFieldErrors((e) => {
+        if (!e.dateOfBirth) return e;
+        const { dateOfBirth: _, ...rest } = e;
+        return rest;
+      });
+      setErrorMessage(null);
+    },
+    [],
+  );
 
   // Photo state
   const [showCameraDialog, setShowCameraDialog] = useState(false);
@@ -680,7 +744,8 @@ export default function CleanerSetupOnboarding() {
   };
 
   const setFieldRef =
-    (field: FormField) => (element: HTMLInputElement | null) => {
+    (field: FormField) =>
+    (element: HTMLInputElement | HTMLSelectElement | null) => {
       fieldRefs.current[field] = element;
     };
 
@@ -1412,49 +1477,124 @@ export default function CleanerSetupOnboarding() {
 
                         {needsInitialStripePrefill ? (
                           <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-4">
-                              <label className="block flex-1">
-                                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                                  Date of birth
-                                </span>
-                                <input
+                            <fieldset className="sm:col-span-2">
+                              <legend className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                                Date of birth
+                              </legend>
+                              <div className="mt-2 grid grid-cols-[1fr_5rem_5.5rem] gap-2 sm:grid-cols-[1fr_5rem_6rem] sm:gap-3">
+                                <select
                                   id={FORM_FIELD_IDS.dateOfBirth}
                                   ref={setFieldRef("dateOfBirth")}
-                                  type="date"
-                                  max={maximumStripeEligibleDate}
-                                  required
-                                  value={formState.dateOfBirth}
-                                  onChange={handleInputChange("dateOfBirth")}
+                                  value={dobMonth}
+                                  onChange={(e) =>
+                                    handleDobChange(
+                                      e.target.value,
+                                      dobDay,
+                                      dobYear,
+                                    )
+                                  }
+                                  aria-label="Month"
                                   aria-invalid={
                                     fieldErrors.dateOfBirth ? "true" : undefined
                                   }
-                                  aria-describedby={
-                                    fieldErrors.dateOfBirth
-                                      ? getFieldErrorId("dateOfBirth")
-                                      : "dob-age-hint"
-                                  }
-                                  className={getInputClasses(
+                                  className={getSelectClasses(
                                     Boolean(fieldErrors.dateOfBirth),
                                   )}
-                                />
-                                {fieldErrors.dateOfBirth ? (
-                                  <p
-                                    id={getFieldErrorId("dateOfBirth")}
-                                    className="mt-2 text-sm text-rose-600 dark:text-rose-400"
-                                  >
-                                    {fieldErrors.dateOfBirth}
-                                  </p>
-                                ) : null}
-                              </label>
-                              {!fieldErrors.dateOfBirth ? (
-                                <p
-                                  id="dob-age-hint"
-                                  className="shrink-0 pb-0.5 text-xs text-muted-foreground sm:pb-3"
                                 >
+                                  <option value="">Month</option>
+                                  {MONTHS.map((m) => (
+                                    <option key={m.value} value={m.value}>
+                                      {m.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={dobDay}
+                                  onChange={(e) =>
+                                    handleDobChange(
+                                      dobMonth,
+                                      e.target.value,
+                                      dobYear,
+                                    )
+                                  }
+                                  aria-label="Day"
+                                  aria-invalid={
+                                    fieldErrors.dateOfBirth ? "true" : undefined
+                                  }
+                                  className={getSelectClasses(
+                                    Boolean(fieldErrors.dateOfBirth),
+                                  )}
+                                >
+                                  <option value="">Day</option>
+                                  {Array.from(
+                                    {
+                                      length: getDaysInMonth(dobMonth, dobYear),
+                                    },
+                                    (_, i) => {
+                                      const d = String(i + 1).padStart(2, "0");
+                                      return (
+                                        <option key={d} value={d}>
+                                          {i + 1}
+                                        </option>
+                                      );
+                                    },
+                                  )}
+                                </select>
+                                <select
+                                  value={dobYear}
+                                  onChange={(e) =>
+                                    handleDobChange(
+                                      dobMonth,
+                                      dobDay,
+                                      e.target.value,
+                                    )
+                                  }
+                                  aria-label="Year"
+                                  aria-invalid={
+                                    fieldErrors.dateOfBirth ? "true" : undefined
+                                  }
+                                  className={getSelectClasses(
+                                    Boolean(fieldErrors.dateOfBirth),
+                                  )}
+                                >
+                                  <option value="">Year</option>
+                                  {Array.from(
+                                    {
+                                      length:
+                                        Number(
+                                          maximumStripeEligibleDate.slice(0, 4),
+                                        ) -
+                                        1920 +
+                                        1,
+                                    },
+                                    (_, i) => {
+                                      const y = String(
+                                        Number(
+                                          maximumStripeEligibleDate.slice(0, 4),
+                                        ) - i,
+                                      );
+                                      return (
+                                        <option key={y} value={y}>
+                                          {y}
+                                        </option>
+                                      );
+                                    },
+                                  )}
+                                </select>
+                              </div>
+                              {fieldErrors.dateOfBirth ? (
+                                <p
+                                  id={getFieldErrorId("dateOfBirth")}
+                                  className="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                >
+                                  {fieldErrors.dateOfBirth}
+                                </p>
+                              ) : (
+                                <p className="mt-2 text-xs text-muted-foreground">
                                   Must be 13+
                                 </p>
-                              ) : null}
-                            </div>
+                              )}
+                            </fieldset>
                             <label className="block sm:col-span-2">
                               <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
                                 Address line 1
