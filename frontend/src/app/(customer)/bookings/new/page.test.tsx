@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 
-import NewBookingPage from "@/app/(customer)/bookings/new/page";
+import BookingFlow from "@/features/bookings/BookingFlow.client";
 import { redirectToUrl } from "@/lib/browserRedirect";
 import {
   restCreateCheckoutSession,
@@ -142,13 +142,14 @@ function openAssistantSocket(): MockWebSocket {
   return ws;
 }
 
-async function switchToManualFormTab() {
-  const manualFormTab = await screen.findByRole("tab", {
-    name: "Manual form",
+async function switchToManualForm() {
+  const link = await screen.findByRole("button", {
+    name: "Prefer to book manually?",
   });
-  fireEvent.click(manualFormTab);
-  await waitFor(() => {
-    expect(manualFormTab).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(link);
+  await screen.findByRole("heading", {
+    level: 2,
+    name: "Choose your cleaner",
   });
 }
 
@@ -226,31 +227,18 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
     checkout_url: "https://checkout.stripe.com/test-session",
   });
 
-  render(<NewBookingPage />);
+  render(<BookingFlow />);
   openAssistantSocket();
 
-  const assistantTab = await screen.findByRole("tab", {
-    name: "Assistant",
-  });
-  expect(assistantTab).toHaveAttribute("aria-selected", "true");
   expect(
     await screen.findByRole("heading", {
-      level: 2,
-      name: "Clara can help narrow the booking.",
+      level: 1,
+      name: "Let's get your place cleaned",
     }),
   ).toBeInTheDocument();
-  expect(screen.getByText("Add a room photo for Clara")).toBeInTheDocument();
-  expect(screen.getByText("Conversation off")).toBeInTheDocument();
+  expect(screen.getByText("Room photos")).toBeInTheDocument();
 
-  await switchToManualFormTab();
-
-  await screen.findByRole("heading", {
-    level: 2,
-    name: "Choose your cleaner",
-  });
-  expect(
-    screen.getByRole("heading", { level: 3, name: "Casey Cleaner" }),
-  ).toBeInTheDocument();
+  await switchToManualForm();
 
   await waitFor(() => {
     expect(mockedRestGetAvailabilityDisplay).toHaveBeenCalledWith(7, {
@@ -258,7 +246,7 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
       startDate: expect.any(String),
     });
   });
-  const endTimeSelect = await screen.findByLabelText("End time");
+  const endTimeSelect = await screen.findByLabelText("End");
   await waitFor(() => {
     expect(endTimeSelect).toHaveValue("10");
   });
@@ -275,9 +263,6 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
   });
   fireEvent.change(screen.getByLabelText("Postal code"), {
     target: { value: "94110" },
-  });
-  fireEvent.change(screen.getByLabelText("Entry or parking notes"), {
-    target: { value: "Gate code 1234" },
   });
   fireEvent.change(screen.getByLabelText("Booking notes"), {
     target: { value: "Please focus on the kitchen." },
@@ -298,7 +283,6 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
       state: "CA",
       postalCode: "94110",
       countryCode: "US",
-      addressInstructions: "Gate code 1234",
       notes: "Please focus on the kitchen.",
       photos: [],
     });
@@ -376,18 +360,14 @@ test("uses the default saved address when the customer has one on file", async (
     checkout_url: "https://checkout.stripe.com/test-session",
   });
 
-  render(<NewBookingPage />);
+  render(<BookingFlow />);
   openAssistantSocket();
 
-  await switchToManualFormTab();
+  await switchToManualForm();
 
-  await screen.findByRole("heading", {
-    level: 2,
-    name: "Choose your cleaner",
-  });
   expect(await screen.findByText("Gate code 1234")).toBeInTheDocument();
 
-  const endTimeSelect = await screen.findByLabelText("End time");
+  const endTimeSelect = await screen.findByLabelText("End");
   await waitFor(() => {
     expect(endTimeSelect).toHaveValue("10");
   });
@@ -472,18 +452,8 @@ test("skips saved address loading for non-customer sessions", async () => {
     ],
   });
 
-  render(<NewBookingPage />);
-  openAssistantSocket();
+  render(<BookingFlow />);
 
-  await screen.findByRole("heading", {
-    level: 2,
-    name: "Booking is only available to customers",
-  });
-
+  await screen.findByText("Booking is only available to customers");
   expect(mockedRestGetMySavedAddresses).not.toHaveBeenCalled();
-  expect(
-    screen.getByText(
-      "Cleaner accounts manage rates, Stripe onboarding, availability, and assigned jobs from the profile area instead.",
-    ),
-  ).toBeInTheDocument();
 });
