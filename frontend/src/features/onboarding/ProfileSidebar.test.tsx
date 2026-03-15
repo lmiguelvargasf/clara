@@ -90,7 +90,7 @@ test("validates password inputs and submits trimmed password values", async () =
   fireEvent.change(confirmPasswordInput, { target: { value: "a" } });
   fireEvent.click(createButton);
   expect(
-    screen.getByText("Password must be at least 8 characters."),
+    screen.getByText("Password does not meet all requirements."),
   ).toBeInTheDocument();
 
   fireEvent.change(passwordInput, { target: { value: "Password123!" } });

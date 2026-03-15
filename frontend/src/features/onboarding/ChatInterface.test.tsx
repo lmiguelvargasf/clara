@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 
 import ChatInterface from "@/features/onboarding/ChatInterface";
@@ -6,59 +6,50 @@ import type { ChatMessage } from "@/features/onboarding/types";
 
 type ChatInterfaceProps = ComponentProps<typeof ChatInterface>;
 
-function renderChat(overrides?: Partial<ChatInterfaceProps>) {
-  const onSendText = vi.fn();
+function renderVoicePanel(overrides?: Partial<ChatInterfaceProps>) {
   const onToggleVoice = vi.fn();
   const props: ChatInterfaceProps = {
     messages: [],
     status: "ready",
     isVoiceActive: false,
-    onSendText,
     onToggleVoice,
     ...overrides,
   };
   const rendered = render(<ChatInterface {...props} />);
-  return { onSendText, onToggleVoice, ...rendered };
+  return { onToggleVoice, ...rendered };
 }
 
-test("rejects empty messages and sends trimmed text", () => {
-  const { onSendText } = renderChat();
-
-  expect(screen.getByText("Tell Clara about your home")).toBeInTheDocument();
-
-  const input = screen.getByLabelText("Account details message");
-  expect(input).toHaveAttribute("placeholder", "Type your message...");
-  const sendButton = screen.getByRole("button", { name: "Send message" });
-
-  fireEvent.change(input, { target: { value: "   " } });
-  fireEvent.click(sendButton);
-  expect(onSendText).not.toHaveBeenCalled();
-
-  fireEvent.change(input, { target: { value: "  Hello Clara  " } });
-  fireEvent.click(sendButton);
-
-  expect(onSendText).toHaveBeenCalledTimes(1);
-  expect(onSendText).toHaveBeenCalledWith("Hello Clara");
-  expect(input).toHaveValue("");
+test("shows idle prompt when no messages and not active", () => {
+  renderVoicePanel();
+  expect(screen.getByText("Tap the orb to start talking")).toBeInTheDocument();
 });
 
-test("handles Enter and Shift+Enter keyboard behavior", () => {
-  const { onSendText } = renderChat();
+test("shows connecting state", () => {
+  renderVoicePanel({ status: "connecting" });
+  expect(screen.getByText("Connecting...")).toBeInTheDocument();
+});
 
-  const input = screen.getByLabelText("Account details message");
+test("shows listening indicator when voice is active", () => {
+  renderVoicePanel({ isVoiceActive: true });
+  expect(screen.getByText("Listening...")).toBeInTheDocument();
+});
 
-  fireEvent.change(input, { target: { value: "First message" } });
-  fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
-  expect(onSendText).toHaveBeenCalledTimes(1);
-  expect(onSendText).toHaveBeenNthCalledWith(1, "First message");
+test("displays only the latest assistant message", () => {
+  const messages: ChatMessage[] = [
+    { id: "a1", sender: "assistant", text: "Hello! What's your name?" },
+    { id: "u1", sender: "user", text: "My name is Alice" },
+    { id: "a2", sender: "assistant", text: "Nice to meet you, Alice!" },
+  ];
+  renderVoicePanel({ messages });
 
-  fireEvent.change(input, { target: { value: "Second message" } });
-  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
-  expect(onSendText).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Nice to meet you, Alice!")).toBeInTheDocument();
+  expect(
+    screen.queryByText("Hello! What's your name?"),
+  ).not.toBeInTheDocument();
 });
 
 test("toggles voice controls based on active state", () => {
-  const { onToggleVoice, rerender } = renderChat();
+  const { onToggleVoice, rerender } = renderVoicePanel();
 
   fireEvent.click(screen.getByRole("button", { name: "Start voice input" }));
   expect(onToggleVoice).toHaveBeenCalledTimes(1);
@@ -68,59 +59,10 @@ test("toggles voice controls based on active state", () => {
       messages={[]}
       status="ready"
       isVoiceActive
-      onSendText={vi.fn()}
       onToggleVoice={onToggleVoice}
     />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: "Stop voice input" }));
   expect(onToggleVoice).toHaveBeenCalledTimes(2);
-});
-
-test("scrolls to the latest message when messages are appended", async () => {
-  const scrollIntoViewMock = vi.fn();
-  const originalDescriptor = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "scrollIntoView",
-  );
-  Object.defineProperty(Element.prototype, "scrollIntoView", {
-    configurable: true,
-    value: scrollIntoViewMock,
-  });
-
-  try {
-    const { rerender } = renderChat();
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
-
-    const nextMessages: ChatMessage[] = [
-      {
-        id: "assistant-1",
-        sender: "assistant",
-        text: "Hi there",
-      },
-    ];
-    rerender(
-      <ChatInterface
-        messages={nextMessages}
-        status="ready"
-        isVoiceActive={false}
-        onSendText={vi.fn()}
-        onToggleVoice={vi.fn()}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(scrollIntoViewMock).toHaveBeenCalled();
-    });
-  } finally {
-    if (originalDescriptor) {
-      Object.defineProperty(
-        Element.prototype,
-        "scrollIntoView",
-        originalDescriptor,
-      );
-    } else {
-      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-    }
-  }
 });

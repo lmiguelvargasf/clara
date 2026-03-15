@@ -4,6 +4,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import type { OnboardingProfile } from "@/features/onboarding/types";
+import {
+  PASSWORD_RULES,
+  PasswordChecklist,
+} from "@/features/shared/passwordRules";
 
 type ProfileSidebarProps = {
   profile: OnboardingProfile;
@@ -121,6 +125,32 @@ export default function ProfileSidebar({
       (draftProfile[f.key] && draftProfile[f.key]?.trim()),
   );
   const hasAnyField = visibleFields.length > 0;
+  const hasHiddenFields = visibleFields.length < fieldConfigs.length;
+
+  const handleFillManually = () => {
+    const next = new Set(revealedFields);
+    for (const field of fieldConfigs) {
+      next.add(field.key);
+    }
+    setRevealedFields(next);
+  };
+
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [confirmPasswordError, setConfirmPasswordError] = useState<
+    string | null
+  >(null);
+  const normalizedPassword = password.trim();
+  const showPasswordHints = passwordFocused || normalizedPassword.length > 0;
+
+  const handleConfirmPasswordBlur = () => {
+    const trimmedConfirm = confirmPassword.trim();
+    if (!trimmedConfirm) return;
+    if (trimmedConfirm !== password.trim()) {
+      setConfirmPasswordError("Passwords do not match.");
+    } else {
+      setConfirmPasswordError(null);
+    }
+  };
 
   const handleCreate = () => {
     setLocalError(null);
@@ -131,12 +161,13 @@ export default function ProfileSidebar({
       setLocalError("Please enter a password.");
       return;
     }
-    if (trimmedPassword.length < 8) {
-      setLocalError("Password must be at least 8 characters.");
+    const failing = PASSWORD_RULES.filter((r) => !r.test(trimmedPassword));
+    if (failing.length > 0) {
+      setLocalError("Password does not meet all requirements.");
       return;
     }
     if (trimmedPassword !== trimmedConfirmPassword) {
-      setLocalError("Passwords do not match.");
+      setConfirmPasswordError("Passwords do not match.");
       return;
     }
     onSubmitAccount(trimmedPassword, trimmedConfirmPassword, draftProfile);
@@ -148,13 +179,13 @@ export default function ProfileSidebar({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-teal dark:text-teal-bright">
-              Your cleaning profile
+              Your account
             </p>
             <h2 className="mt-1.5 text-xl font-semibold tracking-tight">
               Create account
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Clara fills these from your conversation so you can start booking.
+              Clara fills these from your conversation so you can get started.
             </p>
           </div>
 
@@ -227,9 +258,16 @@ export default function ProfileSidebar({
                 </svg>
               </div>
               <p className="text-sm text-muted">
-                Start talking or typing — your cleaning profile builds itself as
-                Clara listens.
+                Start talking — your cleaning profile builds itself as Clara
+                listens.
               </p>
+              <button
+                type="button"
+                onClick={handleFillManually}
+                className="mt-2 text-sm font-medium text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal dark:text-teal-bright dark:decoration-teal-bright/40 dark:hover:decoration-teal-bright"
+              >
+                Fill manually
+              </button>
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -277,6 +315,23 @@ export default function ProfileSidebar({
               );
             })}
           </AnimatePresence>
+
+          {hasAnyField && hasHiddenFields ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3, delay: 0.1 }}
+              className="pt-2"
+            >
+              <button
+                type="button"
+                onClick={handleFillManually}
+                className="text-sm font-medium text-teal underline decoration-teal/40 underline-offset-2 transition hover:decoration-teal dark:text-teal-bright dark:decoration-teal-bright/40 dark:hover:decoration-teal-bright"
+              >
+                Fill remaining fields manually
+              </button>
+            </motion.div>
+          ) : null}
         </div>
 
         <AnimatePresence>
@@ -290,7 +345,7 @@ export default function ProfileSidebar({
             >
               <p className="text-sm font-semibold">Set password</p>
               <p className="text-xs text-muted">
-                Type your password here — do not share it in chat or voice.
+                Type your password here — do not share it by voice.
               </p>
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold tracking-[0.12em] uppercase text-muted">
@@ -300,8 +355,13 @@ export default function ProfileSidebar({
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setPasswordFocused(false)}
                   className="block w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)] focus:outline-none"
                 />
+                {showPasswordHints ? (
+                  <PasswordChecklist password={normalizedPassword} />
+                ) : null}
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold tracking-[0.12em] uppercase text-muted">
@@ -310,9 +370,23 @@ export default function ProfileSidebar({
                 <input
                   type="password"
                   value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="block w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)] focus:outline-none"
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value);
+                    if (confirmPasswordError) setConfirmPasswordError(null);
+                  }}
+                  onBlur={handleConfirmPasswordBlur}
+                  aria-invalid={!!confirmPasswordError}
+                  className={`block w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-foreground shadow-sm transition focus:outline-none ${
+                    confirmPasswordError
+                      ? "border-rose-500 focus:border-rose-500 focus:shadow-[0_0_0_2px_rgba(244,63,94,0.25)]"
+                      : "border-border focus:border-teal/40 focus:shadow-[0_0_0_2px_var(--teal-glow)]"
+                  }`}
                 />
+                {confirmPasswordError ? (
+                  <p className="mt-2 text-sm text-rose-500 dark:text-rose-400">
+                    {confirmPasswordError}
+                  </p>
+                ) : null}
               </label>
             </motion.div>
           ) : null}

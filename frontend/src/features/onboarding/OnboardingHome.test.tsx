@@ -81,10 +81,10 @@ test("renders onboarding layout and supports mobile tab switching", () => {
 
   render(<OnboardingHome />);
 
-  const chatTab = screen.getByRole("button", { name: "Chat" });
+  const talkTab = screen.getByRole("button", { name: "Talk" });
   const profileTab = screen.getByRole("button", { name: "Profile" });
 
-  expect(chatTab.className).toContain("from-teal-light");
+  expect(talkTab.className).toContain("from-teal-light");
   fireEvent.click(profileTab);
   expect(profileTab.className).toContain("from-teal-light");
   expect(
