@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   useCallback,
@@ -214,6 +215,7 @@ function buildAssistantSavedAddressOptions(
 }
 
 export default function BookingFlow() {
+  const router = useRouter();
   const { isReady, userId, userType } = useAuthSession();
   const canUseSavedAddresses = userType === "customer";
   const [user, setUser] = useState<User | null>(null);
@@ -335,6 +337,14 @@ export default function BookingFlow() {
     ])
       .then(([currentUser, bookableCleaners, savedResult]) => {
         if (!active) return;
+        if (
+          currentUser.user_type === "customer" &&
+          !savedResult.errorMessage &&
+          savedResult.addresses.length === 0
+        ) {
+          router.replace("/onboarding/customer");
+          return;
+        }
         setUser(currentUser);
         setCleaners(bookableCleaners);
         const sorted = sortSavedAddresses(savedResult.addresses);
@@ -363,7 +373,7 @@ export default function BookingFlow() {
     return () => {
       active = false;
     };
-  }, [canUseSavedAddresses, isReady, userId]);
+  }, [canUseSavedAddresses, isReady, router, userId]);
 
   /* ── Availability ── */
 

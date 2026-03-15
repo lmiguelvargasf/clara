@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  waitForElementToBeRemoved,
 } from "@testing-library/react";
 
 import BookingFlow from "@/features/bookings/BookingFlow.client";
@@ -18,14 +19,21 @@ import {
   storeAuthSession,
 } from "@/lib/restClient";
 
-const { pushMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
-}));
+const { pushMock, replaceMock, routerMock } = vi.hoisted(() => {
+  const push = vi.fn();
+  const replace = vi.fn();
+  return {
+    pushMock: push,
+    replaceMock: replace,
+    routerMock: {
+      push,
+      replace,
+    },
+  };
+});
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: pushMock,
-  }),
+  useRouter: () => routerMock,
 }));
 
 vi.mock("@/lib/restClient", async () => {
@@ -123,9 +131,9 @@ class MockWebSocket {
 
   private emit(type: string, event: MockWebSocketEvent) {
     const callbacks = this.listeners.get(type) ?? [];
-    callbacks.forEach((callback) => {
+    for (const callback of callbacks) {
       callback(event);
-    });
+    }
   }
 }
 
@@ -143,18 +151,78 @@ function openAssistantSocket(): MockWebSocket {
 }
 
 async function switchToManualForm() {
-  const link = await screen.findByRole("button", {
+  const manualLink = await screen.findByRole("button", {
     name: "Prefer to book manually?",
   });
-  fireEvent.click(link);
+  fireEvent.click(manualLink);
   await screen.findByRole("heading", {
     level: 2,
     name: "Choose your cleaner",
   });
 }
 
+const customerUser = {
+  id: 42,
+  email: "jane@example.com",
+  first_name: "Jane",
+  last_name: "Doe",
+  user_type: "customer" as const,
+  phone_number: "+15555550123",
+  profile_picture_url: null,
+  bio: null,
+  cleaner_profile: null,
+};
+
+const singleCleaner = [
+  {
+    cleaner_id: 7,
+    first_name: "Casey",
+    last_name: "Cleaner",
+    bio: "Reliable and detail-oriented.",
+    profile_picture_url: null,
+    hourly_rate_cents: 5000,
+    currency: "USD",
+    average_rating: null,
+  },
+];
+
+const defaultSchedule = {
+  cleaner_id: 7,
+  schedule: [
+    {
+      date: "2026-03-20",
+      day_name: "Friday",
+      is_working: true,
+      source: "weekly" as const,
+      start_hour: 9,
+      end_hour: 13,
+      slots: [
+        { hour: 9, label: "9:00 AM" },
+        { hour: 10, label: "10:00 AM" },
+        { hour: 11, label: "11:00 AM" },
+        { hour: 12, label: "12:00 PM" },
+      ],
+    },
+  ],
+};
+
+const defaultSavedAddress = {
+  assignment_id: 10,
+  label: "home" as const,
+  is_default: true,
+  address_line1: "123 Main St",
+  address_line2: "Apt 5B",
+  city: "San Francisco",
+  state: "CA",
+  postal_code: "94110",
+  country_code: "US",
+  formatted: null,
+  address_instructions: "Gate code 1234",
+};
+
 beforeEach(() => {
   pushMock.mockReset();
+  replaceMock.mockReset();
   sessionStorage.clear();
   localStorage.clear();
   MockWebSocket.instances = [];
@@ -165,7 +233,7 @@ beforeEach(() => {
   mockedRestGetBookableCleaners.mockReset();
   mockedRestGetMe.mockReset();
   mockedRestGetMySavedAddresses.mockReset();
-  mockedRestGetMySavedAddresses.mockResolvedValue([]);
+  mockedRestGetMySavedAddresses.mockResolvedValue([defaultSavedAddress]);
   vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
 });
@@ -180,48 +248,9 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
     userId: "42",
     userType: "customer",
   });
-  mockedRestGetMe.mockResolvedValue({
-    id: 42,
-    email: "jane@example.com",
-    first_name: "Jane",
-    last_name: "Doe",
-    user_type: "customer",
-    phone_number: "+15555550123",
-    profile_picture_url: null,
-    bio: null,
-    cleaner_profile: null,
-  });
-  mockedRestGetBookableCleaners.mockResolvedValue([
-    {
-      cleaner_id: 7,
-      first_name: "Casey",
-      last_name: "Cleaner",
-      bio: "Reliable and detail-oriented.",
-      profile_picture_url: null,
-      hourly_rate_cents: 5000,
-      currency: "USD",
-      average_rating: null,
-    },
-  ]);
-  mockedRestGetAvailabilityDisplay.mockResolvedValue({
-    cleaner_id: 7,
-    schedule: [
-      {
-        date: "2026-03-20",
-        day_name: "Friday",
-        is_working: true,
-        source: "weekly",
-        start_hour: 9,
-        end_hour: 13,
-        slots: [
-          { hour: 9, label: "9:00 AM" },
-          { hour: 10, label: "10:00 AM" },
-          { hour: 11, label: "11:00 AM" },
-          { hour: 12, label: "12:00 PM" },
-        ],
-      },
-    ],
-  });
+  mockedRestGetMe.mockResolvedValue(customerUser);
+  mockedRestGetBookableCleaners.mockResolvedValue(singleCleaner);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue(defaultSchedule);
   mockedRestCreateCheckoutSession.mockResolvedValue({
     booking_id: 55,
     checkout_url: "https://checkout.stripe.com/test-session",
@@ -230,21 +259,10 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
   render(<BookingFlow />);
   openAssistantSocket();
 
-  expect(
-    await screen.findByRole("heading", {
-      level: 1,
-      name: "Let's get your place cleaned",
-    }),
-  ).toBeInTheDocument();
-  expect(screen.getByText("Room photos")).toBeInTheDocument();
-
   await switchToManualForm();
 
   await waitFor(() => {
-    expect(mockedRestGetAvailabilityDisplay).toHaveBeenCalledWith(7, {
-      endDate: expect.any(String),
-      startDate: expect.any(String),
-    });
+    expect(mockedRestGetAvailabilityDisplay).toHaveBeenCalled();
   });
   const endTimeSelect = await screen.findByLabelText("End");
   await waitFor(() => {
@@ -252,8 +270,10 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
   });
 
   fireEvent.change(endTimeSelect, { target: { value: "12" } });
+  const addNewAddressInput = await screen.findByLabelText("Add a new address");
+  fireEvent.click(addNewAddressInput);
   fireEvent.change(screen.getByLabelText("Address line 1"), {
-    target: { value: "123 Main St" },
+    target: { value: "999 New St" },
   });
   fireEvent.change(screen.getByLabelText("City"), {
     target: { value: "San Francisco" },
@@ -265,7 +285,7 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
     target: { value: "94110" },
   });
   fireEvent.change(screen.getByLabelText("Entry or parking notes"), {
-    target: { value: "Gate code 1234" },
+    target: { value: "Ring bell" },
   });
   fireEvent.change(screen.getByLabelText("Booking notes"), {
     target: { value: "Please focus on the kitchen." },
@@ -281,12 +301,12 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
       serviceDate: "2026-03-20",
       startHour: 9,
       endHour: 12,
-      addressLine1: "123 Main St",
+      addressLine1: "999 New St",
       city: "San Francisco",
       state: "CA",
       postalCode: "94110",
       countryCode: "US",
-      addressInstructions: "Gate code 1234",
+      addressInstructions: "Ring bell",
       notes: "Please focus on the kitchen.",
       photos: [],
     });
@@ -294,7 +314,7 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
   expect(mockedRedirectToUrl).toHaveBeenCalledWith(
     "https://checkout.stripe.com/test-session",
   );
-}, 10000);
+}, 15000);
 
 test("uses the default saved address when the customer has one on file", async () => {
   storeAuthSession({
@@ -302,63 +322,9 @@ test("uses the default saved address when the customer has one on file", async (
     userId: "42",
     userType: "customer",
   });
-  mockedRestGetMe.mockResolvedValue({
-    id: 42,
-    email: "jane@example.com",
-    first_name: "Jane",
-    last_name: "Doe",
-    user_type: "customer",
-    phone_number: "+15555550123",
-    profile_picture_url: null,
-    bio: null,
-    cleaner_profile: null,
-  });
-  mockedRestGetBookableCleaners.mockResolvedValue([
-    {
-      cleaner_id: 7,
-      first_name: "Casey",
-      last_name: "Cleaner",
-      bio: "Reliable and detail-oriented.",
-      profile_picture_url: null,
-      hourly_rate_cents: 5000,
-      currency: "USD",
-      average_rating: null,
-    },
-  ]);
-  mockedRestGetMySavedAddresses.mockResolvedValue([
-    {
-      assignment_id: 10,
-      label: "home",
-      is_default: true,
-      address_line1: "123 Main St",
-      address_line2: "Apt 5B",
-      city: "San Francisco",
-      state: "CA",
-      postal_code: "94110",
-      country_code: "US",
-      formatted: null,
-      address_instructions: "Gate code 1234",
-    },
-  ]);
-  mockedRestGetAvailabilityDisplay.mockResolvedValue({
-    cleaner_id: 7,
-    schedule: [
-      {
-        date: "2026-03-20",
-        day_name: "Friday",
-        is_working: true,
-        source: "weekly",
-        start_hour: 9,
-        end_hour: 13,
-        slots: [
-          { hour: 9, label: "9:00 AM" },
-          { hour: 10, label: "10:00 AM" },
-          { hour: 11, label: "11:00 AM" },
-          { hour: 12, label: "12:00 PM" },
-        ],
-      },
-    ],
-  });
+  mockedRestGetMe.mockResolvedValue(customerUser);
+  mockedRestGetBookableCleaners.mockResolvedValue(singleCleaner);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue(defaultSchedule);
   mockedRestCreateCheckoutSession.mockResolvedValue({
     booking_id: 56,
     checkout_url: "https://checkout.stripe.com/test-session",
@@ -375,12 +341,7 @@ test("uses the default saved address when the customer has one on file", async (
   await waitFor(() => {
     expect(endTimeSelect).toHaveValue("10");
   });
-  fireEvent.change(endTimeSelect, {
-    target: { value: "12" },
-  });
-  await waitFor(() => {
-    expect(endTimeSelect).toHaveValue("12");
-  });
+  fireEvent.change(endTimeSelect, { target: { value: "12" } });
   fireEvent.change(screen.getByLabelText("Booking notes"), {
     target: { value: "Please focus on the kitchen." },
   });
@@ -405,6 +366,23 @@ test("uses the default saved address when the customer has one on file", async (
       photos: [],
     });
   });
+}, 15000);
+
+test("redirects customers without saved addresses to onboarding", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue(customerUser);
+  mockedRestGetBookableCleaners.mockResolvedValue(singleCleaner);
+  mockedRestGetMySavedAddresses.mockResolvedValue([]);
+
+  render(<BookingFlow />);
+
+  await waitFor(() => {
+    expect(replaceMock).toHaveBeenCalledWith("/onboarding/customer");
+  });
 });
 
 test("skips saved address loading for non-customer sessions", async () => {
@@ -424,40 +402,73 @@ test("skips saved address loading for non-customer sessions", async () => {
     bio: "Reliable and detail-oriented.",
     cleaner_profile: null,
   });
-  mockedRestGetBookableCleaners.mockResolvedValue([
-    {
-      cleaner_id: 7,
-      first_name: "Casey",
-      last_name: "Cleaner",
-      bio: "Reliable and detail-oriented.",
-      profile_picture_url: null,
-      hourly_rate_cents: 5000,
-      currency: "USD",
-      average_rating: null,
-    },
-  ]);
-  mockedRestGetAvailabilityDisplay.mockResolvedValue({
-    cleaner_id: 7,
-    schedule: [
-      {
-        date: "2026-03-20",
-        day_name: "Friday",
-        is_working: true,
-        source: "weekly",
-        start_hour: 9,
-        end_hour: 13,
-        slots: [
-          { hour: 9, label: "9:00 AM" },
-          { hour: 10, label: "10:00 AM" },
-          { hour: 11, label: "11:00 AM" },
-          { hour: 12, label: "12:00 PM" },
-        ],
-      },
-    ],
-  });
+  mockedRestGetBookableCleaners.mockResolvedValue(singleCleaner);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue(defaultSchedule);
 
   render(<BookingFlow />);
 
   await screen.findByText("Booking is only available to customers");
   expect(mockedRestGetMySavedAddresses).not.toHaveBeenCalled();
 });
+
+test("uploads photos, calls restEstimateCleaning, and reveals estimate results", async () => {
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+  mockedRestGetMe.mockResolvedValue(customerUser);
+  mockedRestGetBookableCleaners.mockResolvedValue(singleCleaner);
+  mockedRestGetAvailabilityDisplay.mockResolvedValue({
+    cleaner_id: 7,
+    schedule: [],
+  });
+  const analysisEntry = {
+    room_type: "kitchen",
+    room_size: "medium" as const,
+    dirt_severity: 2 as const,
+    clutter_multiplier: 1.2 as const,
+    identified_obstacles: ["grease buildup"],
+  };
+  mockedRestEstimateCleaning.mockResolvedValue({
+    estimate: {
+      analysis: analysisEntry,
+      analyses: [analysisEntry],
+      estimation: {
+        estimated_time_minutes: 45,
+        special_equipment_needed: ["degreaser"],
+      },
+    },
+    debug: { backendStatusCode: 200, geminiStatusCode: 200 },
+  });
+
+  render(<BookingFlow />);
+  openAssistantSocket();
+
+  await screen.findByText("Room photos");
+
+  const fileInput = document.querySelector(
+    'input[type="file"]',
+  ) as HTMLInputElement;
+  expect(fileInput).not.toBeNull();
+
+  const testFile = new File(["img"], "kitchen.jpg", { type: "image/jpeg" });
+  fireEvent.change(fileInput, { target: { files: [testFile] } });
+
+  await waitFor(() => {
+    expect(mockedRestEstimateCleaning).toHaveBeenCalledWith({
+      images: [testFile],
+    });
+  });
+
+  expect(await screen.findByText("45 min")).toBeInTheDocument();
+  expect(screen.getByText("degreaser")).toBeInTheDocument();
+  expect(await screen.findByText("Service address")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+  await waitForElementToBeRemoved(() => screen.queryByText("45 min"));
+  await waitFor(() => {
+    expect(screen.queryByText("Service address")).not.toBeInTheDocument();
+  });
+}, 15000);

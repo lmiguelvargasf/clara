@@ -45,6 +45,10 @@ function buildRecommendationTitle(label: BookingRecommendationLabel): string {
       return "Budget";
     case "fastest":
       return "Fastest";
+    default: {
+      const _exhaustive: never = label;
+      return String(_exhaustive);
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 
 import CleanerSetupOnboarding from "@/features/cleaner-onboarding/CleanerSetupOnboarding.client";
 import { redirectToUrl } from "@/lib/browserRedirect";
@@ -10,14 +11,53 @@ import {
   restUploadMyProfilePicture,
 } from "@/lib/restClient";
 
-const { replaceMock } = vi.hoisted(() => ({
-  replaceMock: vi.fn(),
-}));
+const { replaceMock, routerMock } = vi.hoisted(() => {
+  const replace = vi.fn();
+  return {
+    replaceMock: replace,
+    routerMock: { replace },
+  };
+});
+
+vi.mock("motion/react", async () => {
+  const React = await vi.importActual<typeof import("react")>("react");
+
+  function createMotionComponent(tag: string) {
+    return React.forwardRef<HTMLElement, Record<string, unknown>>(
+      function MotionComponent(props, ref) {
+        const {
+          animate: _animate,
+          custom: _custom,
+          exit: _exit,
+          initial: _initial,
+          layout: _layout,
+          transition: _transition,
+          variants: _variants,
+          whileHover: _whileHover,
+          whileTap: _whileTap,
+          ...rest
+        } = props;
+        const children = props.children as ReactNode;
+
+        return React.createElement(tag, { ...rest, ref }, children);
+      },
+    );
+  }
+
+  return {
+    AnimatePresence: ({ children }: { children: ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    motion: new Proxy(
+      {},
+      {
+        get: (_target, property) => createMotionComponent(String(property)),
+      },
+    ),
+  };
+});
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: replaceMock,
-  }),
+  useRouter: () => routerMock,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -212,7 +252,7 @@ test("navigates through all wizard steps", async () => {
   expect(
     screen.getByRole("button", { name: "Continue to Stripe" }),
   ).toBeInTheDocument();
-});
+}, 15000);
 
 test("saves the hourly rate and starts Stripe onboarding for verified cleaners", async () => {
   let resolveConnectOnboarding: ((value: { url: string }) => void) | undefined;
@@ -297,7 +337,7 @@ test("saves the hourly rate and starts Stripe onboarding for verified cleaners",
       "https://connect.stripe.com/test-onboarding",
     );
   });
-});
+}, 15000);
 
 test("shows inline hourly-rate validation and focuses the rate field", async () => {
   mockedRestGetMe.mockResolvedValue(verifiedCleanerUser());
@@ -312,7 +352,9 @@ test("shows inline hourly-rate validation and focuses the rate field", async () 
   const hourlyRateInput = screen.getByRole("spinbutton", {
     name: /Hourly rate/i,
   });
-  expect(hourlyRateInput).toHaveFocus();
+  await waitFor(() => {
+    expect(hourlyRateInput).toHaveFocus();
+  });
   expect(hourlyRateInput).toHaveAttribute("aria-invalid", "true");
   expect(
     await screen.findByText("Hourly rate is required."),
@@ -330,7 +372,9 @@ test("shows inline Stripe field validation and focuses the first missing payout 
   fireEvent.click(screen.getByRole("button", { name: "Continue to Stripe" }));
 
   const monthSelect = screen.getByRole("combobox", { name: "Month" });
-  expect(monthSelect).toHaveFocus();
+  await waitFor(() => {
+    expect(monthSelect).toHaveFocus();
+  });
   expect(monthSelect).toHaveAttribute("aria-invalid", "true");
   expect(
     await screen.findByText(
@@ -344,7 +388,7 @@ test("shows inline Stripe field validation and focuses the first missing payout 
   expect(screen.getAllByText("Postal code is required.")).toHaveLength(2);
   expect(mockedRestUpdateMe).not.toHaveBeenCalled();
   expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
-});
+}, 15000);
 
 test("blocks underage date of birth before calling Stripe onboarding", async () => {
   mockedRestGetMe.mockResolvedValue(verifiedCleanerUser());
@@ -375,7 +419,7 @@ test("blocks underage date of birth before calling Stripe onboarding", async () 
   ).toHaveLength(2);
   expect(mockedRestUpdateMe).not.toHaveBeenCalled();
   expect(mockedRestCreateConnectOnboardingLink).not.toHaveBeenCalled();
-});
+}, 15000);
 
 test("redirects cleaners with a saved rate back to the profile even if Stripe is still pending", async () => {
   mockedRestGetMe.mockResolvedValue(

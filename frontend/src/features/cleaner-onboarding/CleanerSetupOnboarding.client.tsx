@@ -746,12 +746,21 @@ export default function CleanerSetupOnboarding() {
   const focusFirstInvalidField = (errors: FieldErrors) => {
     const firstInvalidField = FIELD_ORDER.find((field) => errors[field]);
     if (!firstInvalidField) return;
-    const element = fieldRefs.current[firstInvalidField];
-    if (!element) return;
-    if (typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ behavior: "smooth", block: "center" });
+    const focusField = () => {
+      const element = fieldRefs.current[firstInvalidField];
+      if (!element) return;
+      if (typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      element.focus({ preventScroll: true });
+    };
+
+    if (typeof queueMicrotask === "function") {
+      queueMicrotask(focusField);
+      return;
     }
-    element.focus({ preventScroll: true });
+
+    window.setTimeout(focusField, 0);
   };
 
   const setFieldRef =
@@ -1391,7 +1400,9 @@ export default function CleanerSetupOnboarding() {
                                 ...e,
                                 hourlyRateDollars: error,
                               }));
-                              fieldRefs.current.hourlyRateDollars?.focus();
+                              focusFirstInvalidField({
+                                hourlyRateDollars: error,
+                              });
                               return;
                             }
                             setFieldErrors((e) => {
