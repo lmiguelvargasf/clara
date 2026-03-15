@@ -58,7 +58,7 @@ test("storeAuthSession persists only validated user types", () => {
 test("getPostAuthRedirect routes by signed-in account access", () => {
   expect(
     getPostAuthRedirect({ user_type: "customer", cleaner_profile: null }),
-  ).toBe("/bookings/new");
+  ).toBe("/bookings");
   expect(
     getPostAuthRedirect({
       user_type: "cleaner",

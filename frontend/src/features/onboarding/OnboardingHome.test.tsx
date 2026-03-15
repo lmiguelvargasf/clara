@@ -182,7 +182,7 @@ test("enables create account button when required profile fields are complete", 
   });
 });
 
-test("navigates to /bookings/new when onboarding account creation callback fires", () => {
+test("navigates to customer onboarding when account creation callback fires", () => {
   let onAccountCreated:
     | ((message: ServerAccountCreatedMessage) => void)
     | undefined;
@@ -215,7 +215,7 @@ test("navigates to /bookings/new when onboarding account creation callback fires
     });
   });
 
-  expect(pushMock).toHaveBeenCalledWith("/bookings/new");
+  expect(pushMock).toHaveBeenCalledWith("/onboarding/customer");
 });
 
 test("redirects an approved cleaner session away from customer onboarding", async () => {

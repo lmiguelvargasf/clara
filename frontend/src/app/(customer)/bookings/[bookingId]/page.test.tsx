@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
-import BookingDetailPage from "@/app/bookings/[bookingId]/page";
+import BookingDetailPage from "@/app/(customer)/bookings/[bookingId]/page";
 import {
   restGetMyBooking,
   restGetMyBookingPhoto,
@@ -91,7 +91,7 @@ test("renders a confirmed booking detail after checkout", async () => {
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        level: 2,
+        level: 1,
         name: "Booking confirmed.",
       }),
     ).toBeInTheDocument();

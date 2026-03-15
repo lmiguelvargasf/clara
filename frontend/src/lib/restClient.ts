@@ -1099,5 +1099,5 @@ export function getPostAuthRedirect(
         : "/cleaner/onboarding"
       : "/cleaner/application-status";
   }
-  return "/bookings/new";
+  return "/bookings";
 }
