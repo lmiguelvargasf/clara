@@ -2,7 +2,7 @@ import json
 import logging
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, cast
@@ -19,13 +19,14 @@ from backend.config.base import settings
 
 DEFAULT_CLEANING_ESTIMATOR_MODEL = "gemini-3-flash-preview"
 DEFAULT_CLEANING_ESTIMATOR_SYSTEM_INSTRUCTION = (
-    "You are an expert residential cleaning estimator. Analyze one uploaded room "
-    "photo and classify the visible cleaning scope using a strict rubric. Infer "
-    "the room type, room size, dirt severity, clutter multiplier, visible "
-    "obstacles, and any special equipment. Return only valid JSON that matches "
-    "the provided schema. Use short lower_snake_case strings for room_type. Use "
-    "only small, medium, or large for room_size. Use only 1, 2, or 3 for "
-    "dirt_severity. Use only 1.0, 1.2, or 1.5 for clutter_multiplier."
+    "You are an expert indoor cleaning estimator. Analyze one uploaded room, "
+    "workspace, or office photo and classify the visible cleaning scope using a "
+    "strict rubric. Infer the room type, room size, dirt severity, clutter "
+    "multiplier, visible obstacles, and any special equipment. Return only "
+    "valid JSON that matches the provided schema. Use short lower_snake_case "
+    "strings for room_type. Use only small, medium, or large for room_size. "
+    "Use only 1, 2, or 3 for dirt_severity. Use only 1.0, 1.2, or 1.5 for "
+    "clutter_multiplier."
 )
 _SUPPORTED_IMAGE_MIME_TYPES = frozenset(
     {
@@ -48,14 +49,15 @@ _FILENAME_EXTENSION_MIME_TYPES = {
     ".png": "image/png",
 }
 _ESTIMATION_PROMPT = (
-    "Analyze this room photo and classify the cleaning scope. Focus on visible "
-    "mess, grime, floor or surface obstructions, and whether any specialized "
-    "supplies are needed. Return only JSON that matches the schema."
+    "Analyze this room, workspace, or office photo and classify the cleaning "
+    "scope. Focus on visible mess, grime, floor or surface obstructions, and "
+    "whether any specialized supplies are needed. Return only JSON that matches "
+    "the schema."
 )
 _RETRY_ESTIMATION_PROMPT = (
-    "Analyze this room photo and return one compact JSON object only. Do not "
-    "use markdown fences or explanations. Include exactly these keys: "
-    "room_type, room_size, dirt_severity, clutter_multiplier, "
+    "Analyze this room, workspace, or office photo and return one compact JSON "
+    "object only. Do not use markdown fences or explanations. Include exactly "
+    "these keys: room_type, room_size, dirt_severity, clutter_multiplier, "
     "identified_obstacles, and special_equipment_needed."
 )
 _JSON_CODE_FENCE_PATTERN = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -64,6 +66,11 @@ _ROOM_SIZE_BASELINE_MINUTES = {
     "small": 15,
     "medium": 30,
     "large": 45,
+}
+_DIRT_SEVERITY_TIME_MULTIPLIERS = {
+    1: 1.0,
+    2: 1.25,
+    3: 1.5,
 }
 _ROOM_SIZE_ALIASES = {
     "compact": "small",
@@ -153,6 +160,10 @@ class CleaningEstimatorDependencyError(CleaningEstimatorError):
 
 class CleaningEstimatorValidationError(CleaningEstimatorError):
     @classmethod
+    def image_required(cls) -> Self:
+        return cls("Image file is required.")
+
+    @classmethod
     def empty_upload(cls) -> Self:
         return cls("Image file must not be empty.")
 
@@ -184,6 +195,12 @@ class CleaningEstimatorResponseError(CleaningEstimatorError):
         gemini_status_code: int | None,
     ) -> Self:
         return cls(detail, gemini_status_code=gemini_status_code)
+
+
+@dataclass(frozen=True)
+class _NormalizedCleaningEstimate:
+    analysis: CleaningAnalysis
+    special_equipment_needed: tuple[str, ...]
 
 
 class CleaningEstimatorService:
@@ -333,15 +350,83 @@ class CleaningEstimatorService:
         return [text] if text else []
 
     @staticmethod
+    def _calculate_raw_estimated_time_minutes(
+        *,
+        room_size: str,
+        dirt_severity: int,
+        clutter_multiplier: float,
+    ) -> float:
+        baseline_minutes = _ROOM_SIZE_BASELINE_MINUTES.get(room_size, 45)
+        dirt_multiplier = _DIRT_SEVERITY_TIME_MULTIPLIERS.get(dirt_severity, 1.25)
+        return baseline_minutes * dirt_multiplier * clutter_multiplier
+
+    @staticmethod
+    def _round_estimated_time_minutes(raw_minutes: float) -> int:
+        return max(60, math.ceil(raw_minutes / 60) * 60)
+
+    @classmethod
     def _calculate_estimated_time_minutes(
+        cls,
         *,
         room_size: str,
         dirt_severity: int,
         clutter_multiplier: float,
     ) -> int:
-        baseline_minutes = _ROOM_SIZE_BASELINE_MINUTES.get(room_size, 45)
-        subtotal = baseline_minutes * dirt_severity * clutter_multiplier
-        return max(15, math.ceil(subtotal / 15) * 15)
+        return cls._round_estimated_time_minutes(
+            cls._calculate_raw_estimated_time_minutes(
+                room_size=room_size,
+                dirt_severity=dirt_severity,
+                clutter_multiplier=clutter_multiplier,
+            )
+        )
+
+    @staticmethod
+    def _deduplicate_strings(values: Sequence[str]) -> list[str]:
+        seen: set[str] = set()
+        unique_values: list[str] = []
+        for value in values:
+            normalized = value.strip()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            unique_values.append(normalized)
+        return unique_values
+
+    @classmethod
+    def _build_estimate_response(
+        cls,
+        normalized_estimates: Sequence[_NormalizedCleaningEstimate],
+    ) -> CleaningEstimateResponse:
+        analyses = [estimate.analysis for estimate in normalized_estimates]
+        if not analyses:
+            raise CleaningEstimatorValidationError.image_required()
+
+        raw_total_minutes = sum(
+            cls._calculate_raw_estimated_time_minutes(
+                room_size=analysis.room_size,
+                dirt_severity=analysis.dirt_severity,
+                clutter_multiplier=analysis.clutter_multiplier,
+            )
+            for analysis in analyses
+        )
+        special_equipment_needed = cls._deduplicate_strings(
+            [
+                equipment
+                for estimate in normalized_estimates
+                for equipment in estimate.special_equipment_needed
+            ]
+        )
+
+        return CleaningEstimateResponse(
+            analysis=analyses[0],
+            analyses=analyses,
+            estimation=CleaningEstimation(
+                estimated_time_minutes=cls._round_estimated_time_minutes(
+                    raw_total_minutes
+                ),
+                special_equipment_needed=special_equipment_needed,
+            ),
+        )
 
     @staticmethod
     def _first_value(mapping: Mapping[str, object], *keys: str) -> object:
@@ -376,14 +461,28 @@ class CleaningEstimatorService:
             return text_payload
 
         parts = getattr(response, "parts", None)
-        if not isinstance(parts, list | tuple):
-            return None
+        if isinstance(parts, list | tuple):
+            text_chunks: list[str] = []
+            for part in parts:
+                part_text = getattr(part, "text", None)
+                if isinstance(part_text, str) and part_text.strip():
+                    text_chunks.append(part_text)
+            if text_chunks:
+                return "".join(text_chunks)
 
-        text_chunks: list[str] = []
-        for part in parts:
-            part_text = getattr(part, "text", None)
-            if isinstance(part_text, str) and part_text.strip():
-                text_chunks.append(part_text)
+        candidates = getattr(response, "candidates", None)
+        if not isinstance(candidates, list | tuple):
+            return None
+        text_chunks = []
+        for candidate in candidates:
+            content = getattr(candidate, "content", None)
+            candidate_parts = getattr(content, "parts", None)
+            if not isinstance(candidate_parts, list | tuple):
+                continue
+            for part in candidate_parts:
+                part_text = getattr(part, "text", None)
+                if isinstance(part_text, str) and part_text.strip():
+                    text_chunks.append(part_text)
         return "".join(text_chunks) if text_chunks else None
 
     @staticmethod
@@ -424,7 +523,7 @@ class CleaningEstimatorService:
         gemini_status_code: int | None,
         finish_reason: str | None = None,
         token_count: int | None = None,
-    ) -> CleaningEstimateResponse:
+    ) -> _NormalizedCleaningEstimate:
         payload_mapping = cls._materialize_mapping(payload)
         if payload_mapping is None and isinstance(payload, str):
             payload_mapping = cls._materialize_mapping(
@@ -473,13 +572,7 @@ class CleaningEstimatorService:
                 "clutterMultiplier",
             )
         )
-        estimated_time_minutes = cls._calculate_estimated_time_minutes(
-            room_size=room_size,
-            dirt_severity=dirt_severity,
-            clutter_multiplier=clutter_multiplier,
-        )
-
-        return CleaningEstimateResponse(
+        return _NormalizedCleaningEstimate(
             analysis=CleaningAnalysis(
                 room_type=cls._normalize_room_type(
                     cls._first_value(analysis_mapping, "room_type", "roomType", "type")
@@ -496,16 +589,15 @@ class CleaningEstimatorService:
                     )
                 ),
             ),
-            estimation=CleaningEstimation(
-                estimated_time_minutes=estimated_time_minutes,
-                special_equipment_needed=cls._normalize_string_list(
+            special_equipment_needed=tuple(
+                cls._normalize_string_list(
                     cls._first_value(
                         estimation_mapping,
                         "special_equipment_needed",
                         "specialEquipmentNeeded",
                         "equipment",
                     )
-                ),
+                )
             ),
         )
 
@@ -515,7 +607,7 @@ class CleaningEstimatorService:
         response: object,
         *,
         gemini_status_code: int | None,
-    ) -> CleaningEstimateResponse:
+    ) -> _NormalizedCleaningEstimate:
         finish_reason = cls._extract_finish_reason(response)
         token_count = cls._extract_token_count(response)
         parsed_payload = getattr(response, "parsed", None)
@@ -545,22 +637,45 @@ class CleaningEstimatorService:
         *,
         upload: UploadFile,
     ) -> CleaningEstimateResult:
-        mime_type = self._resolve_mime_type(upload)
-        image_bytes = await self._read_upload_bytes(upload)
-        try:
-            return await self._estimate_from_image_bytes(
-                image_bytes=image_bytes,
-                mime_type=mime_type,
-            )
-        finally:
-            await upload.close()
+        return await self.estimate_from_uploads(uploads=[upload])
+
+    async def estimate_from_uploads(
+        self,
+        *,
+        uploads: Sequence[UploadFile],
+    ) -> CleaningEstimateResult:
+        if not uploads:
+            raise CleaningEstimatorValidationError.image_required()
+
+        normalized_estimates: list[_NormalizedCleaningEstimate] = []
+        gemini_status_code: int | None = None
+
+        for upload in uploads:
+            mime_type = self._resolve_mime_type(upload)
+            image_bytes = await self._read_upload_bytes(upload)
+            try:
+                (
+                    normalized_estimate,
+                    gemini_status_code,
+                ) = await self._estimate_from_image_bytes(
+                    image_bytes=image_bytes,
+                    mime_type=mime_type,
+                )
+            finally:
+                await upload.close()
+            normalized_estimates.append(normalized_estimate)
+
+        return CleaningEstimateResult(
+            estimate=self._build_estimate_response(normalized_estimates),
+            gemini_status_code=gemini_status_code,
+        )
 
     async def _estimate_from_image_bytes(
         self,
         *,
         image_bytes: bytes,
         mime_type: str,
-    ) -> CleaningEstimateResult:
+    ) -> tuple[_NormalizedCleaningEstimate, int | None]:
         if not self.api_key:
             raise CleaningEstimatorConfigurationError.missing_api_key()
 
@@ -572,11 +687,31 @@ class CleaningEstimatorService:
             raise CleaningEstimatorDependencyError.missing_google_genai() from exc
 
         client = genai.Client(api_key=self.api_key)
-        prompts = (_ESTIMATION_PROMPT, _RETRY_ESTIMATION_PROMPT)
+        prompts = (
+            (_ESTIMATION_PROMPT, True),
+            (_RETRY_ESTIMATION_PROMPT, True),
+            (_RETRY_ESTIMATION_PROMPT, False),
+        )
         last_parse_error: CleaningEstimatorResponseError | None = None
 
-        for attempt, prompt in enumerate(prompts, start=1):
+        for attempt, (prompt, use_schema) in enumerate(prompts, start=1):
             try:
+                if use_schema:
+                    config = types.GenerateContentConfig(
+                        system_instruction=self.system_instruction,
+                        response_mime_type="application/json",
+                        response_schema=GeminiCleaningEstimateModel,
+                        temperature=0,
+                        max_output_tokens=_MAX_OUTPUT_TOKENS,
+                    )
+                else:
+                    config = types.GenerateContentConfig(
+                        system_instruction=self.system_instruction,
+                        response_mime_type="application/json",
+                        temperature=0,
+                        max_output_tokens=_MAX_OUTPUT_TOKENS,
+                    )
+
                 response = await client.aio.models.generate_content(
                     model=self.model,
                     contents=types.UserContent(
@@ -588,13 +723,7 @@ class CleaningEstimatorService:
                             ),
                         ]
                     ),
-                    config=types.GenerateContentConfig(
-                        system_instruction=self.system_instruction,
-                        response_mime_type="application/json",
-                        response_schema=GeminiCleaningEstimateModel,
-                        temperature=0,
-                        max_output_tokens=_MAX_OUTPUT_TOKENS,
-                    ),
+                    config=config,
                 )
             except genai_errors.APIError as exc:
                 detail = exc.message or "Gemini request failed."
@@ -605,7 +734,7 @@ class CleaningEstimatorService:
 
             gemini_status_code = 200
             try:
-                estimate = self._parse_response(
+                normalized_estimate = self._parse_response(
                     response,
                     gemini_status_code=gemini_status_code,
                 )
@@ -619,10 +748,7 @@ class CleaningEstimatorService:
                 )
                 continue
 
-            return CleaningEstimateResult(
-                estimate=estimate,
-                gemini_status_code=gemini_status_code,
-            )
+            return normalized_estimate, gemini_status_code
 
         if last_parse_error is not None:
             raise last_parse_error

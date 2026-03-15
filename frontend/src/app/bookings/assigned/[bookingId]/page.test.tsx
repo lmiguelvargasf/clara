@@ -53,6 +53,7 @@ test("renders the cleaner booking detail with notes and entry instructions", asy
     platform_fee_cents: 3000,
     cleaner_payout_cents: 12000,
     notes: "Please focus on the kitchen and mop the entry.",
+    mission_brief: "Visible obstacles: entry rug. Suggested equipment: mop.",
     address: {
       address_line1: "123 Main St",
       address_line2: "Apt 5B",

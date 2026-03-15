@@ -16,4 +16,5 @@ class CleaningEstimation(Struct):
 
 class CleaningEstimateResponse(Struct):
     analysis: CleaningAnalysis
+    analyses: list[CleaningAnalysis]
     estimation: CleaningEstimation

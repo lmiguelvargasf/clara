@@ -56,6 +56,9 @@ test("renders a confirmed booking detail after checkout", async () => {
     platform_fee_cents: 3000,
     cleaner_payout_cents: 12000,
     notes: "Please focus on the kitchen.",
+    mission_brief: "Estimated cleaning time: 150 minutes.",
+    cleaning_estimate: null,
+    has_private_photo: false,
     address: {
       address_line1: "123 Main St",
       address_line2: null,

@@ -8,7 +8,11 @@ import { ErrorMessage } from "@/components/ui";
 import AccountActionCluster from "@/features/auth/AccountActionCluster.client";
 import { useAuthSession } from "@/features/auth/useAuthSession";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
-import { type RestBookingSummary, restGetMyBooking } from "@/lib/restClient";
+import {
+  type RestBookingSummary,
+  restGetMyBooking,
+  restGetMyBookingPhoto,
+} from "@/lib/restClient";
 
 function formatAddress(booking: RestBookingSummary): string {
   const line2 = booking.address.address_line2?.trim();
@@ -77,6 +81,36 @@ function getCheckoutBanner(checkoutState: string | null): {
   return null;
 }
 
+function formatEstimateLabel(booking: RestBookingSummary): string | null {
+  if (!booking.cleaning_estimate) {
+    return null;
+  }
+  const estimate = booking.cleaning_estimate;
+  const areaLabel =
+    estimate.analyses.length > 1
+      ? `${estimate.analyses.length} cleaning areas`
+      : `${estimate.analysis.room_size} ${estimate.analysis.room_type}`;
+  return [
+    areaLabel,
+    `${estimate.estimation.estimated_time_minutes} minute estimate`,
+  ].join(" · ");
+}
+
+function getEstimateObstacles(booking: RestBookingSummary): string {
+  if (!booking.cleaning_estimate) {
+    return "None noted.";
+  }
+
+  const obstacles = Array.from(
+    new Set(
+      booking.cleaning_estimate.analyses.flatMap(
+        (analysis) => analysis.identified_obstacles,
+      ),
+    ),
+  );
+  return obstacles.length > 0 ? obstacles.join(", ") : "None noted.";
+}
+
 export default function BookingDetailPage() {
   const params = useParams<{ bookingId: string }>();
   const searchParams = useSearchParams();
@@ -84,6 +118,7 @@ export default function BookingDetailPage() {
   const [booking, setBooking] = useState<RestBookingSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   const bookingId = Number(params.bookingId);
   const checkoutBanner = getCheckoutBanner(searchParams.get("checkout"));
@@ -139,6 +174,38 @@ export default function BookingDetailPage() {
       active = false;
     };
   }, [bookingId, isReady, userId]);
+
+  useEffect(() => {
+    if (!booking?.has_private_photo) {
+      setPhotoUrl(null);
+      return;
+    }
+
+    let active = true;
+    let objectUrl = "";
+
+    restGetMyBookingPhoto(booking.id)
+      .then((blob) => {
+        if (!active) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setPhotoUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+        setPhotoUrl(null);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [booking]);
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
@@ -283,6 +350,87 @@ export default function BookingDetailPage() {
                   </div>
                 ) : null}
               </section>
+
+              {booking.mission_brief || booking.cleaning_estimate ? (
+                <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                    Cleaning brief
+                  </p>
+                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                    Mission brief
+                  </h2>
+                  {booking.mission_brief ? (
+                    <p className="mt-4 text-sm leading-6 text-slate-700">
+                      {booking.mission_brief}
+                    </p>
+                  ) : null}
+                  {booking.cleaning_estimate ? (
+                    <div className="mt-6 grid gap-4 md:grid-cols-2">
+                      <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                          Estimate
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                          {formatEstimateLabel(booking)}
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                          Dirt severity:{" "}
+                          {booking.cleaning_estimate.analysis.dirt_severity}
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                          Areas analyzed:{" "}
+                          {booking.cleaning_estimate.analyses.length}
+                        </p>
+                      </div>
+                      <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                          Equipment
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                          {booking.cleaning_estimate.estimation
+                            .special_equipment_needed.length > 0
+                            ? booking.cleaning_estimate.estimation.special_equipment_needed.join(
+                                ", ",
+                              )
+                            : "No special equipment suggested."}
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                          Obstacles: {getEstimateObstacles(booking)}
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {booking.has_private_photo ? (
+                <section className="rounded-[32px] border border-stone-200 bg-white p-6 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:p-8">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+                    Private photo
+                  </p>
+                  <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                    Uploaded room reference
+                  </h2>
+                  <p className="mt-4 text-sm leading-6 text-slate-600">
+                    This photo stays customer-private and is not shown to the
+                    cleaner.
+                  </p>
+                  <div className="mt-6 overflow-hidden rounded-[24px] border border-stone-200 bg-stone-50/70">
+                    {photoUrl ? (
+                      // biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag
+                      <img
+                        src={photoUrl}
+                        alt="Private room reference"
+                        className="h-80 w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-48 items-center justify-center px-6 text-center text-sm text-slate-500">
+                        Loading the private booking photo...
+                      </div>
+                    )}
+                  </div>
+                </section>
+              ) : null}
             </div>
 
             <aside className="space-y-6">
