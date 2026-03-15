@@ -34,9 +34,25 @@ from backend.apps.users.services import UserService
 
 logger = logging.getLogger(__name__)
 
+INITIAL_CUSTOMER_GREETING = (
+    "Hi, my name is Clara, let's create your account. What's your first name?"
+)
+
 
 class OnboardingController(Controller):
     path = "/api/onboarding"
+
+    @staticmethod
+    def _build_session_opening_prompt(
+        onboarding: OnboardingSessionState,
+    ) -> str | None:
+        if onboarding.profile.get("first_name"):
+            return None
+        return (
+            "Start the customer account creation conversation now. "
+            f'Say exactly: "{INITIAL_CUSTOMER_GREETING}" '
+            "Do not add anything before or after that sentence."
+        )
 
     @websocket(path="/live")
     async def live(
@@ -149,6 +165,12 @@ class OnboardingController(Controller):
                     "profile": onboarding.profile,
                 }
             )
+            return True
+
+        if message_type == "onboarding.begin":
+            opening_prompt = self._build_session_opening_prompt(onboarding)
+            if opening_prompt is not None:
+                await gemini_session.send(input=opening_prompt, end_of_turn=True)
             return True
 
         if message_type == "session.keepalive":

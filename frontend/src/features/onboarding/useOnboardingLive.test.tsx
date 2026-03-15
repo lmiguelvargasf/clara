@@ -331,6 +331,31 @@ test("shows microphone fallback error when voice is toggled without support", ()
   );
 });
 
+test("requests Clara's spoken intro only after voice starts", async () => {
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
+  vi.mocked(startPcm16Recorder).mockResolvedValue({ stop: vi.fn() });
+
+  render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  expect(ws.sent.map((entry) => JSON.parse(entry))).toEqual([
+    { type: "session.start" },
+  ]);
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await Promise.resolve();
+  });
+
+  expect(ws.sent.map((entry) => JSON.parse(entry))).toContainEqual({
+    type: "onboarding.begin",
+  });
+});
+
 test("clears websocket error after a successful connection opens", () => {
   render(<HookHarness onAccountCreated={vi.fn()} />);
   const ws = MockWebSocket.instances[0];
