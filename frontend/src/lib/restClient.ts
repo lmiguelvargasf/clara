@@ -36,6 +36,19 @@ export type RestPaymentStatus =
   | "refunded";
 
 export type RestPayoutStatus = "succeeded" | "failed";
+export type RestConnectPayoutStatus =
+  | "not_started"
+  | "action_required"
+  | "under_review"
+  | "restricted"
+  | "ready";
+export type RestConnectAccountStatus = {
+  stripe_account_id: string | null;
+  charges_enabled: boolean;
+  payouts_enabled: boolean;
+  payout_status: RestConnectPayoutStatus;
+  disabled_reason: string | null;
+};
 
 export type RestBookingAddress = {
   address_line1: string;
@@ -809,11 +822,7 @@ export async function restCreateConnectOnboardingLink(input?: {
   });
 }
 
-export async function restRefreshConnectAccountStatus(): Promise<{
-  stripe_account_id: string | null;
-  charges_enabled: boolean;
-  payouts_enabled: boolean;
-}> {
+export async function restRefreshConnectAccountStatus(): Promise<RestConnectAccountStatus> {
   return restRequest("/payments/connect/status", {
     method: "POST",
   });

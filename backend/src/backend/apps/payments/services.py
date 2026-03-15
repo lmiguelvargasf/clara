@@ -19,7 +19,10 @@ from backend.apps.payments.models import (
     PaymentStatus,
     StripeEventModel,
 )
-from backend.apps.payments.schemas import ConnectOnboardingLinkRequest
+from backend.apps.payments.schemas import (
+    ConnectOnboardingLinkRequest,
+    ConnectPayoutStatus,
+)
 from backend.apps.users.models import (
     CleanerBackgroundCheckStatus,
     CleanerProfileModel,
@@ -38,7 +41,13 @@ _DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
     "discover cleaners on Clara and pay through the platform. Payouts are "
     "sent to the cleaner after completed bookings."
 )
-_ALLOWED_CONNECT_RETURN_PATHS = {"/profile", "/cleaner/onboarding"}
+_ALLOWED_CONNECT_RETURN_PATHS = {
+    "/profile",
+    "/cleaner/onboarding",
+    "/cleaner/dashboard",
+    "/cleaner/settings",
+    "/cleaner/bookings",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -131,6 +140,15 @@ def _optional_bool(mapping: Mapping[str, object], key: str) -> bool | None:
     if isinstance(value, bool):
         return value
     return None
+
+
+def _string_collection(mapping: Mapping[str, object], key: str) -> tuple[str, ...]:
+    value = mapping.get(key)
+    if not isinstance(value, list):
+        return ()
+    return tuple(
+        item.strip() for item in value if isinstance(item, str) and item.strip()
+    )
 
 
 def _normalize_optional_text(value: str | None) -> str | None:
@@ -260,6 +278,15 @@ class ConnectedAccountRemovalResult:
     cleaner_email: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ConnectAccountStatus:
+    stripe_account_id: str | None
+    charges_enabled: bool
+    payouts_enabled: bool
+    payout_status: ConnectPayoutStatus
+    disabled_reason: str | None = None
+
+
 class StripeService:
     def __init__(self, *, api_key: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else settings.stripe_secret_key
@@ -342,6 +369,57 @@ class StripeService:
             "individual": individual,
         }
 
+    @staticmethod
+    def _build_connect_account_status(
+        *,
+        account_id: str,
+        account: Mapping[str, object],
+    ) -> ConnectAccountStatus:
+        charges_enabled = bool(_optional_bool(account, "charges_enabled"))
+        payouts_enabled = bool(_optional_bool(account, "payouts_enabled"))
+        if charges_enabled and payouts_enabled:
+            return ConnectAccountStatus(
+                stripe_account_id=account_id,
+                charges_enabled=charges_enabled,
+                payouts_enabled=payouts_enabled,
+                payout_status="ready",
+            )
+
+        requirements = _as_mapping(account.get("requirements"))
+        disabled_reason = _optional_string(requirements, "disabled_reason")
+        currently_due = _string_collection(requirements, "currently_due")
+        past_due = _string_collection(requirements, "past_due")
+        pending_verification = _string_collection(requirements, "pending_verification")
+
+        payout_status: ConnectPayoutStatus = "action_required"
+        if disabled_reason == "listed" or (
+            disabled_reason is not None and disabled_reason.startswith("rejected.")
+        ):
+            payout_status = "restricted"
+        elif (
+            currently_due
+            or past_due
+            or disabled_reason
+            in {
+                "requirements.past_due",
+                "action_required.requested_capabilities",
+            }
+        ):
+            payout_status = "action_required"
+        elif pending_verification or disabled_reason in {
+            "requirements.pending_verification",
+            "under_review",
+        }:
+            payout_status = "under_review"
+
+        return ConnectAccountStatus(
+            stripe_account_id=account_id,
+            charges_enabled=charges_enabled,
+            payouts_enabled=payouts_enabled,
+            payout_status=payout_status,
+            disabled_reason=disabled_reason,
+        )
+
     async def create_customer(
         self,
         *,
@@ -382,14 +460,13 @@ class StripeService:
         if cleaner_profile.stripe_account_id:
             account_id = cleaner_profile.stripe_account_id
             if prefill is None:
-                (
-                    charges_enabled,
-                    payouts_enabled,
-                ) = await self.retrieve_connected_account_status(account_id=account_id)
+                account_status = await self.retrieve_connected_account_status(
+                    account_id=account_id
+                )
                 return (
                     account_id,
-                    charges_enabled,
-                    payouts_enabled,
+                    account_status.charges_enabled,
+                    account_status.payouts_enabled,
                 )
             account_params = self._build_connect_prefill_params(
                 cleaner_profile=cleaner_profile,
@@ -453,7 +530,7 @@ class StripeService:
         self,
         *,
         account_id: str,
-    ) -> tuple[bool, bool]:
+    ) -> ConnectAccountStatus:
         client = self._build_client()
         try:
             account = await asyncio.to_thread(
@@ -463,9 +540,9 @@ class StripeService:
         except stripe.StripeError as exc:
             raise PaymentOperationError.stripe_error(detail=str(exc)) from exc
         payload = _as_mapping(account)
-        return (
-            bool(_optional_bool(payload, "charges_enabled")),
-            bool(_optional_bool(payload, "payouts_enabled")),
+        return self._build_connect_account_status(
+            account_id=account_id,
+            account=payload,
         )
 
     async def delete_connected_account(
@@ -802,30 +879,24 @@ class PaymentService:
         self,
         *,
         user: UserModel,
-    ) -> tuple[str | None, bool, bool]:
+    ) -> ConnectAccountStatus:
         if user.user_type is not UserType.CLEANER or user.cleaner_profile is None:
             raise PaymentAccessError.cleaner_profile_required()
         cleaner_profile = user.cleaner_profile
         if cleaner_profile.stripe_account_id is None:
-            return (
-                None,
-                cleaner_profile.stripe_charges_enabled,
-                cleaner_profile.stripe_payouts_enabled,
+            return ConnectAccountStatus(
+                stripe_account_id=None,
+                charges_enabled=cleaner_profile.stripe_charges_enabled,
+                payouts_enabled=cleaner_profile.stripe_payouts_enabled,
+                payout_status="not_started",
             )
-        (
-            charges_enabled,
-            payouts_enabled,
-        ) = await self.stripe_service.retrieve_connected_account_status(
+        account_status = await self.stripe_service.retrieve_connected_account_status(
             account_id=cleaner_profile.stripe_account_id
         )
-        cleaner_profile.stripe_charges_enabled = charges_enabled
-        cleaner_profile.stripe_payouts_enabled = payouts_enabled
+        cleaner_profile.stripe_charges_enabled = account_status.charges_enabled
+        cleaner_profile.stripe_payouts_enabled = account_status.payouts_enabled
         await self.db_session.commit()
-        return (
-            cleaner_profile.stripe_account_id,
-            charges_enabled,
-            payouts_enabled,
-        )
+        return account_status
 
     async def remove_connected_account_by_id(
         self,

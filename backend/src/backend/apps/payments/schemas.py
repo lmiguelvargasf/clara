@@ -1,4 +1,14 @@
+from typing import Literal
+
 from msgspec import Struct
+
+ConnectPayoutStatus = Literal[
+    "not_started",
+    "action_required",
+    "under_review",
+    "restricted",
+    "ready",
+]
 
 
 class ConnectOnboardingLinkRequest(Struct, kw_only=True):
@@ -20,6 +30,8 @@ class ConnectAccountStatusResponse(Struct, kw_only=True):
     stripe_account_id: str | None
     charges_enabled: bool
     payouts_enabled: bool
+    payout_status: ConnectPayoutStatus
+    disabled_reason: str | None = None
 
 
 class PaymentWebhookResponse(Struct, kw_only=True):
