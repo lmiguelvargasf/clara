@@ -81,18 +81,25 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
-test("renders onboarding layout and supports mobile tab switching", () => {
-  mockedUseOnboardingLive.mockReturnValue(buildUseOnboardingLiveState());
+test("renders onboarding layout with chat and profile visible", () => {
+  mockedUseOnboardingLive.mockReturnValue(
+    buildUseOnboardingLiveState({
+      messages: [
+        {
+          id: "assistant-1",
+          sender: "assistant",
+          text: "Hi, I'm Clara. What's your first name?",
+        },
+      ],
+    }),
+  );
 
   render(<OnboardingHome />);
 
-  const talkTab = screen.getByRole("button", { name: "Talk" });
-  const profileTab = screen.getByRole("button", { name: "Profile" });
-
-  expect(talkTab.className).toContain("from-teal-light");
-  fireEvent.click(profileTab);
-  expect(profileTab.className).toContain("from-teal-light");
-  expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument();
+  expect(
+    screen.getByText("Hi, I'm Clara. What's your first name?"),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 }, 10000);
 
 test("reveals the first field after Clara asks the first question", () => {
@@ -110,7 +117,6 @@ test("reveals the first field after Clara asks the first question", () => {
 
   render(<OnboardingHome />);
 
-  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
   expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 });
 
@@ -127,7 +133,6 @@ test("reveals the first field as soon as voice onboarding starts", () => {
   }
 
   fireEvent.click(startVoiceButton);
-  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
 
   expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 });

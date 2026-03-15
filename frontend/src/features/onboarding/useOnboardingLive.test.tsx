@@ -9,6 +9,7 @@ import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
 vi.mock("@/features/onboarding/audioRecorder", () => ({
   isMicrophoneStreamingSupported: vi.fn(() => false),
   startPcm16Recorder: vi.fn(),
+  warmMicPermission: vi.fn().mockResolvedValue(undefined),
 }));
 
 class MockWebSocket {

@@ -65,6 +65,7 @@ export async function startPcm16Recorder(
   }
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  setMicPermissionGranted();
   const audioContext = new AudioContext({ sampleRate: 16000 });
   const source = audioContext.createMediaStreamSource(stream);
   let stopped = false;
@@ -134,4 +135,34 @@ export async function startPcm16Recorder(
   };
 
   return { stop };
+}
+
+const MIC_GRANTED_KEY = "clara:mic-granted";
+
+function setMicPermissionGranted(): void {
+  try {
+    localStorage.setItem(MIC_GRANTED_KEY, "1");
+  } catch {
+    /* private-browsing or quota exceeded */
+  }
+}
+
+export function wasMicPermissionGranted(): boolean {
+  try {
+    return localStorage.getItem(MIC_GRANTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function warmMicPermission(): Promise<void> {
+  if (!wasMicPermissionGranted() || !isMicrophoneStreamingSupported()) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => {
+      track.stop();
+    });
+  } catch {
+    /* user denied or hardware unavailable — no action needed */
+  }
 }
