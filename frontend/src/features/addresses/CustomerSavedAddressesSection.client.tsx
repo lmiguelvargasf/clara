@@ -211,6 +211,7 @@ export default function CustomerSavedAddressesSection() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
   const [updatingAssignmentId, setUpdatingAssignmentId] = useState<
     number | null
   >(null);
@@ -324,6 +325,7 @@ export default function CustomerSavedAddressesSection() {
         ),
       );
       setFormState(initialFormState);
+      setShowAddForm(false);
       setSaveSuccess("Address saved.");
     } catch (error: unknown) {
       setSaveError(
@@ -379,19 +381,11 @@ export default function CustomerSavedAddressesSection() {
     };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-          Saved addresses
-        </p>
-        <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-foreground">
-          Keep a booking-ready address on file
-        </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-          Save the addresses you use most so the booking flow can offer them as
-          quick picks later.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        Save the addresses you use most so the booking flow can offer them as
+        quick picks.
+      </p>
 
       {loading ? (
         <div className="space-y-3">
@@ -502,52 +496,81 @@ export default function CustomerSavedAddressesSection() {
             })
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-surface-alt/60 px-4 py-5 text-center text-sm text-muted">
-              No saved addresses yet. Add one below so checkout can reuse it.
+              No saved addresses yet. Add one so checkout can reuse it.
             </div>
           )}
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="border-t border-border pt-5">
-        <div>
-          <p className={LABEL}>Add address</p>
-          <p className="mt-1.5 text-sm leading-6 text-muted">
-            Later, booking can prefill from the addresses you save here.
-          </p>
-        </div>
+      {saveSuccess ? (
+        <p className="text-sm font-medium text-teal dark:text-teal-bright">
+          {saveSuccess}
+        </p>
+      ) : null}
 
-        <div className="mt-5">
-          <AddressFormFields
-            formState={formState}
-            onInputChange={handleCreateInputChange}
-          />
-        </div>
-
-        {saveError ? (
-          <div className="mt-5">
-            <ErrorMessage message={saveError} />
+      {showAddForm ? (
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-xl border border-border bg-surface-alt/60 p-4"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-foreground">New address</p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddForm(false);
+                setFormState(initialFormState);
+                setSaveError(null);
+              }}
+              className="text-xs font-medium text-muted transition hover:text-foreground"
+            >
+              Cancel
+            </button>
           </div>
-        ) : null}
 
-        {saveSuccess ? (
-          <p className="mt-5 text-sm font-medium text-teal dark:text-teal-bright">
-            {saveSuccess}
-          </p>
-        ) : null}
+          <div className="mt-4">
+            <AddressFormFields
+              formState={formState}
+              onInputChange={handleCreateInputChange}
+            />
+          </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(15,118,110,0.3)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+          {saveError ? (
+            <div className="mt-4">
+              <ErrorMessage message={saveError} />
+            </div>
+          ) : null}
+
+          <div className="mt-4 border-t border-border pt-4">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save address"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setShowAddForm(true);
+            setSaveSuccess(null);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl border border-dashed border-border px-4 py-2.5 text-sm font-medium text-muted transition hover:border-teal/40 hover:text-foreground"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            className="h-4 w-4"
           >
-            {saving ? "Saving..." : "Save address"}
-          </button>
-          <p className="text-xs text-muted">
-            Your first saved address becomes the default automatically.
-          </p>
-        </div>
-      </form>
+            <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
+          </svg>
+          Add address
+        </button>
+      )}
     </div>
   );
 }
