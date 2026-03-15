@@ -99,7 +99,7 @@ export default function CleanerWorkspaceShell({
       <div className="lg:hidden">
         <header className="flex items-center justify-between border-b border-border bg-surface/80 px-4 py-3 backdrop-blur-xl">
           <Link href="/cleaner/dashboard" className="flex items-center gap-2">
-            <div className="h-8 w-8 overflow-hidden rounded-lg ring-1 ring-border">
+            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg ring-1 ring-border">
               <Image
                 src="/favicon.svg"
                 alt=""

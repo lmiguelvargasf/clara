@@ -105,7 +105,7 @@ export default function CleanerSidebar({
           href="/cleaner/dashboard"
           className="flex items-center gap-2.5 px-2"
         >
-          <div className="h-9 w-9 overflow-hidden rounded-xl ring-1 ring-border">
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
             <Image
               src="/favicon.svg"
               alt=""

@@ -25,7 +25,7 @@ export default function LoginPage() {
                 aria-hidden="true"
                 className="absolute -inset-3 rounded-2xl bg-teal/8 blur-xl transition-all duration-500 group-hover:bg-teal/12 group-hover:blur-2xl"
               />
-              <div className="relative h-12 w-12 overflow-hidden rounded-2xl ring-1 ring-border shadow-sm">
+              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl ring-1 ring-border shadow-sm">
                 <Image
                   src="/favicon.svg"
                   alt=""

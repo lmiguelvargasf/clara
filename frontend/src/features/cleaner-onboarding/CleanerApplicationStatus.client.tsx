@@ -129,7 +129,7 @@ export default function CleanerApplicationStatus() {
 
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
         <Link href="/" className="flex items-center gap-2">
-          <div className="h-8 w-8 overflow-hidden rounded-xl ring-1 ring-border">
+          <div className="h-8 w-8 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
             <Image
               src="/favicon.svg"
               alt=""
