@@ -317,44 +317,28 @@ export default function ProfilePage() {
           transition={{ duration: 0.35 }}
           className={CARD}
         >
-          <div className="flex items-center gap-3">
-            <div className={SECTION_ICON}>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                className="h-4 w-4 text-teal dark:text-teal-bright"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Personal information
-            </h2>
-          </div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Personal information
+          </h2>
 
-          <div className="mt-5 flex items-start gap-5">
-            <div className="shrink-0">
+          <div className="mt-5 grid gap-5 sm:grid-cols-[auto_1fr_1fr]">
+            <div className="row-span-2 shrink-0 sm:row-span-1 sm:self-end">
               {picSrc ? (
                 <Image
                   src={picSrc}
                   alt={`${displayName || user.email} profile`}
-                  width={72}
-                  height={72}
+                  width={64}
+                  height={64}
                   unoptimized
-                  className="h-18 w-18 rounded-2xl object-cover ring-1 ring-border"
+                  className="h-16 w-16 rounded-2xl object-cover ring-1 ring-border"
                 />
               ) : (
-                <div className="flex h-18 w-18 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-xl font-semibold text-white">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-lg font-semibold text-white">
                   {getMonogram(user, formState)}
                 </div>
               )}
-              <div className="mt-2 flex items-center gap-3">
-                <label className="cursor-pointer text-xs font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
+              <div className="mt-1.5 flex items-center gap-2">
+                <label className="cursor-pointer text-[11px] font-medium text-teal transition hover:text-teal-bright dark:text-teal-bright dark:hover:text-teal">
                   {photoUploading ? "Uploading..." : "Upload"}
                   <input
                     type="file"
@@ -363,12 +347,12 @@ export default function ProfilePage() {
                     className="sr-only"
                   />
                 </label>
-                <span className="text-border">|</span>
+                <span className="text-[10px] text-border">|</span>
                 <button
                   type="button"
                   onClick={handleTakePhoto}
                   disabled={photoUploading}
-                  className="text-xs font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
+                  className="text-[11px] font-medium text-teal transition hover:text-teal-bright disabled:opacity-50 dark:text-teal-bright dark:hover:text-teal"
                 >
                   Camera
                 </button>
@@ -392,37 +376,26 @@ export default function ProfilePage() {
                 </div>
               ) : null}
             </div>
-            <div className="min-w-0 flex-1 pt-1">
-              <p className="text-sm font-semibold text-foreground">
-                {displayName || user.email}
-              </p>
-              <p className="mt-0.5 text-xs text-muted">{user.email}</p>
-            </div>
-          </div>
-
-          <div className="mt-6 border-t border-border pt-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className={LABEL}>First name</span>
-                <input
-                  type="text"
-                  autoComplete="given-name"
-                  value={formState.firstName}
-                  onChange={handleChange("firstName")}
-                  className={INPUT}
-                />
-              </label>
-              <label className="block">
-                <span className={LABEL}>Last name</span>
-                <input
-                  type="text"
-                  autoComplete="family-name"
-                  value={formState.lastName}
-                  onChange={handleChange("lastName")}
-                  className={INPUT}
-                />
-              </label>
-            </div>
+            <label className="block">
+              <span className={LABEL}>First name</span>
+              <input
+                type="text"
+                autoComplete="given-name"
+                value={formState.firstName}
+                onChange={handleChange("firstName")}
+                className={INPUT}
+              />
+            </label>
+            <label className="block">
+              <span className={LABEL}>Last name</span>
+              <input
+                type="text"
+                autoComplete="family-name"
+                value={formState.lastName}
+                onChange={handleChange("lastName")}
+                className={INPUT}
+              />
+            </label>
           </div>
         </motion.section>
 
