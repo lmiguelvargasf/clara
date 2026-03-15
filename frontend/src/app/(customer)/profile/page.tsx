@@ -562,10 +562,10 @@ export default function ProfilePage() {
       <motion.section
         variants={fadeUp}
         transition={{ duration: 0.35 }}
-        className="rounded-2xl border border-red-200/50 bg-red-50/30 p-5 dark:border-red-500/15 dark:bg-red-950/20"
+        className="rounded-2xl border border-red-200/50 border-l-[3px] border-l-red-500 bg-red-50/30 p-5 dark:border-red-500/25 dark:border-l-red-400 dark:bg-red-500/[0.07]"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100/80 dark:bg-red-950/40">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100/80 dark:bg-red-500/15">
             <svg
               aria-hidden="true"
               className="h-4 w-4 text-red-500 dark:text-red-400"
@@ -600,7 +600,7 @@ export default function ProfilePage() {
           type="button"
           onClick={() => setShowDeleteDialog(true)}
           disabled={deleting}
-          className="mt-4 inline-flex justify-center rounded-xl border border-red-200/60 bg-surface px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/25 dark:text-red-400 dark:hover:bg-red-950/30"
+          className="mt-4 inline-flex justify-center rounded-xl border border-red-300/50 bg-surface px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
         >
           {deleting ? "Deleting..." : "Delete account"}
         </button>
