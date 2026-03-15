@@ -264,6 +264,9 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
   fireEvent.change(screen.getByLabelText("Postal code"), {
     target: { value: "94110" },
   });
+  fireEvent.change(screen.getByLabelText("Entry or parking notes"), {
+    target: { value: "Gate code 1234" },
+  });
   fireEvent.change(screen.getByLabelText("Booking notes"), {
     target: { value: "Please focus on the kitchen." },
   });
@@ -283,6 +286,7 @@ test("renders the customer booking flow and redirects to Stripe Checkout", async
       state: "CA",
       postalCode: "94110",
       countryCode: "US",
+      addressInstructions: "Gate code 1234",
       notes: "Please focus on the kitchen.",
       photos: [],
     });

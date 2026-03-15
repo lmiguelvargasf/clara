@@ -4,7 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ChangeEvent, FormEvent } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
@@ -260,6 +267,7 @@ export default function BookingFlow() {
   const generatedPhotoNotesRef = useRef<string | null>(null);
   const pendingSlotSelectionRef = useRef<PendingSlotSelection | null>(null);
   const listBottomRef = useRef<HTMLDivElement | null>(null);
+  const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputId = useId();
 
   const rememberPendingSlotSelection = useCallback(
@@ -475,8 +483,10 @@ export default function BookingFlow() {
           (a) => a.assignment_id === selectedSavedAddressId,
         ) ?? null)
       : null;
-  const assistantSavedAddressOptions =
-    buildAssistantSavedAddressOptions(savedAddresses);
+  const assistantSavedAddressOptions = useMemo(
+    () => buildAssistantSavedAddressOptions(savedAddresses),
+    [savedAddresses],
+  );
   const manualAddressReady =
     Boolean(formState.addressLine1.trim()) &&
     Boolean(formState.city.trim()) &&
@@ -677,7 +687,12 @@ export default function BookingFlow() {
           ? (draftOverride.notes ?? "").trim()
           : formState.notes.trim();
 
-      if (!cleanerId || !serviceDate || !resolvedStart || !resolvedEnd) {
+      if (
+        !cleanerId ||
+        !serviceDate ||
+        resolvedStart == null ||
+        resolvedEnd == null
+      ) {
         setSubmitError("Choose a cleaner, a date, and a time window first.");
         throw new Error("Choose a cleaner, a date, and a time window first.");
       }
@@ -780,6 +795,9 @@ export default function BookingFlow() {
       const shouldReplace =
         !formState.notes.trim() || formState.notes === prevNotes;
       setPhotoFiles(files);
+      if (photoFileInputRef.current) {
+        photoFileInputRef.current.value = "";
+      }
 
       if (files.length === 0) {
         setPhotoState({
@@ -1252,7 +1270,7 @@ export default function BookingFlow() {
                         >
                           {microphoneSupported
                             ? "Tap the orb to start talking"
-                            : "Voice unavailable — type your request below"}
+                            : "Voice is unavailable in this browser — use the manual form instead"}
                         </motion.p>
                       )}
                     </AnimatePresence>
@@ -1326,6 +1344,7 @@ export default function BookingFlow() {
                   className="mt-3 flex min-h-20 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-surface-alt/50 px-4 py-4 text-center transition hover:border-teal/40 hover:bg-surface active:bg-surface-alt sm:min-h-24"
                 >
                   <input
+                    ref={photoFileInputRef}
                     id={photoInputId}
                     type="file"
                     accept={imageAcceptAttribute}
@@ -1758,6 +1777,17 @@ export default function BookingFlow() {
                         value="United States"
                         readOnly
                         className={`${inputClasses} cursor-not-allowed text-muted`}
+                      />
+                    </label>
+                    <label className="block sm:col-span-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                        Entry or parking notes
+                      </span>
+                      <textarea
+                        value={formState.addressInstructions}
+                        onChange={handleInputChange("addressInstructions")}
+                        rows={2}
+                        className={inputClasses}
                       />
                     </label>
                   </div>
