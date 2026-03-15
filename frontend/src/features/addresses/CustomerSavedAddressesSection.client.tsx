@@ -37,13 +37,9 @@ type AddressFormChangeHandler = (
   >,
 ) => void;
 
-const panelClasses =
-  "rounded-[28px] border border-stone-200 bg-white p-5 shadow-[0_20px_55px_rgba(15,34,39,0.08)] sm:rounded-[32px] sm:p-8";
-const inputClasses = [
-  "mt-2 block w-full rounded-2xl border border-stone-200 bg-stone-50/70 px-4 py-3",
-  "text-sm text-slate-900 shadow-[0_10px_25px_rgba(15,34,39,0.04)] outline-none",
-  "transition focus:border-teal-600 focus:bg-white",
-].join(" ");
+const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
+const INPUT =
+  "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground outline-none transition focus:border-teal/60 focus:ring-1 focus:ring-teal/30 focus:shadow-[0_0_0_4px_rgba(20,100,93,0.08)] dark:focus:shadow-[0_0_0_4px_rgba(45,212,191,0.08)]";
 
 const initialFormState: AddressFormState = {
   addressInstructions: "",
@@ -79,10 +75,7 @@ function mergeUpdatedAddress(
         return updatedAddress;
       }
       if (updatedAddress.is_default) {
-        return {
-          ...address,
-          is_default: false,
-        };
+        return { ...address, is_default: false };
       }
       return address;
     }),
@@ -99,15 +92,13 @@ function AddressFormFields({
   onInputChange,
 }: Readonly<AddressFormFieldsProps>) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Address label
-        </span>
+        <span className={LABEL}>Address label</span>
         <select
           value={formState.label}
           onChange={onInputChange("label")}
-          className={inputClasses}
+          className={INPUT}
         >
           <option value="home">Home</option>
           <option value="work">Work</option>
@@ -116,98 +107,84 @@ function AddressFormFields({
       </label>
 
       <label className="flex items-end">
-        <span className="flex w-full items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 px-4 py-3 text-sm text-slate-700 shadow-[0_10px_25px_rgba(15,34,39,0.04)]">
+        <span className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-sm text-foreground">
           <input
             type="checkbox"
             checked={formState.isDefault}
             onChange={onInputChange("isDefault")}
-            className="h-4 w-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600"
+            className="h-4 w-4 rounded border-border text-teal focus:ring-teal/30 dark:text-teal-bright"
           />
           Make this the default booking address
         </span>
       </label>
 
       <label className="block sm:col-span-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Address line 1
-        </span>
+        <span className={LABEL}>Address line 1</span>
         <input
           type="text"
           value={formState.addressLine1}
           onChange={onInputChange("addressLine1")}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
 
       <label className="block sm:col-span-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Address line 2
-        </span>
+        <span className={LABEL}>Address line 2</span>
         <input
           type="text"
           value={formState.addressLine2}
           onChange={onInputChange("addressLine2")}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
 
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          City
-        </span>
+        <span className={LABEL}>City</span>
         <input
           type="text"
           value={formState.city}
           onChange={onInputChange("city")}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
 
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          State
-        </span>
+        <span className={LABEL}>State</span>
         <input
           type="text"
           value={formState.state}
           onChange={onInputChange("state")}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
 
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Postal code
-        </span>
+        <span className={LABEL}>Postal code</span>
         <input
           type="text"
           value={formState.postalCode}
           onChange={onInputChange("postalCode")}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
 
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Country
-        </span>
+        <span className={LABEL}>Country</span>
         <input
           type="text"
           value="United States"
           readOnly={true}
-          className={`${inputClasses} cursor-not-allowed text-slate-500`}
+          className={`${INPUT} cursor-not-allowed opacity-60`}
         />
       </label>
 
       <label className="block sm:col-span-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Entry or parking notes
-        </span>
+        <span className={LABEL}>Entry or parking notes</span>
         <textarea
           value={formState.addressInstructions}
           onChange={onInputChange("addressInstructions")}
           rows={3}
-          className={inputClasses}
+          className={INPUT}
         />
       </label>
     </div>
@@ -245,15 +222,11 @@ export default function CustomerSavedAddressesSection() {
 
     restGetMySavedAddresses()
       .then((response) => {
-        if (!active) {
-          return;
-        }
+        if (!active) return;
         setAddresses(sortSavedAddresses(response));
       })
       .catch((error: unknown) => {
-        if (!active) {
-          return;
-        }
+        if (!active) return;
         setLoadError(
           error instanceof Error
             ? error.message
@@ -261,10 +234,7 @@ export default function CustomerSavedAddressesSection() {
         );
       })
       .finally(() => {
-        if (!active) {
-          return;
-        }
-        setLoading(false);
+        if (active) setLoading(false);
       });
 
     return () => {
@@ -273,20 +243,12 @@ export default function CustomerSavedAddressesSection() {
   }, []);
 
   const handleCreateInputChange: AddressFormChangeHandler =
-    (field) =>
-    (
-      event: ChangeEvent<
-        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-      >,
-    ) => {
+    (field) => (event) => {
       const nextValue =
         field === "isDefault"
           ? (event.target as HTMLInputElement).checked
           : event.target.value;
-      setFormState((current) => ({
-        ...current,
-        [field]: nextValue,
-      }));
+      setFormState((current) => ({ ...current, [field]: nextValue }));
       setSaveError(null);
       setSaveSuccess(null);
       setEditSuccess(null);
@@ -294,23 +256,13 @@ export default function CustomerSavedAddressesSection() {
     };
 
   const handleEditInputChange: AddressFormChangeHandler =
-    (field) =>
-    (
-      event: ChangeEvent<
-        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-      >,
-    ) => {
+    (field) => (event) => {
       const nextValue =
         field === "isDefault"
           ? (event.target as HTMLInputElement).checked
           : event.target.value;
       setEditFormState((current) =>
-        current
-          ? {
-              ...current,
-              [field]: nextValue,
-            }
-          : current,
+        current ? { ...current, [field]: nextValue } : current,
       );
       setEditError(null);
       setEditSuccess(null);
@@ -385,9 +337,7 @@ export default function CustomerSavedAddressesSection() {
   const handleEditSubmit =
     (assignmentId: number) => async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (!editFormState) {
-        return;
-      }
+      if (!editFormState) return;
 
       setUpdatingAssignmentId(assignmentId);
       setEditError(null);
@@ -429,34 +379,35 @@ export default function CustomerSavedAddressesSection() {
     };
 
   return (
-    <section className={panelClasses}>
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-800">
+    <div className="space-y-5">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
           Saved addresses
         </p>
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
+        <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-foreground">
           Keep a booking-ready address on file
         </h2>
-        <p className="max-w-2xl text-sm leading-6 text-slate-600">
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
           Save the addresses you use most so the booking flow can offer them as
           quick picks later.
         </p>
       </div>
 
       {loading ? (
-        <div className="mt-8 rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
-          Loading saved addresses...
+        <div className="space-y-3">
+          <div className="skeleton h-24 rounded-xl" />
+          <div className="skeleton h-24 rounded-xl" />
         </div>
       ) : null}
 
       {loadError ? (
-        <div className="mt-6">
+        <div className="mt-4">
           <ErrorMessage message={loadError} />
         </div>
       ) : null}
 
       {!loading && !loadError ? (
-        <div className="mt-8 space-y-3">
+        <div className="space-y-3">
           {addresses.length > 0 ? (
             addresses.map((address) => {
               const isEditing = editingAssignmentId === address.assignment_id;
@@ -467,15 +418,15 @@ export default function CustomerSavedAddressesSection() {
               return (
                 <article
                   key={address.assignment_id}
-                  className="rounded-[24px] border border-stone-200 bg-stone-50/70 px-5 py-5"
+                  className="rounded-xl border border-border bg-surface-alt/60 p-4 transition-all duration-200 hover:border-teal/30"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-teal/20 bg-teal/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-teal dark:border-teal-bright/20 dark:bg-teal-bright/10 dark:text-teal-bright">
                         {formatSavedAddressLabel(address.label)}
                       </span>
                       {address.is_default ? (
-                        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
+                        <span className="rounded-full border border-amber-200/60 bg-amber-50/60 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400">
                           Default
                         </span>
                       ) : null}
@@ -484,12 +435,10 @@ export default function CustomerSavedAddressesSection() {
                     {!isEditing ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          handleEditStart(address);
-                        }}
-                        className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100"
+                        onClick={() => handleEditStart(address)}
+                        className="inline-flex items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-teal/40 hover:bg-surface-alt"
                       >
-                        Edit address
+                        Edit
                       </button>
                     ) : null}
                   </div>
@@ -497,7 +446,7 @@ export default function CustomerSavedAddressesSection() {
                   {isEditing && editFormState ? (
                     <form
                       onSubmit={handleEditSubmit(address.assignment_id)}
-                      className="mt-6 border-t border-stone-200 pt-6"
+                      className="mt-5 border-t border-border pt-5"
                     >
                       <AddressFormFields
                         formState={editFormState}
@@ -505,27 +454,27 @@ export default function CustomerSavedAddressesSection() {
                       />
 
                       {editError ? (
-                        <div className="mt-6">
+                        <div className="mt-5">
                           <ErrorMessage message={editError} />
                         </div>
                       ) : null}
 
-                      <div className="mt-8 flex flex-col gap-3 border-t border-stone-200 pt-8 sm:flex-row sm:flex-wrap sm:items-center">
+                      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-5">
                         <button
                           type="submit"
                           disabled={
                             updatingAssignmentId === address.assignment_id
                           }
-                          className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
+                          className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {updatingAssignmentId === address.assignment_id
-                            ? "Saving changes..."
+                            ? "Saving..."
                             : "Save changes"}
                         </button>
                         <button
                           type="button"
                           onClick={handleEditCancel}
-                          className="inline-flex w-full justify-center rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 sm:w-auto"
+                          className="inline-flex justify-center rounded-xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
                         >
                           Cancel
                         </button>
@@ -533,16 +482,16 @@ export default function CustomerSavedAddressesSection() {
                     </form>
                   ) : (
                     <>
-                      <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">
+                      <p className="mt-3 whitespace-pre-line text-sm leading-6 text-foreground">
                         {formatSavedAddressLines(address)}
                       </p>
                       {address.address_instructions ? (
-                        <p className="mt-3 text-sm leading-6 text-slate-500">
+                        <p className="mt-1.5 text-sm leading-6 text-muted">
                           {address.address_instructions}
                         </p>
                       ) : null}
                       {hasEditSuccess ? (
-                        <p className="mt-4 text-sm font-medium text-teal-700">
+                        <p className="mt-3 text-sm font-medium text-teal dark:text-teal-bright">
                           {editSuccess}
                         </p>
                       ) : null}
@@ -552,30 +501,22 @@ export default function CustomerSavedAddressesSection() {
               );
             })
           ) : (
-            <div className="rounded-[24px] border border-dashed border-stone-200 bg-stone-50 px-4 py-5 text-sm text-slate-500">
-              No saved addresses yet. Add one now so checkout can reuse it
-              later.
+            <div className="rounded-xl border border-dashed border-border bg-surface-alt/60 px-4 py-5 text-center text-sm text-muted">
+              No saved addresses yet. Add one below so checkout can reuse it.
             </div>
           )}
         </div>
       ) : null}
 
-      <form
-        onSubmit={handleSubmit}
-        className="mt-8 border-t border-stone-200 pt-8"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Add address
-            </p>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              Later, booking can prefill from the addresses you save here.
-            </p>
-          </div>
+      <form onSubmit={handleSubmit} className="border-t border-border pt-5">
+        <div>
+          <p className={LABEL}>Add address</p>
+          <p className="mt-1.5 text-sm leading-6 text-muted">
+            Later, booking can prefill from the addresses you save here.
+          </p>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <AddressFormFields
             formState={formState}
             onInputChange={handleCreateInputChange}
@@ -583,30 +524,30 @@ export default function CustomerSavedAddressesSection() {
         </div>
 
         {saveError ? (
-          <div className="mt-6">
+          <div className="mt-5">
             <ErrorMessage message={saveError} />
           </div>
         ) : null}
 
         {saveSuccess ? (
-          <p className="mt-6 text-sm font-medium text-teal-700">
+          <p className="mt-5 text-sm font-medium text-teal dark:text-teal-bright">
             {saveSuccess}
           </p>
         ) : null}
 
-        <div className="mt-8 flex flex-col gap-3 border-t border-stone-200 pt-8 sm:flex-row sm:items-center sm:flex-wrap">
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex w-full justify-center rounded-full bg-[linear-gradient(135deg,_#0f766e_0%,_#1d8f84_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.24)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[14rem]"
+            className="inline-flex justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(15,118,110,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_30px_rgba(15,118,110,0.3)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "Saving address..." : "Save address"}
+            {saving ? "Saving..." : "Save address"}
           </button>
-          <p className="min-w-0 text-sm leading-6 text-slate-500">
+          <p className="text-xs text-muted">
             Your first saved address becomes the default automatically.
           </p>
         </div>
       </form>
-    </section>
+    </div>
   );
 }

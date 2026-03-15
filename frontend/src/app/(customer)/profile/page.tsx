@@ -562,13 +562,13 @@ export default function ProfilePage() {
       <motion.section
         variants={fadeUp}
         transition={{ duration: 0.35 }}
-        className="rounded-2xl border border-red-200 bg-red-50/60 p-5 dark:border-red-500/20 dark:bg-red-500/5"
+        className="rounded-2xl border border-red-200/50 bg-red-50/30 p-5 dark:border-red-500/15 dark:bg-red-950/20"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100 dark:bg-red-500/10">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-100/80 dark:bg-red-950/40">
             <svg
               aria-hidden="true"
-              className="h-4 w-4 text-red-500"
+              className="h-4 w-4 text-red-500 dark:text-red-400"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -580,7 +580,7 @@ export default function ProfilePage() {
               <path d="M12 9v4M12 17h.01" />
             </svg>
           </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-500">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-500 dark:text-red-400">
             Danger zone
           </p>
         </div>
@@ -600,7 +600,7 @@ export default function ProfilePage() {
           type="button"
           onClick={() => setShowDeleteDialog(true)}
           disabled={deleting}
-          className="mt-4 inline-flex justify-center rounded-xl border border-red-200 bg-surface px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/30 dark:hover:bg-red-500/10"
+          className="mt-4 inline-flex justify-center rounded-xl border border-red-200/60 bg-surface px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-500/25 dark:text-red-400 dark:hover:bg-red-950/30"
         >
           {deleting ? "Deleting..." : "Delete account"}
         </button>
