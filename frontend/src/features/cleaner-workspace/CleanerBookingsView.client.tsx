@@ -41,7 +41,7 @@ function getStripeStatusCopy(state: StripeSetupState): string {
 }
 
 function getStripeActionLabel(state: StripeSetupState): string {
-  if (state === "ready") return "Review Stripe setup";
+  if (state === "ready") return "Manage payouts";
   if (state === "in_progress") return "Continue Stripe setup";
   return "Start Stripe setup";
 }
