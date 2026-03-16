@@ -418,7 +418,8 @@ async def test_checkout_session_completed_confirms_booking_and_sends_notificatio
             f"{settings.frontend_base_url.rstrip('/')}/bookings/{booking.id}"
         )
         cleaner_detail_url = (
-            f"{settings.frontend_base_url.rstrip('/')}/bookings/assigned/{booking.id}"
+            f"{settings.frontend_base_url.rstrip('/')}"
+            f"/cleaner/bookings/assigned/{booking.id}"
         )
 
         assert customer_message["subject"] == "Your Clara cleaning is confirmed"

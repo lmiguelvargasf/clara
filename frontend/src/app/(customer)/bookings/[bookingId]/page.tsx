@@ -26,9 +26,9 @@ const CARD_FRAME =
   "rounded-2xl border border-border bg-surface/80 shadow-sm backdrop-blur-xl";
 const CARD = `${CARD_FRAME} p-5 sm:p-6`;
 const INNER_CARD = "rounded-xl border border-border bg-surface-alt/80 p-4";
-const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
+const LABEL = "text-xs font-semibold uppercase tracking-wider text-muted";
 const EYEBROW =
-  "text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright";
+  "text-xs font-semibold uppercase tracking-wider text-teal dark:text-teal-bright";
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
