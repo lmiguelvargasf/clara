@@ -599,7 +599,7 @@ export default function BookingDetailPage() {
           <p className="mt-1.5 text-xs text-muted">Private to your account.</p>
           <div className="mt-4 overflow-hidden rounded-xl border border-border bg-surface-alt/80">
             {photoUrl ? (
-              <div className="aspect-4/3 sm:aspect-16/10">
+              <div className="aspect-[4/3] sm:aspect-[16/10]">
                 {/* biome-ignore lint/performance/noImgElement: object URL previews require a standard img tag */}
                 <img
                   src={photoUrl}
@@ -617,7 +617,7 @@ export default function BookingDetailPage() {
                 />
               </div>
             ) : (
-              <div className="aspect-4/3 sm:aspect-16/10">
+              <div className="aspect-[4/3] sm:aspect-[16/10]">
                 <span className="skeleton inline-block h-full w-full" />
               </div>
             )}
