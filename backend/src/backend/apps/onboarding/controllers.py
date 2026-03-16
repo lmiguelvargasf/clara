@@ -32,7 +32,21 @@ from backend.apps.onboarding.services import (
 )
 from backend.apps.users.services import UserService
 
+UvicornClientDisconnected: type[BaseException] | None
+try:
+    from uvicorn.protocols.utils import (
+        ClientDisconnected as _UvicornClientDisconnected,
+    )
+except ImportError:
+    UvicornClientDisconnected = None
+else:
+    UvicornClientDisconnected = _UvicornClientDisconnected
+
 logger = logging.getLogger(__name__)
+
+DISCONNECT_EXCEPTIONS: tuple[type[BaseException], ...] = (WebSocketDisconnect,)
+if UvicornClientDisconnected is not None:
+    DISCONNECT_EXCEPTIONS = (WebSocketDisconnect, UvicornClientDisconnected)
 
 INITIAL_CUSTOMER_GREETING = (
     "Hi, my name is Clara, let's create your account. What's your first name?"
@@ -104,19 +118,19 @@ class OnboardingController(Controller):
                     consumer_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await consumer_task
-        except WebSocketDisconnect:
+        except DISCONNECT_EXCEPTIONS:
             return
         except GeminiLiveConfigurationError as exc:
-            with suppress(WebSocketDisconnect):
+            with suppress(*DISCONNECT_EXCEPTIONS):
                 await socket.send_json(build_account_error_message(str(exc)))
                 await socket.close(code=1011)
         except GeminiLiveDependencyError as exc:
-            with suppress(WebSocketDisconnect):
+            with suppress(*DISCONNECT_EXCEPTIONS):
                 await socket.send_json(build_account_error_message(str(exc)))
                 await socket.close(code=1011)
         except Exception:
             logger.exception("Unexpected onboarding websocket error.")
-            with suppress(WebSocketDisconnect):
+            with suppress(*DISCONNECT_EXCEPTIONS):
                 await socket.send_json(
                     build_account_error_message(
                         "Unexpected onboarding service error. Please try again."
@@ -301,7 +315,7 @@ class OnboardingController(Controller):
                         )
                 if not received_any:
                     break
-        except WebSocketDisconnect:
+        except DISCONNECT_EXCEPTIONS:
             return
 
     async def _handle_tool_calls(

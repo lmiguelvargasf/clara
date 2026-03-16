@@ -1,12 +1,16 @@
 import asyncio
 import base64
+import logging
 from types import SimpleNamespace
 
 import pytest
+from litestar.connection import WebSocket
+from litestar.exceptions import WebSocketDisconnect
 from sqlalchemy import func, select
 
 from backend.apps.addresses.models import AddressModel
 from backend.apps.onboarding.controllers import (
+    DISCONNECT_EXCEPTIONS,
     INITIAL_CUSTOMER_GREETING,
     OnboardingController,
 )
@@ -231,6 +235,59 @@ async def test_onboarding_live_ws_accepts_and_processes_text(
 
         ws.send_json({"type": "session.close"})
         ws.close()
+
+
+@pytest.mark.asyncio
+async def test_onboarding_live_ignores_client_disconnect_during_initial_status_send(
+    onboarding_client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    disconnect_exception = next(
+        (
+            exception
+            for exception in DISCONNECT_EXCEPTIONS
+            if exception is not WebSocketDisconnect
+        ),
+        None,
+    )
+    if disconnect_exception is None:
+        pytest.skip("Uvicorn ClientDisconnected is unavailable in this environment.")
+
+    fake_session = _FakeGeminiSession()
+
+    def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(GeminiLiveGateway, "connect", _fake_connect)
+
+    async def _disconnect_on_send_json(
+        self: WebSocket,
+        data: object,
+        mode: str = "text",
+        encoding: str = "utf-8",
+        serializer: object | None = None,
+    ) -> None:
+        _ = (self, data, mode, encoding, serializer)
+        raise disconnect_exception
+
+    monkeypatch.setattr(WebSocket, "send_json", _disconnect_on_send_json)
+
+    with (
+        caplog.at_level(
+            logging.ERROR,
+            logger="backend.apps.onboarding.controllers",
+        ),
+        await onboarding_client.websocket_connect("/api/onboarding/live"),
+    ):
+        pass
+
+    assert not [
+        record
+        for record in caplog.records
+        if record.name == "backend.apps.onboarding.controllers"
+        and record.levelno >= logging.ERROR
+    ]
 
 
 @pytest.mark.asyncio
