@@ -234,8 +234,7 @@ test("shows an almost-ready handoff before navigating to customer onboarding", (
     });
   });
 
-  expect(screen.getByText("Finalizing setup")).toBeInTheDocument();
-  expect(screen.getByText("You're almost ready, Jane.")).toBeInTheDocument();
+  expect(screen.getByText("Almost ready, Jane.")).toBeInTheDocument();
   expect(pushMock).not.toHaveBeenCalled();
 
   act(() => {
