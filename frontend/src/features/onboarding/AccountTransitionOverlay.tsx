@@ -1,18 +1,13 @@
 "use client";
 
-import { motion } from "motion/react";
-
 type Props = {
   name?: string | null;
 };
 
 export default function AccountTransitionOverlay({ name }: Props) {
   return (
-    <motion.div
+    <div
       className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4, ease: "easeOut" }}
       aria-live="polite"
     >
       <span
@@ -22,6 +17,6 @@ export default function AccountTransitionOverlay({ name }: Props) {
       <p className="font-display text-2xl font-semibold tracking-tight text-foreground">
         {`Almost ready${name ? `, ${name}` : ""}.`}
       </p>
-    </motion.div>
+    </div>
   );
 }
