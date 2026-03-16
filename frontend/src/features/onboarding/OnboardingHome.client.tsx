@@ -328,7 +328,7 @@ export default function OnboardingHome() {
                   <div className="border-t border-border">
                     <ProfileSidebar
                       profile={profile}
-                      isSubmitting={isSubmitting}
+                      isSubmitting={isSubmitting || isFinalizingAccount}
                       onSubmitAccount={submitAccount}
                       showGuidedField={shouldShowGuidedField}
                     />
