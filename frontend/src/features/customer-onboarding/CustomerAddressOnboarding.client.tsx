@@ -46,14 +46,12 @@ const initialFormState: FormState = {
 
 export default function CustomerAddressOnboarding() {
   const router = useRouter();
-  const transitionName =
-    typeof window !== "undefined"
-      ? (() => {
-          const name = sessionStorage.getItem("transition_name");
-          sessionStorage.removeItem("transition_name");
-          return name;
-        })()
-      : null;
+  const [transitionName] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const name = sessionStorage.getItem("transition_name");
+    sessionStorage.removeItem("transition_name");
+    return name;
+  });
   const { isReady, userId, userType } = useAuthSession();
   const [formState, setFormState] = useState<FormState>(initialFormState);
   const [saving, setSaving] = useState(false);
