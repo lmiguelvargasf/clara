@@ -487,13 +487,11 @@
 .dashboard-chart-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 5;
-  min-height: 160px;
+  height: 260px;
 }
 
 .dashboard-chart-wrap canvas {
-  width: 100% !important;
-  height: 100% !important;
+  display: block;
 }
 
 /* ── Alerts count badge ──────────────────────────────────────────────── */

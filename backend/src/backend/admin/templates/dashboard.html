@@ -5,6 +5,10 @@
     {% if dashboard_css_url %}
         <link rel="stylesheet" href="{{ dashboard_css_url }}">
     {% endif %}
+    <script
+        src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+        crossorigin="anonymous"
+    ></script>
 {% endblock %}
 
 {% block header %}
@@ -54,10 +58,6 @@
     {{ super() }}
     <script
         src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"
-        crossorigin="anonymous"
-    ></script>
-    <script
-        src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
         crossorigin="anonymous"
     ></script>
     {% if dashboard_js_url %}

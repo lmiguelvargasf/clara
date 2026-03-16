@@ -84,15 +84,6 @@
 
   let revenueChartInstance = null;
 
-  function getChartColors() {
-    const style = getComputedStyle(document.documentElement);
-    const primaryRaw = style.getPropertyValue("--tblr-primary-rgb").trim();
-    const infoRaw = style.getPropertyValue("--tblr-info-rgb").trim();
-    const primary = primaryRaw ? `rgb(${primaryRaw})` : "#066fd1";
-    const info = infoRaw ? `rgb(${infoRaw})` : "#4299e1";
-    return { primary, info };
-  }
-
   function destroyRevenueChart() {
     if (revenueChartInstance) {
       revenueChartInstance.destroy();
@@ -102,7 +93,13 @@
 
   function initRevenueChart() {
     const canvas = document.getElementById("dashboard-revenue-chart");
-    if (!canvas || typeof Chart === "undefined") {
+    if (!canvas) {
+      return;
+    }
+
+    if (typeof Chart === "undefined") {
+      // Chart.js not yet available — try again shortly
+      setTimeout(initRevenueChart, 100);
       return;
     }
 
@@ -120,7 +117,15 @@
       return;
     }
 
-    const { primary, info } = getChartColors();
+    if (!chartData.labels || chartData.labels.length === 0) {
+      return;
+    }
+
+    const style = getComputedStyle(document.documentElement);
+    const primaryRaw = style.getPropertyValue("--tblr-primary-rgb").trim();
+    const infoRaw = style.getPropertyValue("--tblr-info-rgb").trim();
+    const primary = primaryRaw ? `rgb(${primaryRaw})` : "rgb(6, 111, 209)";
+    const info = infoRaw ? `rgb(${infoRaw})` : "rgb(66, 153, 225)";
 
     revenueChartInstance = new Chart(canvas, {
       type: "bar",
@@ -130,9 +135,7 @@
           {
             label: "Gross bookings",
             data: chartData.gross,
-            backgroundColor: primary
-              .replace("rgb(", "rgba(")
-              .replace(")", ", 0.75)"),
+            backgroundColor: primary.replace("rgb(", "rgba(").replace(")", ", 0.75)"),
             borderColor: primary,
             borderWidth: 1,
             borderRadius: 4,
@@ -141,9 +144,7 @@
           {
             label: "Platform fees",
             data: chartData.fees,
-            backgroundColor: info
-              .replace("rgb(", "rgba(")
-              .replace(")", ", 0.55)"),
+            backgroundColor: info.replace("rgb(", "rgba(").replace(")", ", 0.45)"),
             borderColor: info,
             borderWidth: 1,
             borderRadius: 4,
@@ -153,31 +154,23 @@
       },
       options: {
         responsive: true,
-        maintainAspectRatio: true,
+        maintainAspectRatio: false,
         animation: { duration: prefersReducedMotion ? 0 : 600 },
-        interaction: {
-          mode: "index",
-          intersect: false,
-        },
+        interaction: { mode: "index", intersect: false },
         plugins: {
           legend: {
             position: "top",
             align: "end",
-            labels: {
-              boxWidth: 12,
-              boxHeight: 12,
-              padding: 16,
-              font: { size: 12 },
-            },
+            labels: { boxWidth: 12, boxHeight: 12, padding: 16, font: { size: 12 } },
           },
           tooltip: {
             callbacks: {
               label(ctx) {
                 const val = ctx.parsed.y ?? 0;
-                return ` ${ctx.dataset.label}: ${new Intl.NumberFormat(
-                  undefined,
-                  { style: "currency", currency: "USD" }
-                ).format(val)}`;
+                return ` ${ctx.dataset.label}: ${new Intl.NumberFormat(undefined, {
+                  style: "currency",
+                  currency: "USD",
+                }).format(val)}`;
               },
             },
           },
@@ -220,7 +213,7 @@
     el.textContent = `${month} ${day}, ${hours}:${minutes}`;
   }
 
-  // ── Dashboard init (called on load and after each HTMX swap) ─────────
+  // ── Dashboard init ────────────────────────────────────────────────────
 
   function initDashboard() {
     revealElements();
@@ -228,12 +221,17 @@
     initRevenueChart();
   }
 
-  // Expose so the inline <script> in dashboard_partial.html can call it
   window.initDashboard = initDashboard;
 
-  document.addEventListener("DOMContentLoaded", initDashboard);
+  // Run on initial page load (Chart.js is in <head> so it's ready here)
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initDashboard);
+  } else {
+    // DOM already ready (e.g. script loaded late)
+    initDashboard();
+  }
 
-  // Re-run everything after HTMX swaps in fresh content
+  // Re-run after HTMX partial swaps
   document.addEventListener("htmx:afterSwap", (evt) => {
     const target = evt.detail && evt.detail.target;
     if (target && target.id === "dashboard-root") {

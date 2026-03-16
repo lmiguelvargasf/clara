@@ -501,15 +501,12 @@
         </section>
     {% endif %}
 
-    {# Chart init data embedded for JS to pick up after each HTMX swap #}
+    {# Chart data for JS — picked up on load and after each HTMX swap #}
     <script type="application/json" id="dashboard-revenue-data">
         {
             "labels": {{ dashboard.revenue.labels_json }},
             "gross": {{ dashboard.revenue.gross_json }},
             "fees": {{ dashboard.revenue.fees_json }}
         }
-    </script>
-    <script>
-        if (typeof window.initDashboard === 'function') { window.initDashboard(); }
     </script>
 {% endif %}
