@@ -9,7 +9,7 @@ type Props = {
 export default function AccountTransitionOverlay({ name }: Props) {
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background/95 backdrop-blur-sm"
+      className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4, ease: "easeOut" }}

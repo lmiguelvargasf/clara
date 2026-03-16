@@ -145,12 +145,12 @@ export default function OnboardingHome() {
     );
   }
 
+  if (isFinalizingAccount) {
+    return <AccountTransitionOverlay name={createdAccountFirstName} />;
+  }
+
   return (
     <div className="relative min-h-screen overflow-x-hidden text-foreground">
-      {isFinalizingAccount && (
-        <AccountTransitionOverlay name={createdAccountFirstName} />
-      )}
-
       <Header />
 
       <main className="relative">
