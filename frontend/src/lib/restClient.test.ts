@@ -7,6 +7,7 @@ import {
   getStoredUserType,
   hasCompletedCleanerOnboarding,
   hasUnlockedCleanerProfile,
+  restCreateCheckoutSession,
   restEstimateCleaning,
   storeAuthSession,
 } from "@/lib/restClient";
@@ -182,5 +183,98 @@ test("restEstimateCleaning rejects successful non-json responses", async () => {
       backendStatusCode: 200,
       geminiStatusCode: null,
     }),
+  );
+});
+
+test("restEstimateCleaning returns the signed estimate receipt header", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({
+        "content-type": "application/json",
+        "x-gemini-status-code": "200",
+        "x-cleaning-estimate-receipt": "signed-receipt-token",
+      }),
+      json: async () => ({
+        analysis: {
+          room_type: "kitchen",
+          room_size: "medium",
+          dirt_severity: 2,
+          clutter_multiplier: 1.2,
+          identified_obstacles: ["dishes_in_sink"],
+        },
+        analyses: [
+          {
+            room_type: "kitchen",
+            room_size: "medium",
+            dirt_severity: 2,
+            clutter_multiplier: 1.2,
+            identified_obstacles: ["dishes_in_sink"],
+          },
+        ],
+        estimation: {
+          estimated_time_minutes: 120,
+          special_equipment_needed: ["degreaser"],
+        },
+      }),
+    })),
+  );
+
+  await expect(
+    restEstimateCleaning({
+      image: new File(["room-image"], "room.jpg", { type: "image/jpeg" }),
+    }),
+  ).resolves.toEqual(
+    expect.objectContaining({
+      estimateReceipt: "signed-receipt-token",
+      debug: {
+        backendStatusCode: 200,
+        geminiStatusCode: 200,
+      },
+    }),
+  );
+});
+
+test("restCreateCheckoutSession forwards the estimate receipt with photo uploads", async () => {
+  const fetchMock = vi.fn(
+    async (_input: RequestInfo | URL, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({
+        "content-type": "application/json",
+      }),
+      json: async () => ({
+        booking_id: 55,
+        checkout_url: "https://checkout.stripe.com/test-session",
+      }),
+      init,
+    }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  storeAuthSession({
+    token: "jwt-token",
+    userId: "42",
+    userType: "customer",
+  });
+
+  await restCreateCheckoutSession({
+    cleanerId: 7,
+    serviceDate: "2026-03-20",
+    startHour: 9,
+    endHour: 12,
+    addressLine1: "999 New St",
+    city: "San Francisco",
+    state: "CA",
+    postalCode: "94110",
+    photos: [new File(["img"], "kitchen.jpg", { type: "image/jpeg" })],
+    cleaningEstimateReceipt: "signed-receipt-token",
+  });
+
+  const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+  expect(requestInit?.body).toBeInstanceOf(FormData);
+  expect((requestInit?.body as FormData).get("cleaning_estimate_receipt")).toBe(
+    "signed-receipt-token",
   );
 });

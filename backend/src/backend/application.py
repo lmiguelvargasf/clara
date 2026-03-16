@@ -32,7 +32,13 @@ def create_app(
     admin_engine: AsyncEngine | None = None,
     alchemy_config_override: SQLAlchemyAsyncConfig | None = None,
 ) -> Litestar:
-    cors_config = CORSConfig(allow_origins=settings.cors_allow_origins)
+    cors_config = CORSConfig(
+        allow_origins=settings.cors_allow_origins,
+        expose_headers=[
+            "X-Gemini-Status-Code",
+            "X-Cleaning-Estimate-Receipt",
+        ],
+    )
     compression_config = CompressionConfig(backend="brotli", brotli_gzip_fallback=True)
     route_handlers: list[ControllerRouterHandler] = [
         health_check,

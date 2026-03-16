@@ -255,6 +255,7 @@ export type CleaningEstimateDebugInfo = {
 export type CleaningEstimateResult = {
   estimate: CleaningEstimateResponse;
   debug: CleaningEstimateDebugInfo;
+  estimateReceipt?: string | null;
 };
 
 export const AUTH_STATE_CHANGED_EVENT = "auth-state-changed";
@@ -661,6 +662,7 @@ export async function restCreateCheckoutSession(input: {
   notes?: string;
   photo?: File | null;
   photos?: ReadonlyArray<File>;
+  cleaningEstimateReceipt?: string;
 }): Promise<{ booking_id: number; checkout_url: string }> {
   const photoFiles =
     input.photos?.filter((file) => file instanceof File) ??
@@ -690,6 +692,9 @@ export async function restCreateCheckoutSession(input: {
     }
     if (input.notes) {
       formData.set("notes", input.notes);
+    }
+    if (input.cleaningEstimateReceipt) {
+      formData.set("cleaning_estimate_receipt", input.cleaningEstimateReceipt);
     }
     if (photoFiles.length === 1) {
       formData.set("photo", photoFiles[0]);
@@ -722,6 +727,9 @@ export async function restCreateCheckoutSession(input: {
         ? { address_instructions: input.addressInstructions }
         : {}),
       ...(input.notes ? { notes: input.notes } : {}),
+      ...(input.cleaningEstimateReceipt
+        ? { cleaning_estimate_receipt: input.cleaningEstimateReceipt }
+        : {}),
     }),
   });
 }
@@ -1051,6 +1059,7 @@ export async function restEstimateCleaning(input: {
   return {
     estimate: payload as CleaningEstimateResponse,
     debug,
+    estimateReceipt: response.headers.get("x-cleaning-estimate-receipt"),
   };
 }
 

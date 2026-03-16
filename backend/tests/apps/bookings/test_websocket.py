@@ -199,11 +199,8 @@ class _FakeBookingGeminiSession:
                         function_calls=[
                             SimpleNamespace(
                                 id="call-select-work",
-                                name="update_draft",
-                                args={
-                                    "selected_saved_address_id": assignment_id,
-                                    "service_address_confirmed": False,
-                                },
+                                name="select_saved_address",
+                                args={"assignment_id": assignment_id},
                             )
                         ]
                     ),
@@ -351,27 +348,14 @@ async def test_booking_live_ws_emits_draft_patch_recommendations_and_checkout(
             "type": "draft.patch",
             "draft": {"notes": "Focus on the kitchen grease."},
         }
-        recommendations = ws.receive_json()
-        assert recommendations == {
-            "type": "recommendations.updated",
-            "recommendations": [
-                {
-                    "label": "best_fit",
-                    "cleaner_id": 9,
-                    "cleaner_first_name": "Jordan",
-                    "cleaner_last_name": "Sparkle",
-                    "average_rating": 4.9,
-                    "bio": "Deep cleaning specialist.",
-                    "service_date": "2026-03-21",
-                    "start_hour": 10,
-                    "end_hour": 13,
-                    "duration_hours": 3,
-                    "total_amount_cents": 18000,
-                    "hourly_rate_cents": 6000,
-                    "currency": "USD",
-                    "rationale": "Best fit for the requested cleaning details.",
-                }
-            ],
+        schedule_prompt = ws.receive_json()
+        assert schedule_prompt == {
+            "type": "assistant.text",
+            "text": (
+                "Before I recommend a cleaner, what date and time would you "
+                "like for the cleaning? You can share a specific date and "
+                "start time or a window like morning or afternoon."
+            ),
         }
 
         ws.send_json({"type": "user.text", "text": "checkout please"})
@@ -470,6 +454,24 @@ async def test_booking_live_ws_emits_draft_patch_recommendations_and_checkout(
 
         ws.send_json({"type": "session.close"})
         ws.close()
+
+    assert fake_session.tool_responses[1] == [
+        {
+            "id": "call-recommend",
+            "name": "get_recommendations",
+            "response": {
+                "ok": False,
+                "draft": {"notes": "Focus on the kitchen grease."},
+                "needs_input": "service_schedule_preferences",
+                "missing_fields": ["service_date", "start_hour", "end_hour"],
+                "message": (
+                    "Before I recommend a cleaner, what date and time would "
+                    "you like for the cleaning? You can share a specific date "
+                    "and start time or a window like morning or afternoon."
+                ),
+            },
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -615,6 +617,14 @@ async def test_booking_live_ws_can_fetch_saved_addresses_before_switching(
                             "address_instructions": "Front desk will buzz you in.",
                         },
                     ],
+                    "default_saved_address_id": 10,
+                    "default_saved_address": {
+                        "assignment_id": 10,
+                        "label": "Home",
+                        "summary": "123 Main St\nSan Francisco, CA 94110",
+                        "is_default": True,
+                        "address_instructions": "Gate code 1234",
+                    },
                     "selected_saved_address_id": 10,
                     "selected_saved_address": {
                         "assignment_id": 10,
@@ -630,14 +640,254 @@ async def test_booking_live_ws_can_fetch_saved_addresses_before_switching(
         assert fake_session.tool_responses[1] == [
             {
                 "id": "call-select-work",
-                "name": "update_draft",
+                "name": "select_saved_address",
                 "response": {
                     "ok": True,
                     "draft": {
                         "selected_saved_address_id": 11,
                         "service_address_confirmed": False,
                     },
+                    "selected_saved_address_id": 11,
+                    "selected_saved_address": {
+                        "assignment_id": 11,
+                        "label": "Work",
+                        "summary": "456 Market St\nSan Francisco, CA 94104",
+                        "is_default": False,
+                        "address_instructions": "Front desk will buzz you in.",
+                    },
+                    "service_address_confirmed": False,
                 },
+            }
+        ]
+
+
+@pytest.mark.asyncio
+async def test_booking_live_ws_requires_customer_date_and_time_before_recommendations(
+    booking_client: AsyncTestClient[Litestar],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeBookingGeminiSession()
+
+    def _fake_connect(
+        self: BookingGeminiLiveGateway,
+    ) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    async def _unexpected_recommend(
+        self: BookingService,
+        *,
+        context,
+    ) -> list[BookingRecommendation]:
+        _ = context
+        raise AssertionError
+
+    monkeypatch.setattr(BookingGeminiLiveGateway, "connect", _fake_connect)
+    monkeypatch.setattr(
+        BookingService,
+        "recommend_bookable_cleaners",
+        _unexpected_recommend,
+    )
+    token = jwt_auth.create_token(identifier="42")
+
+    with await booking_client.websocket_connect(
+        "/api/bookings/live",
+        subprotocols=_booking_ws_subprotocols(token),
+    ) as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "session.start",
+                "draft": {
+                    "estimated_time_minutes": 180,
+                    "estimated_time_confirmed": True,
+                },
+            }
+        )
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "user.text", "text": "recommend matches"})
+
+        notes_patch = ws.receive_json()
+        assert notes_patch == {
+            "type": "draft.patch",
+            "draft": {"notes": "Focus on the kitchen grease."},
+        }
+        assistant = ws.receive_json()
+        assert assistant == {
+            "type": "assistant.text",
+            "text": (
+                "Before I recommend a cleaner, what date and time would you "
+                "like for the cleaning? You can share a specific date and "
+                "start time or a window like morning or afternoon."
+            ),
+        }
+
+    assert fake_session.tool_responses[0] == [
+        {
+            "id": "call-recommend",
+            "name": "get_recommendations",
+            "response": {
+                "ok": False,
+                "draft": {"notes": "Focus on the kitchen grease."},
+                "needs_input": "service_schedule_preferences",
+                "missing_fields": ["service_date", "start_hour", "end_hour"],
+                "message": (
+                    "Before I recommend a cleaner, what date and time would "
+                    "you like for the cleaning? You can share a specific date "
+                    "and start time or a window like morning or afternoon."
+                ),
+            },
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_booking_live_ws_prompts_for_service_address_confirmation_before_checkout(
+    booking_client: AsyncTestClient[Litestar],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeBookingGeminiSession()
+
+    def _fake_connect(
+        self: BookingGeminiLiveGateway,
+    ) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(BookingGeminiLiveGateway, "connect", _fake_connect)
+    token = jwt_auth.create_token(identifier="42")
+
+    with await booking_client.websocket_connect(
+        "/api/bookings/live",
+        subprotocols=_booking_ws_subprotocols(token),
+    ) as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "session.start",
+                "draft": {
+                    "selected_cleaner_id": 9,
+                    "service_date": "2026-03-21",
+                    "start_hour": 10,
+                    "end_hour": 13,
+                    "has_service_address": True,
+                    "saved_address_options": [
+                        {
+                            "assignment_id": 10,
+                            "label": "Home",
+                            "summary": "123 Main St\nSan Francisco, CA 94110",
+                            "is_default": True,
+                            "address_instructions": "Gate code 1234",
+                        }
+                    ],
+                    "selected_saved_address_id": 10,
+                    "service_address_confirmed": False,
+                    "estimated_time_minutes": 180,
+                    "estimated_time_confirmed": True,
+                    "notes": "Focus on the kitchen grease.",
+                },
+            }
+        )
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "user.text", "text": "checkout please"})
+
+        assistant = ws.receive_json()
+        assert assistant == {
+            "type": "assistant.text",
+            "text": (
+                "Before I open checkout, can you confirm we'll use your Home "
+                "address at 123 Main St, San Francisco, CA 94110?"
+            ),
+        }
+
+        assert fake_session.tool_responses[0] == [
+            {
+                "id": "call-checkout",
+                "name": "request_checkout",
+                "response": {
+                    "ok": False,
+                    "needs_confirmation": "service_address_confirmation",
+                    "message": (
+                        "Before I open checkout, can you confirm we'll use your "
+                        "Home address at 123 Main St, San Francisco, CA 94110?"
+                    ),
+                },
+            }
+        ]
+
+
+@pytest.mark.asyncio
+async def test_booking_live_ws_uses_selected_saved_address_for_checkout_validation(
+    booking_client: AsyncTestClient[Litestar],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session = _FakeBookingGeminiSession()
+
+    def _fake_connect(
+        self: BookingGeminiLiveGateway,
+    ) -> _FakeGeminiConnectContext:
+        return _FakeGeminiConnectContext(fake_session)
+
+    monkeypatch.setattr(BookingGeminiLiveGateway, "connect", _fake_connect)
+    token = jwt_auth.create_token(identifier="42")
+
+    with await booking_client.websocket_connect(
+        "/api/bookings/live",
+        subprotocols=_booking_ws_subprotocols(token),
+    ) as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "session.start",
+                "draft": {
+                    "selected_cleaner_id": 9,
+                    "service_date": "2026-03-21",
+                    "start_hour": 10,
+                    "end_hour": 13,
+                    "saved_address_options": [
+                        {
+                            "assignment_id": 10,
+                            "label": "Home",
+                            "summary": "123 Main St\nSan Francisco, CA 94110",
+                            "is_default": True,
+                            "address_instructions": "Gate code 1234",
+                        }
+                    ],
+                    "selected_saved_address_id": 10,
+                    "service_address_confirmed": True,
+                    "estimated_time_minutes": 180,
+                    "estimated_time_confirmed": True,
+                    "notes": "Focus on the kitchen grease.",
+                },
+            }
+        )
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "user.text", "text": "checkout please"})
+
+        checkout_requested = ws.receive_json()
+        assert checkout_requested == {
+            "type": "checkout.requested",
+            "draft": {
+                "selected_cleaner_id": 9,
+                "service_date": "2026-03-21",
+                "start_hour": 10,
+                "end_hour": 13,
+                "selected_saved_address_id": 10,
+                "estimated_time_confirmed": True,
+                "service_address_confirmed": True,
+                "notes": "Focus on the kitchen grease.",
+            },
+        }
+
+        assert fake_session.tool_responses[0] == [
+            {
+                "id": "call-checkout",
+                "name": "request_checkout",
+                "response": {"ok": True},
             }
         ]
 
@@ -815,12 +1065,15 @@ async def test_booking_live_ws_rechecks_availability_when_time_changes(
                             "average_rating": 4.7,
                             "bio": "Great for office refreshes and afternoon visits.",
                             "service_date": "2026-03-23",
+                            "service_weekday": "Monday",
                             "start_hour": 15,
                             "end_hour": 18,
                             "duration_hours": 3,
                             "total_amount_cents": 16500,
                             "hourly_rate_cents": 5500,
                             "currency": "USD",
+                            "total_amount_display": "$165.00",
+                            "hourly_rate_display": "$55.00/hour",
                             "rationale": "Earliest available visit window.",
                         }
                     ],

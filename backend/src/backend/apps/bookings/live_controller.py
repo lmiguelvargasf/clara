@@ -6,6 +6,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict
+from decimal import Decimal
 from typing import cast
 
 from litestar import Controller, websocket
@@ -347,6 +348,24 @@ class BookingAssistantController(Controller):
                 changes = state.merge_patch(normalized_function_args)
                 if changes:
                     await socket.send_json({"type": "draft.patch", "draft": changes})
+                missing_schedule_fields = state.missing_schedule_preference_fields()
+                if missing_schedule_fields:
+                    detail = state.build_schedule_preferences_prompt()
+                    await socket.send_json({"type": "assistant.text", "text": detail})
+                    responses.append(
+                        {
+                            "id": function_id,
+                            "name": function_name,
+                            "response": {
+                                "ok": False,
+                                "draft": changes,
+                                "needs_input": "service_schedule_preferences",
+                                "missing_fields": missing_schedule_fields,
+                                "message": detail,
+                            },
+                        }
+                    )
+                    continue
                 try:
                     recommendations = await booking_service.recommend_bookable_cleaners(
                         context=state.as_recommendation_context(
@@ -383,7 +402,12 @@ class BookingAssistantController(Controller):
                     {
                         "id": function_id,
                         "name": function_name,
-                        "response": {"ok": True, "recommendations": payload},
+                        "response": {
+                            "ok": True,
+                            "recommendations": self._serialize_tool_recommendations(
+                                recommendations
+                            ),
+                        },
                     }
                 )
                 continue
@@ -401,9 +425,75 @@ class BookingAssistantController(Controller):
                 )
                 continue
 
+            if function_name == "select_saved_address":
+                assignment_id = function_args.get("assignment_id")
+                label = function_args.get("label")
+                query = function_args.get("query")
+                use_default = function_args.get("use_default")
+                try:
+                    changes, selected_address = state.select_saved_address(
+                        assignment_id=(
+                            assignment_id
+                            if isinstance(assignment_id, int)
+                            and not isinstance(assignment_id, bool)
+                            else None
+                        ),
+                        label=label if isinstance(label, str) else None,
+                        query=query if isinstance(query, str) else None,
+                        use_default=use_default is True,
+                    )
+                except ValueError as exc:
+                    responses.append(
+                        {
+                            "id": function_id,
+                            "name": function_name,
+                            "response": {"ok": False, "error": str(exc)},
+                        }
+                    )
+                    continue
+                if changes:
+                    await socket.send_json({"type": "draft.patch", "draft": changes})
+                responses.append(
+                    {
+                        "id": function_id,
+                        "name": function_name,
+                        "response": {
+                            "ok": True,
+                            "draft": changes,
+                            "selected_saved_address_id": selected_address[
+                                "assignment_id"
+                            ],
+                            "selected_saved_address": selected_address,
+                            "service_address_confirmed": (
+                                state.draft.get("service_address_confirmed") is True
+                            ),
+                        },
+                    }
+                )
+                continue
+
             if function_name == "request_checkout":
                 missing_fields = state.missing_checkout_fields()
                 if missing_fields:
+                    if missing_fields == ["service_address_confirmation"]:
+                        detail = state.build_service_address_confirmation_prompt()
+                        await socket.send_json(
+                            {"type": "assistant.text", "text": detail}
+                        )
+                        responses.append(
+                            {
+                                "id": function_id,
+                                "name": function_name,
+                                "response": {
+                                    "ok": False,
+                                    "needs_confirmation": (
+                                        "service_address_confirmation"
+                                    ),
+                                    "message": detail,
+                                },
+                            }
+                        )
+                        continue
                     detail = (
                         "Finish the following before checkout: "
                         + ", ".join(missing_fields)
@@ -465,6 +555,40 @@ class BookingAssistantController(Controller):
             )
             for recommendation in recommendations
         ]
+
+    @staticmethod
+    def _serialize_tool_recommendations(
+        recommendations: Sequence[BookingRecommendation],
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                **asdict(recommendation),
+                "service_date": recommendation.service_date.isoformat(),
+                "service_weekday": recommendation.service_date.strftime("%A"),
+                "total_amount_display": BookingAssistantController._format_currency(
+                    amount_cents=recommendation.total_amount_cents,
+                    currency=recommendation.currency,
+                ),
+                "hourly_rate_display": BookingAssistantController._format_currency(
+                    amount_cents=recommendation.hourly_rate_cents,
+                    currency=recommendation.currency,
+                    suffix="/hour",
+                ),
+            }
+            for recommendation in recommendations
+        ]
+
+    @staticmethod
+    def _format_currency(
+        *,
+        amount_cents: int,
+        currency: str,
+        suffix: str = "",
+    ) -> str:
+        amount = Decimal(amount_cents) / Decimal(100)
+        if currency == "USD":
+            return f"${amount:.2f}{suffix}"
+        return f"{currency} {amount:.2f}{suffix}"
 
     @staticmethod
     def _has_slot_change(changes: Mapping[str, object | None]) -> bool:
@@ -608,7 +732,7 @@ class BookingAssistantController(Controller):
                 "end_hour": context.end_hour,
             },
             "selected_cleaner_available": selected_cleaner_available,
-            "recommendations": payload,
+            "recommendations": self._serialize_tool_recommendations(recommendations),
         }
         if automatic_draft_adjustments:
             payload_response["automatic_draft_adjustments"] = (

@@ -1,3 +1,5 @@
+import datetime
+import re
 from collections.abc import Mapping
 from typing import cast
 
@@ -7,6 +9,65 @@ from backend.apps.bookings.live_schemas import (
     BookingRecommendationLabel,
 )
 from backend.apps.bookings.services import BookingRecommendationContext
+
+_NON_ALPHANUMERIC_PATTERN = re.compile(r"[^a-z0-9]+")
+_DEFAULT_ADDRESS_QUERY_TOKENS = {
+    "default",
+    "default address",
+    "main address",
+    "primary",
+    "primary address",
+}
+
+
+class SavedAddressSelectionError(ValueError):
+    @classmethod
+    def missing_saved_addresses(cls) -> SavedAddressSelectionError:
+        return cls(
+            "No saved addresses are available. Call get_saved_addresses only "
+            "after the shared draft includes saved_address_options."
+        )
+
+    @classmethod
+    def unknown_assignment_id(cls, assignment_id: int) -> SavedAddressSelectionError:
+        return cls(
+            "No saved address matches assignment_id "
+            f"{assignment_id}. Use an assignment_id returned by "
+            "get_saved_addresses."
+        )
+
+    @classmethod
+    def missing_default(cls) -> SavedAddressSelectionError:
+        return cls("There is no default saved address to select.")
+
+    @classmethod
+    def ambiguous_label(cls) -> SavedAddressSelectionError:
+        return cls(
+            "More than one saved address matches that label. Use the exact "
+            "assignment_id returned by get_saved_addresses."
+        )
+
+    @classmethod
+    def ambiguous_query(cls) -> SavedAddressSelectionError:
+        return cls(
+            "More than one saved address matches that query. Use the exact "
+            "assignment_id returned by get_saved_addresses."
+        )
+
+    @classmethod
+    def unknown_query(cls, query: str) -> SavedAddressSelectionError:
+        return cls(
+            f"No saved address matches {query!r}. Use an exact label, "
+            "assignment_id, or the default address returned by "
+            "get_saved_addresses."
+        )
+
+    @classmethod
+    def missing_selection_inputs(cls) -> SavedAddressSelectionError:
+        return cls(
+            "Provide assignment_id, label, query, or use_default to select a "
+            "saved address."
+        )
 
 
 class BookingAssistantSessionState:
@@ -119,6 +180,10 @@ class BookingAssistantSessionState:
         saved_address_options = self._as_saved_address_options(
             self._draft.get("saved_address_options")
         )
+        default_saved_address = next(
+            (option for option in saved_address_options if option["is_default"]),
+            None,
+        )
         selected_saved_address_id = self._as_optional_int(
             self._draft.get("selected_saved_address_id")
         )
@@ -132,12 +197,55 @@ class BookingAssistantSessionState:
         )
         return {
             "saved_address_options": saved_address_options,
+            "default_saved_address_id": (
+                default_saved_address["assignment_id"]
+                if default_saved_address is not None
+                else None
+            ),
+            "default_saved_address": default_saved_address,
             "selected_saved_address_id": selected_saved_address_id,
             "selected_saved_address": selected_saved_address,
             "service_address_confirmed": (
                 self._draft.get("service_address_confirmed") is True
             ),
         }
+
+    def select_saved_address(
+        self,
+        *,
+        assignment_id: int | None = None,
+        label: str | None = None,
+        query: str | None = None,
+        use_default: bool = False,
+    ) -> tuple[BookingAssistantDraftPatch, BookingAssistantSavedAddressOption]:
+        option = self._resolve_saved_address_option(
+            assignment_id=assignment_id,
+            label=label,
+            query=query,
+            use_default=use_default,
+        )
+        changes = self.merge_patch(
+            {
+                "selected_saved_address_id": option["assignment_id"],
+                "service_address_confirmed": False,
+            }
+        )
+        return changes, option
+
+    def has_service_address(self) -> bool:
+        if self._draft.get("has_service_address") is True:
+            return True
+        return self._selected_saved_address() is not None
+
+    def missing_schedule_preference_fields(self) -> list[str]:
+        missing: list[str] = []
+        if self._as_optional_string(self._draft.get("service_date")) is None:
+            missing.append("service_date")
+        if self._as_optional_int(self._draft.get("start_hour")) is None:
+            missing.append("start_hour")
+        if self._as_optional_int(self._draft.get("end_hour")) is None:
+            missing.append("end_hour")
+        return missing
 
     def missing_checkout_fields(self) -> list[str]:
         missing: list[str] = []
@@ -149,7 +257,7 @@ class BookingAssistantSessionState:
             missing.append("start_hour")
         if self._as_optional_int(self._draft.get("end_hour")) is None:
             missing.append("end_hour")
-        if self._draft.get("has_service_address") is not True:
+        if not self.has_service_address():
             missing.append("service_address")
         if (
             self._as_optional_int(self._draft.get("estimated_time_minutes")) is not None
@@ -159,6 +267,70 @@ class BookingAssistantSessionState:
         if self._draft.get("service_address_confirmed") is not True:
             missing.append("service_address_confirmation")
         return missing
+
+    def build_schedule_preferences_prompt(self) -> str:
+        service_date = self._as_optional_string(self._draft.get("service_date"))
+        start_hour = self._as_optional_int(self._draft.get("start_hour"))
+        end_hour = self._as_optional_int(self._draft.get("end_hour"))
+        has_time_window = start_hour is not None and end_hour is not None
+
+        if service_date is None and not has_time_window:
+            return (
+                "Before I recommend a cleaner, what date and time would you "
+                "like for the cleaning? You can share a specific date and "
+                "start time or a window like morning or afternoon."
+            )
+        if service_date is None:
+            return (
+                "Before I recommend a cleaner, what date would you like for "
+                "the cleaning?"
+            )
+        return (
+            "Before I recommend a cleaner, what time would you like for the "
+            f"cleaning on {service_date}? You can share a specific start time "
+            "or a window like morning or afternoon."
+        )
+
+    def build_service_address_confirmation_prompt(self) -> str:
+        saved_address_options = self._as_saved_address_options(
+            self._draft.get("saved_address_options")
+        )
+        selected_saved_address_id = self._as_optional_int(
+            self._draft.get("selected_saved_address_id")
+        )
+        selected_saved_address = next(
+            (
+                option
+                for option in saved_address_options
+                if option["assignment_id"] == selected_saved_address_id
+            ),
+            None,
+        )
+        if selected_saved_address is not None:
+            summary = selected_saved_address["summary"].replace("\n", ", ")
+            return (
+                "Before I open checkout, can you confirm we'll use your "
+                f"{selected_saved_address['label']} address at {summary}?"
+            )
+
+        default_saved_address = next(
+            (option for option in saved_address_options if option["is_default"]),
+            None,
+        )
+        if default_saved_address is not None:
+            summary = default_saved_address["summary"].replace("\n", ", ")
+            return (
+                "Before I open checkout, can you confirm we'll use your "
+                f"default {default_saved_address['label']} address at {summary}?"
+            )
+
+        if self._draft.get("has_service_address") is True:
+            return (
+                "Before I open checkout, can you confirm the current service "
+                "address from the booking form?"
+            )
+
+        return "Before I open checkout, can you confirm the service address?"
 
     def build_context_message(self) -> str:
         lines = ["Current booking draft:"]
@@ -177,12 +349,45 @@ class BookingAssistantSessionState:
         if (
             service_date := self._as_optional_string(self._draft.get("service_date"))
         ) is not None:
-            lines.append(f"- Service date: {service_date}")
+            lines.append(
+                "- Service date: "
+                + self._format_service_date_with_weekday(service_date)
+            )
         start_hour = self._as_optional_int(self._draft.get("start_hour"))
         end_hour = self._as_optional_int(self._draft.get("end_hour"))
         if start_hour is not None and end_hour is not None:
             lines.append(f"- Time window: {start_hour}:00 to {end_hour}:00")
-        if (
+        has_time_window = start_hour is not None and end_hour is not None
+        if service_date is None and not has_time_window:
+            lines.append(
+                "- The customer has not chosen a service date or time window "
+                "yet. Ask for their preferred date and time before "
+                "recommending cleaners or setting a booking slot. Never "
+                "assume today, tomorrow, morning, or any other default visit "
+                "window."
+            )
+        elif service_date is None:
+            lines.append(
+                "- The customer still needs to choose a service date. Ask for "
+                "the date explicitly before recommending cleaners or setting a "
+                "booking slot."
+            )
+        elif not has_time_window:
+            lines.append(
+                "- The customer still needs to choose a time window for "
+                f"{service_date}. Ask whether they prefer morning, afternoon, "
+                "or a specific start time before recommending cleaners or "
+                "setting a booking slot."
+            )
+        photo_analysis_pending = self._draft.get("photo_analysis_pending") is True
+        if photo_analysis_pending:
+            lines.append(
+                "- Photo analysis is still running. Do not describe findings, "
+                "estimated time, visible obstacles, or equipment from the "
+                "photos yet. If the customer asks, say you are still waiting "
+                "for the analyzer result."
+            )
+        elif (
             estimated_time_minutes := self._as_optional_int(
                 self._draft.get("estimated_time_minutes")
             )
@@ -203,12 +408,16 @@ class BookingAssistantSessionState:
             )
         ) is not None:
             lines.append(f"- Service context: {context_summary}")
-        if self._draft.get("has_service_address") is True:
+        if self.has_service_address():
             lines.append("- Service address is complete in the booking form.")
         else:
             lines.append("- Service address is still missing in the booking form.")
         saved_address_options = self._as_saved_address_options(
             self._draft.get("saved_address_options")
+        )
+        default_saved_address = next(
+            (option for option in saved_address_options if option["is_default"]),
+            None,
         )
         if saved_address_options:
             lines.append("- Saved addresses available to the customer:")
@@ -247,12 +456,39 @@ class BookingAssistantSessionState:
                 lines.append(
                     f"- Selected saved address id: {selected_saved_address_id}"
                 )
+        elif default_saved_address is not None:
+            lines.append(
+                "- Default saved address available to use as the working address: "
+                f"{default_saved_address['label']} - "
+                f"{default_saved_address['summary']}"
+            )
         if self._draft.get("service_address_confirmed") is True:
             lines.append("- The customer has confirmed the current service address.")
-        else:
+        elif selected_saved_address_id is not None:
             lines.append(
-                "- The customer still needs to confirm the current service address."
+                "- Keep the selected saved address as the working address while "
+                "you finish the booking. Do not keep asking for address "
+                "confirmation on every turn. Explicitly confirm it once in the "
+                "final recap before checkout, or sooner only if the customer "
+                "changes or questions it."
             )
+        elif default_saved_address is not None:
+            lines.append(
+                "- If the customer does not choose another saved address, you "
+                "may keep using the default saved address as the working "
+                "address. Do not keep asking for address confirmation on every "
+                "turn. Explicitly confirm the current address once in the "
+                "final recap before checkout."
+            )
+        elif self._draft.get("has_service_address") is True:
+            lines.append(
+                "- A complete service address already exists in the booking "
+                "form. Treat it as the working address and do not keep asking "
+                "for address confirmation on every turn. Explicitly confirm it "
+                "once in the final recap before checkout."
+            )
+        else:
+            lines.append("- The customer still needs a service address.")
         if (notes := self._as_optional_string(self._draft.get("notes"))) is not None:
             lines.append(f"- Current booking notes: {notes}")
         if (
@@ -266,10 +502,10 @@ class BookingAssistantSessionState:
         ) is not None:
             lines.append(f"- Time cap: {time_cap_hours} hours")
         obstacles = self._as_string_list(self._draft.get("identified_obstacles"))
-        if obstacles:
+        if obstacles and not photo_analysis_pending:
             lines.append("- Visible obstacles: " + ", ".join(obstacles))
         equipment = self._as_string_list(self._draft.get("special_equipment_needed"))
-        if equipment:
+        if equipment and not photo_analysis_pending:
             lines.append("- Suggested equipment: " + ", ".join(equipment))
         return "\n".join(lines)
 
@@ -301,6 +537,7 @@ class BookingAssistantSessionState:
                 return None
             return value
         if key in {
+            "photo_analysis_pending",
             "estimated_time_confirmed",
             "has_service_address",
             "service_address_confirmed",
@@ -384,6 +621,131 @@ class BookingAssistantSessionState:
         value: object | None,
     ) -> list[BookingAssistantSavedAddressOption]:
         return BookingAssistantSessionState._normalize_saved_address_options(value)
+
+    @staticmethod
+    def _format_service_date_with_weekday(service_date: str) -> str:
+        weekday = BookingAssistantSessionState._weekday_for_service_date(service_date)
+        if weekday is None:
+            return service_date
+        return f"{service_date} ({weekday})"
+
+    @staticmethod
+    def _weekday_for_service_date(service_date: str) -> str | None:
+        try:
+            return datetime.date.fromisoformat(service_date).strftime("%A")
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _normalize_lookup_text(value: str) -> str:
+        cleaned = _NON_ALPHANUMERIC_PATTERN.sub(" ", value.casefold()).strip()
+        return " ".join(cleaned.split())
+
+    def _selected_saved_address(self) -> BookingAssistantSavedAddressOption | None:
+        selected_saved_address_id = self._as_optional_int(
+            self._draft.get("selected_saved_address_id")
+        )
+        if selected_saved_address_id is None:
+            return None
+        saved_address_options = self._as_saved_address_options(
+            self._draft.get("saved_address_options")
+        )
+        return next(
+            (
+                option
+                for option in saved_address_options
+                if option["assignment_id"] == selected_saved_address_id
+            ),
+            None,
+        )
+
+    def _resolve_saved_address_option(
+        self,
+        *,
+        assignment_id: int | None,
+        label: str | None,
+        query: str | None,
+        use_default: bool,
+    ) -> BookingAssistantSavedAddressOption:
+        saved_address_options = self._as_saved_address_options(
+            self._draft.get("saved_address_options")
+        )
+        if not saved_address_options:
+            raise SavedAddressSelectionError.missing_saved_addresses()
+
+        if assignment_id is not None:
+            selected = next(
+                (
+                    option
+                    for option in saved_address_options
+                    if option["assignment_id"] == assignment_id
+                ),
+                None,
+            )
+            if selected is None:
+                raise SavedAddressSelectionError.unknown_assignment_id(assignment_id)
+            return selected
+
+        if use_default:
+            default_saved_address = next(
+                (option for option in saved_address_options if option["is_default"]),
+                None,
+            )
+            if default_saved_address is None:
+                raise SavedAddressSelectionError.missing_default()
+            return default_saved_address
+
+        normalized_label = (
+            self._normalize_lookup_text(label) if isinstance(label, str) else ""
+        )
+        if normalized_label:
+            label_matches = [
+                option
+                for option in saved_address_options
+                if self._normalize_lookup_text(option["label"]) == normalized_label
+            ]
+            if len(label_matches) == 1:
+                return label_matches[0]
+            if len(label_matches) > 1:
+                raise SavedAddressSelectionError.ambiguous_label()
+
+        normalized_query = (
+            self._normalize_lookup_text(query) if isinstance(query, str) else ""
+        )
+        if normalized_query:
+            if normalized_query in _DEFAULT_ADDRESS_QUERY_TOKENS:
+                return self._resolve_saved_address_option(
+                    assignment_id=None,
+                    label=None,
+                    query=None,
+                    use_default=True,
+                )
+            query_matches = [
+                option
+                for option in saved_address_options
+                if (
+                    normalized_query
+                    in self._normalize_lookup_text(
+                        " ".join(
+                            part
+                            for part in (
+                                option["label"],
+                                option["summary"],
+                                option["address_instructions"] or "",
+                            )
+                            if part
+                        )
+                    )
+                    or self._normalize_lookup_text(option["label"]) in normalized_query
+                )
+            ]
+            if len(query_matches) == 1:
+                return query_matches[0]
+            if len(query_matches) > 1:
+                raise SavedAddressSelectionError.ambiguous_query()
+            raise SavedAddressSelectionError.unknown_query(query or "")
+
+        raise SavedAddressSelectionError.missing_selection_inputs()
 
     def _enforce_saved_address_constraints(self, changes: dict[str, object]) -> None:
         saved_address_options = self._as_saved_address_options(

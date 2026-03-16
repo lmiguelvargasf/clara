@@ -36,6 +36,7 @@ class BookingAssistantDraftPatch(TypedDict, total=False):
     service_date: str | None
     start_hour: int | None
     end_hour: int | None
+    photo_analysis_pending: bool
     estimated_time_minutes: int | None
     identified_obstacles: list[str]
     special_equipment_needed: list[str]
@@ -156,6 +157,7 @@ _DRAFT_INTEGER_FIELDS = {
     "selected_saved_address_id",
 }
 _DRAFT_BOOLEAN_FIELDS = {
+    "photo_analysis_pending",
     "estimated_time_confirmed",
     "has_service_address",
     "service_address_confirmed",

@@ -9,6 +9,7 @@ from litestar.status_codes import (
 )
 from litestar.testing import AsyncTestClient
 
+from backend.apps.cleaning_estimator.receipt import parse_cleaning_estimate_receipt
 from backend.apps.cleaning_estimator.schemas import (
     CleaningAnalysis,
     CleaningEstimateResponse,
@@ -72,6 +73,12 @@ async def test_estimate_cleaning_returns_model_output(
 
     assert response.status_code == HTTP_200_OK
     assert response.headers["x-gemini-status-code"] == "200"
+    assert (
+        parse_cleaning_estimate_receipt(
+            response.headers.get("x-cleaning-estimate-receipt")
+        )
+        == estimate
+    )
     assert response.json() == {
         "analysis": {
             "room_type": "kitchen",

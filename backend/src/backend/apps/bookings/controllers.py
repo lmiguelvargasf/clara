@@ -173,6 +173,9 @@ class BookingController(Controller):
                 formatted=parse_optional_text("formatted"),
                 address_instructions=parse_optional_text("address_instructions"),
                 notes=parse_optional_text("notes"),
+                cleaning_estimate_receipt=parse_optional_text(
+                    "cleaning_estimate_receipt"
+                ),
             ),
             cls._parse_photo_uploads(form),
         )

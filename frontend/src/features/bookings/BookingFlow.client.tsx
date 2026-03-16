@@ -74,13 +74,6 @@ type AssistantDraftState = {
   selectedRecommendationLabel: BookingRecommendationLabel | null;
 };
 
-type PendingSlotSelection = {
-  cleanerId: number | null;
-  serviceDate: string;
-  startHour: string;
-  endHour: string;
-};
-
 const inputClasses =
   "mt-2 block w-full rounded-xl border border-border bg-surface-alt/80 px-4 py-3 text-base text-foreground outline-none transition focus:border-teal/60 focus:ring-2 focus:ring-teal/50 sm:text-sm";
 
@@ -214,6 +207,48 @@ function buildAssistantSavedAddressOptions(
   }));
 }
 
+function isSavedAddressComplete(address: RestSavedAddress | null): boolean {
+  return (
+    Boolean(address?.address_line1.trim()) &&
+    Boolean(address?.city.trim()) &&
+    Boolean(address?.state?.trim()) &&
+    Boolean(address?.postal_code?.trim())
+  );
+}
+
+function buildAddressSummary(formState: BookingFormState): string {
+  return [
+    formState.addressLine1.trim(),
+    formState.addressLine2.trim(),
+    [
+      formState.city.trim(),
+      [formState.state.trim(), formState.postalCode.trim()]
+        .filter(Boolean)
+        .join(" ")
+        .trim(),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function buildSavedAddressPayload(address: RestSavedAddress) {
+  return {
+    addressLine1: address.address_line1,
+    ...(address.address_line2 ? { addressLine2: address.address_line2 } : {}),
+    city: address.city,
+    state: address.state ?? "",
+    postalCode: address.postal_code ?? "",
+    countryCode: address.country_code,
+    ...(address.formatted ? { formatted: address.formatted } : {}),
+    ...(address.address_instructions
+      ? { addressInstructions: address.address_instructions }
+      : {}),
+  };
+}
+
 export default function BookingFlow() {
   const router = useRouter();
   const { isReady, userId, userType } = useAuthSession();
@@ -224,41 +259,53 @@ export default function BookingFlow() {
   const [savedAddressesError, setSavedAddressesError] = useState<string | null>(
     null,
   );
-  const [addressMode, setAddressMode] = useState<AddressMode>("new");
   const [bookingFlowMode, setBookingFlowMode] =
     useState<BookingFlowMode>("assistant");
-  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<
+  const [manualAddressMode, setManualAddressMode] =
+    useState<AddressMode>("new");
+  const [manualSelectedSavedAddressId, setManualSelectedSavedAddressId] =
+    useState<number | null>(null);
+  const [assistantSelectedSavedAddressId, setAssistantSelectedSavedAddressId] =
+    useState<number | null>(null);
+  const [serviceAddressConfirmed, setServiceAddressConfirmed] = useState(false);
+  const [manualSelectedCleanerId, setManualSelectedCleanerId] = useState<
     number | null
   >(null);
-  const [serviceAddressConfirmed, setServiceAddressConfirmed] = useState(false);
-  const [selectedCleanerId, setSelectedCleanerId] = useState<number | null>(
-    null,
-  );
-  const [availabilityDays, setAvailabilityDays] = useState<
+  const [assistantSelectedCleanerId, setAssistantSelectedCleanerId] = useState<
+    number | null
+  >(null);
+  const [manualAvailabilityDays, setManualAvailabilityDays] = useState<
     RestAvailabilityDisplayDay[]
   >([]);
-  const [selectedDate, setSelectedDate] = useState("");
-  const [startHour, setStartHour] = useState("");
-  const [endHour, setEndHour] = useState("");
-  const [formState, setFormState] =
-    useState<BookingFormState>(initialFormState);
-  const [hasExplicitServiceDate, setHasExplicitServiceDate] = useState(false);
+  const [manualSelectedDate, setManualSelectedDate] = useState("");
+  const [manualStartHour, setManualStartHour] = useState("");
+  const [manualEndHour, setManualEndHour] = useState("");
+  const [assistantSelectedDate, setAssistantSelectedDate] = useState("");
+  const [assistantStartHour, setAssistantStartHour] = useState("");
+  const [assistantEndHour, setAssistantEndHour] = useState("");
+  const [hasExplicitAssistantServiceDate, setHasExplicitAssistantServiceDate] =
+    useState(false);
   const [hasExplicitAssistantTimeWindow, setHasExplicitAssistantTimeWindow] =
     useState(false);
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
-  const [availabilityError, setAvailabilityError] = useState<string | null>(
-    null,
-  );
+  const [manualAvailabilityLoading, setManualAvailabilityLoading] =
+    useState(false);
+  const [manualAvailabilityError, setManualAvailabilityError] = useState<
+    string | null
+  >(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pendingCheckoutRedirectUrl, setPendingCheckoutRedirectUrl] = useState<
+    string | null
+  >(null);
   const [assistantDraftState, setAssistantDraftState] = useState(
     initialAssistantDraftState,
   );
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoState, setPhotoState] = useState<BookingAssistantPhotoState>({
     estimate: null,
+    estimateReceipt: null,
     errorMessage: null,
     isAnalyzing: false,
   });
@@ -267,21 +314,11 @@ export default function BookingFlow() {
   >([]);
   const photoRequestIdRef = useRef(0);
   const generatedPhotoNotesRef = useRef<string | null>(null);
-  const pendingSlotSelectionRef = useRef<PendingSlotSelection | null>(null);
   const listBottomRef = useRef<HTMLDivElement | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputId = useId();
-
-  const rememberPendingSlotSelection = useCallback(
-    (next: PendingSlotSelection) => {
-      if (!next.cleanerId || !next.serviceDate || !next.startHour) {
-        pendingSlotSelectionRef.current = null;
-        return;
-      }
-      pendingSlotSelectionRef.current = next;
-    },
-    [],
-  );
+  const [formState, setFormState] =
+    useState<BookingFormState>(initialFormState);
 
   /* ── Data loading ── */
 
@@ -292,13 +329,22 @@ export default function BookingFlow() {
       setCleaners([]);
       setSavedAddresses([]);
       setSavedAddressesError(null);
-      setAddressMode("new");
-      setSelectedSavedAddressId(null);
+      setManualAddressMode("new");
+      setManualSelectedSavedAddressId(null);
+      setAssistantSelectedSavedAddressId(null);
       setServiceAddressConfirmed(false);
-      setSelectedCleanerId(null);
-      setAvailabilityDays([]);
-      setHasExplicitServiceDate(false);
+      setManualSelectedCleanerId(null);
+      setAssistantSelectedCleanerId(null);
+      setManualAvailabilityDays([]);
+      setManualSelectedDate("");
+      setManualStartHour("");
+      setManualEndHour("");
+      setAssistantSelectedDate("");
+      setAssistantStartHour("");
+      setAssistantEndHour("");
+      setHasExplicitAssistantServiceDate(false);
       setHasExplicitAssistantTimeWindow(false);
+      setAssistantDraftState(initialAssistantDraftState);
       setLoading(false);
       setPageError(null);
       return;
@@ -310,8 +356,9 @@ export default function BookingFlow() {
     setSavedAddressesError(null);
     if (!canUseSavedAddresses) {
       setSavedAddresses([]);
-      setAddressMode("new");
-      setSelectedSavedAddressId(null);
+      setManualAddressMode("new");
+      setManualSelectedSavedAddressId(null);
+      setAssistantSelectedSavedAddressId(null);
     }
 
     Promise.all([
@@ -350,13 +397,28 @@ export default function BookingFlow() {
         const sorted = sortSavedAddresses(savedResult.addresses);
         setSavedAddresses(sorted);
         setSavedAddressesError(savedResult.errorMessage);
-        setAddressMode(sorted.length > 0 ? "saved" : "new");
-        setSelectedSavedAddressId(sorted[0]?.assignment_id ?? null);
-        setSelectedCleanerId((cur) => {
+        setManualAddressMode(sorted.length > 0 ? "saved" : "new");
+        setManualSelectedSavedAddressId((cur) => {
+          if (cur && sorted.some((address) => address.assignment_id === cur)) {
+            return cur;
+          }
+          return sorted[0]?.assignment_id ?? null;
+        });
+        setAssistantSelectedSavedAddressId((cur) =>
+          cur && sorted.some((address) => address.assignment_id === cur)
+            ? cur
+            : null,
+        );
+        setManualSelectedCleanerId((cur) => {
           if (cur && bookableCleaners.some((c) => c.cleaner_id === cur))
             return cur;
           return bookableCleaners[0]?.cleaner_id ?? null;
         });
+        setAssistantSelectedCleanerId((cur) =>
+          cur && bookableCleaners.some((cleaner) => cleaner.cleaner_id === cur)
+            ? cur
+            : null,
+        );
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -378,24 +440,23 @@ export default function BookingFlow() {
   /* ── Availability ── */
 
   useEffect(() => {
-    if (!selectedCleanerId) {
-      setAvailabilityDays([]);
-      setSelectedDate("");
-      setHasExplicitServiceDate(false);
-      setStartHour("");
-      setEndHour("");
-      setAvailabilityLoading(false);
-      setAvailabilityError(null);
+    if (!manualSelectedCleanerId) {
+      setManualAvailabilityDays([]);
+      setManualSelectedDate("");
+      setManualStartHour("");
+      setManualEndHour("");
+      setManualAvailabilityLoading(false);
+      setManualAvailabilityError(null);
       return;
     }
     let active = true;
-    setAvailabilityLoading(true);
-    setAvailabilityError(null);
-    restGetAvailabilityDisplay(selectedCleanerId, buildBookingDateRange())
+    setManualAvailabilityLoading(true);
+    setManualAvailabilityError(null);
+    restGetAvailabilityDisplay(manualSelectedCleanerId, buildBookingDateRange())
       .then((r) => {
         if (!active) return;
-        setAvailabilityDays(r.schedule);
-        setSelectedDate((cur) =>
+        setManualAvailabilityDays(r.schedule);
+        setManualSelectedDate((cur) =>
           cur && r.schedule.some((d) => d.date === cur)
             ? cur
             : getFirstDateWithSlots(r.schedule),
@@ -403,96 +464,65 @@ export default function BookingFlow() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setAvailabilityError(
+        setManualAvailabilityError(
           error instanceof Error
             ? error.message
             : "Unable to load cleaner availability.",
         );
       })
       .finally(() => {
-        if (active) setAvailabilityLoading(false);
+        if (active) setManualAvailabilityLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [selectedCleanerId]);
+  }, [manualSelectedCleanerId]);
 
   useEffect(() => {
-    const day = getSelectedDay(availabilityDays, selectedDate);
+    const day = getSelectedDay(manualAvailabilityDays, manualSelectedDate);
     if (!day || day.slots.length === 0) {
-      const pending = pendingSlotSelectionRef.current;
-      if (
-        pending &&
-        pending.cleanerId === selectedCleanerId &&
-        pending.serviceDate === selectedDate
-      )
-        return;
-      setStartHour("");
-      setEndHour("");
+      setManualStartHour("");
+      setManualEndHour("");
       return;
     }
     const hours = day.slots.map((s) => s.hour);
-    setStartHour((cur) => {
-      const pending = pendingSlotSelectionRef.current;
-      if (
-        pending &&
-        pending.cleanerId === selectedCleanerId &&
-        pending.serviceDate === selectedDate &&
-        hours.includes(Number(pending.startHour))
-      )
-        return pending.startHour;
+    setManualStartHour((cur) => {
       if (hours.includes(Number(cur))) return cur;
       return String(hours[0] ?? "");
     });
-  }, [availabilityDays, selectedCleanerId, selectedDate]);
+  }, [manualAvailabilityDays, manualSelectedDate]);
 
   useEffect(() => {
-    const day = getSelectedDay(availabilityDays, selectedDate);
-    if (!day || !startHour) {
-      const pending = pendingSlotSelectionRef.current;
-      if (
-        pending &&
-        pending.cleanerId === selectedCleanerId &&
-        pending.serviceDate === selectedDate
-      )
-        return;
-      setEndHour("");
+    const day = getSelectedDay(manualAvailabilityDays, manualSelectedDate);
+    if (!day || !manualStartHour) {
+      setManualEndHour("");
       return;
     }
     const opts = getContiguousEndHours(
       day.slots.map((s) => s.hour),
-      Number(startHour),
+      Number(manualStartHour),
     );
-    setEndHour((cur) => {
-      const pending = pendingSlotSelectionRef.current;
-      if (
-        pending &&
-        pending.cleanerId === selectedCleanerId &&
-        pending.serviceDate === selectedDate &&
-        pending.endHour &&
-        opts.includes(Number(pending.endHour))
-      )
-        return pending.endHour;
+    setManualEndHour((cur) => {
       if (opts.includes(Number(cur))) return cur;
       return String(opts[0] ?? "");
     });
-    const pending = pendingSlotSelectionRef.current;
-    if (
-      pending &&
-      pending.cleanerId === selectedCleanerId &&
-      pending.serviceDate === selectedDate
-    )
-      pendingSlotSelectionRef.current = null;
-  }, [availabilityDays, selectedCleanerId, selectedDate, startHour]);
+  }, [manualAvailabilityDays, manualSelectedDate, manualStartHour]);
 
   /* ── Derived state ── */
 
-  const selectedSavedAddress =
-    addressMode === "saved"
+  const manualSelectedSavedAddress =
+    manualAddressMode === "saved"
       ? (savedAddresses.find(
-          (a) => a.assignment_id === selectedSavedAddressId,
+          (address) => address.assignment_id === manualSelectedSavedAddressId,
         ) ?? null)
       : null;
+  const assistantSelectedSavedAddress =
+    assistantSelectedSavedAddressId === null
+      ? null
+      : (savedAddresses.find(
+          (address) =>
+            address.assignment_id === assistantSelectedSavedAddressId,
+        ) ?? null);
   const assistantSavedAddressOptions = useMemo(
     () => buildAssistantSavedAddressOptions(savedAddresses),
     [savedAddresses],
@@ -502,15 +532,18 @@ export default function BookingFlow() {
     Boolean(formState.city.trim()) &&
     Boolean(formState.state.trim()) &&
     Boolean(formState.postalCode.trim());
-  const savedAddressReady =
-    Boolean(selectedSavedAddress?.address_line1.trim()) &&
-    Boolean(selectedSavedAddress?.city.trim()) &&
-    Boolean(selectedSavedAddress?.state?.trim()) &&
-    Boolean(selectedSavedAddress?.postal_code?.trim());
+  const manualSavedAddressReady = isSavedAddressComplete(
+    manualSelectedSavedAddress,
+  );
+  const assistantSavedAddressReady = isSavedAddressComplete(
+    assistantSelectedSavedAddress,
+  );
   const isUsingManualAddress =
     !canUseSavedAddresses ||
-    addressMode === "new" ||
+    manualAddressMode === "new" ||
     savedAddresses.length === 0;
+  const assistantHasServiceAddress =
+    assistantSavedAddressReady || manualAddressReady;
 
   /* ── Draft patch handling ── */
 
@@ -560,50 +593,31 @@ export default function BookingFlow() {
 
   const applyAssistantDraftPatch = useCallback(
     (patch: BookingAssistantDraft) => {
-      rememberPendingSlotSelection({
-        cleanerId:
-          patch.selected_cleaner_id !== undefined
-            ? (patch.selected_cleaner_id ?? null)
-            : selectedCleanerId,
-        serviceDate:
-          patch.service_date !== undefined
-            ? (patch.service_date ?? "")
-            : selectedDate,
-        startHour:
-          patch.start_hour !== undefined
-            ? patch.start_hour === null
-              ? ""
-              : String(patch.start_hour)
-            : startHour,
-        endHour:
-          patch.end_hour !== undefined
-            ? patch.end_hour === null
-              ? ""
-              : String(patch.end_hour)
-            : endHour,
-      });
       if (patch.selected_cleaner_id !== undefined)
-        setSelectedCleanerId(patch.selected_cleaner_id ?? null);
+        setAssistantSelectedCleanerId(patch.selected_cleaner_id ?? null);
       if (patch.service_date !== undefined) {
-        setHasExplicitServiceDate(patch.service_date !== null);
-        setSelectedDate(patch.service_date ?? "");
+        setHasExplicitAssistantServiceDate(patch.service_date !== null);
+        setAssistantSelectedDate(patch.service_date ?? "");
       }
       if (patch.start_hour !== undefined) {
         setHasExplicitAssistantTimeWindow(patch.start_hour !== null);
-        setStartHour(patch.start_hour === null ? "" : String(patch.start_hour));
+        setAssistantStartHour(
+          patch.start_hour === null ? "" : String(patch.start_hour),
+        );
       }
       if (patch.end_hour !== undefined) {
         setHasExplicitAssistantTimeWindow(patch.end_hour !== null);
-        setEndHour(patch.end_hour === null ? "" : String(patch.end_hour));
+        setAssistantEndHour(
+          patch.end_hour === null ? "" : String(patch.end_hour),
+        );
       }
       if (patch.selected_saved_address_id !== undefined) {
         const next = patch.selected_saved_address_id;
         if (next === null) {
-          setSelectedSavedAddressId(null);
+          setAssistantSelectedSavedAddressId(null);
           setServiceAddressConfirmed(false);
         } else if (savedAddresses.some((a) => a.assignment_id === next)) {
-          setAddressMode("saved");
-          setSelectedSavedAddressId(next);
+          setAssistantSelectedSavedAddressId(next);
           setServiceAddressConfirmed(false);
         }
       }
@@ -616,38 +630,12 @@ export default function BookingFlow() {
       mergeAssistantDraftState(patch);
       setSubmitError(null);
     },
-    [
-      endHour,
-      mergeAssistantDraftState,
-      rememberPendingSlotSelection,
-      savedAddresses,
-      selectedCleanerId,
-      selectedDate,
-      startHour,
-    ],
+    [mergeAssistantDraftState, savedAddresses],
   );
 
   /* ── Checkout ── */
 
-  const getAddressPayload = useCallback(() => {
-    if (addressMode === "saved" && selectedSavedAddressId !== null) {
-      const sa = savedAddresses.find(
-        (a) => a.assignment_id === selectedSavedAddressId,
-      );
-      if (sa)
-        return {
-          addressLine1: sa.address_line1,
-          ...(sa.address_line2 ? { addressLine2: sa.address_line2 } : {}),
-          city: sa.city,
-          state: sa.state ?? "",
-          postalCode: sa.postal_code ?? "",
-          countryCode: sa.country_code,
-          ...(sa.formatted ? { formatted: sa.formatted } : {}),
-          ...(sa.address_instructions
-            ? { addressInstructions: sa.address_instructions }
-            : {}),
-        };
-    }
+  const getManualFormAddressPayload = useCallback(() => {
     return {
       addressLine1: formState.addressLine1.trim(),
       ...(formState.addressLine2.trim()
@@ -661,36 +649,80 @@ export default function BookingFlow() {
         ? { addressInstructions: formState.addressInstructions.trim() }
         : {}),
     };
-  }, [addressMode, formState, savedAddresses, selectedSavedAddressId]);
+  }, [formState]);
+
+  const getManualAddressPayload = useCallback(() => {
+    if (
+      manualAddressMode === "saved" &&
+      manualSelectedSavedAddressId !== null
+    ) {
+      const savedAddress = savedAddresses.find(
+        (address) => address.assignment_id === manualSelectedSavedAddressId,
+      );
+      if (savedAddress) {
+        return buildSavedAddressPayload(savedAddress);
+      }
+    }
+    return getManualFormAddressPayload();
+  }, [
+    getManualFormAddressPayload,
+    manualAddressMode,
+    manualSelectedSavedAddressId,
+    savedAddresses,
+  ]);
+
+  const getAssistantAddressPayload = useCallback(() => {
+    if (assistantSelectedSavedAddressId !== null) {
+      const savedAddress = savedAddresses.find(
+        (address) => address.assignment_id === assistantSelectedSavedAddressId,
+      );
+      if (savedAddress) {
+        return buildSavedAddressPayload(savedAddress);
+      }
+    }
+    return getManualFormAddressPayload();
+  }, [
+    assistantSelectedSavedAddressId,
+    getManualFormAddressPayload,
+    savedAddresses,
+  ]);
 
   const startCheckout = useCallback(
     async (draftOverride?: BookingAssistantDraft) => {
+      const checkoutSource =
+        draftOverride || bookingFlowMode === "assistant"
+          ? "assistant"
+          : "manual";
       const cleanerId =
-        draftOverride?.selected_cleaner_id ?? selectedCleanerId ?? null;
+        draftOverride?.selected_cleaner_id ??
+        (checkoutSource === "assistant"
+          ? assistantSelectedCleanerId
+          : manualSelectedCleanerId) ??
+        null;
       const serviceDate =
         draftOverride?.service_date ??
-        (draftOverride
-          ? hasExplicitServiceDate
-            ? selectedDate
+        (checkoutSource === "assistant"
+          ? hasExplicitAssistantServiceDate
+            ? assistantSelectedDate
             : null
-          : selectedDate);
+          : manualSelectedDate || null);
       const resolvedStart =
         draftOverride?.start_hour ??
-        (draftOverride
-          ? hasExplicitAssistantTimeWindow && startHour
-            ? Number(startHour)
+        (checkoutSource === "assistant"
+          ? hasExplicitAssistantTimeWindow && assistantStartHour
+            ? Number(assistantStartHour)
             : null
-          : startHour
-            ? Number(startHour)
+          : manualStartHour
+            ? Number(manualStartHour)
             : null);
       const resolvedEnd =
         draftOverride?.end_hour ??
-        (draftOverride
-          ? hasExplicitAssistantTimeWindow && endHour
-            ? Number(endHour)
+        (checkoutSource === "assistant"
+          ? hasExplicitAssistantTimeWindow && assistantEndHour
+            ? Number(assistantEndHour)
             : null
-          : endHour
-            ? Number(endHour)
+          : manualEndHour
+            ? Number(manualEndHour)
             : null);
       const resolvedNotes =
         draftOverride?.notes !== undefined
@@ -706,7 +738,11 @@ export default function BookingFlow() {
         setSubmitError("Choose a cleaner, a date, and a time window first.");
         throw new Error("Choose a cleaner, a date, and a time window first.");
       }
-      if (addressMode === "saved" && !savedAddressReady) {
+      if (
+        checkoutSource === "manual" &&
+        manualAddressMode === "saved" &&
+        !manualSavedAddressReady
+      ) {
         setSubmitError(
           "Choose a complete saved address or switch to a new address.",
         );
@@ -714,7 +750,20 @@ export default function BookingFlow() {
           "Choose a complete saved address or switch to a new address.",
         );
       }
-      if (isUsingManualAddress && !manualAddressReady) {
+      if (
+        checkoutSource === "assistant" &&
+        assistantSelectedSavedAddressId !== null &&
+        !assistantSavedAddressReady
+      ) {
+        setSubmitError("Choose a complete saved address before checkout.");
+        throw new Error("Choose a complete saved address before checkout.");
+      }
+      if (
+        ((checkoutSource === "manual" && isUsingManualAddress) ||
+          (checkoutSource === "assistant" &&
+            assistantSelectedSavedAddressId === null)) &&
+        !manualAddressReady
+      ) {
         setSubmitError("Add a complete service address before checkout.");
         throw new Error("Add a complete service address before checkout.");
       }
@@ -727,36 +776,53 @@ export default function BookingFlow() {
           serviceDate,
           startHour: resolvedStart,
           endHour: resolvedEnd,
-          ...getAddressPayload(),
+          ...(checkoutSource === "assistant"
+            ? getAssistantAddressPayload()
+            : getManualAddressPayload()),
           ...(resolvedNotes ? { notes: resolvedNotes } : {}),
           photos: photoFiles,
+          ...(photoState.estimateReceipt
+            ? { cleaningEstimateReceipt: photoState.estimateReceipt }
+            : {}),
         });
         if (!result.checkout_url)
           throw new Error("Stripe Checkout URL was missing.");
+        if (checkoutSource === "assistant" && isAssistantSpeakingRef.current) {
+          setPendingCheckoutRedirectUrl(result.checkout_url);
+          return;
+        }
         redirectToUrl(result.checkout_url);
       } catch (error: unknown) {
         const msg =
           error instanceof Error ? error.message : "Unable to start checkout.";
         setSubmitError(msg);
-        throw error;
-      } finally {
         setSubmitting(false);
+        throw error;
       }
     },
     [
-      addressMode,
-      endHour,
+      assistantEndHour,
+      assistantSavedAddressReady,
+      assistantSelectedCleanerId,
+      assistantSelectedDate,
+      assistantSelectedSavedAddressId,
+      bookingFlowMode,
       formState.notes,
-      getAddressPayload,
+      getAssistantAddressPayload,
+      getManualAddressPayload,
+      hasExplicitAssistantServiceDate,
       isUsingManualAddress,
+      manualAddressMode,
       manualAddressReady,
+      manualEndHour,
+      manualSavedAddressReady,
+      manualSelectedCleanerId,
+      manualSelectedDate,
+      manualStartHour,
       photoFiles,
-      savedAddressReady,
-      selectedCleanerId,
-      selectedDate,
-      startHour,
+      photoState.estimateReceipt,
+      assistantStartHour,
       hasExplicitAssistantTimeWindow,
-      hasExplicitServiceDate,
     ],
   );
 
@@ -779,6 +845,16 @@ export default function BookingFlow() {
     onDraftPatch: applyAssistantDraftPatch,
     onCheckoutRequested: startCheckout,
   });
+  const isAssistantSpeakingRef = useRef(isAssistantSpeaking);
+  isAssistantSpeakingRef.current = isAssistantSpeaking;
+
+  useEffect(() => {
+    if (!pendingCheckoutRedirectUrl || isAssistantSpeaking) {
+      return;
+    }
+    setPendingCheckoutRedirectUrl(null);
+    redirectToUrl(pendingCheckoutRedirectUrl);
+  }, [isAssistantSpeaking, pendingCheckoutRedirectUrl]);
 
   /* ── Event handlers ── */
 
@@ -786,12 +862,11 @@ export default function BookingFlow() {
     (assignmentId: number) => {
       const addr = savedAddresses.find((a) => a.assignment_id === assignmentId);
       if (!addr) return;
-      setAddressMode("saved");
-      setSelectedSavedAddressId(assignmentId);
+      setAssistantSelectedSavedAddressId(assignmentId);
       setServiceAddressConfirmed(false);
       setSubmitError(null);
       sendSilentText(
-        `The customer selected the ${formatSavedAddressLabel(addr.label)} saved address. Confirm that this is the correct service address before checkout.`,
+        `The customer selected the ${formatSavedAddressLabel(addr.label)} saved address. Use it as the working service address, keep gathering the remaining booking details, and explicitly confirm it once in the final recap before checkout.`,
       );
     },
     [savedAddresses, sendSilentText],
@@ -812,6 +887,7 @@ export default function BookingFlow() {
       if (files.length === 0) {
         setPhotoState({
           estimate: null,
+          estimateReceipt: null,
           errorMessage: null,
           isAnalyzing: false,
         });
@@ -824,6 +900,7 @@ export default function BookingFlow() {
           special_equipment_needed: [],
         });
         sendDraftPatch({
+          photo_analysis_pending: false,
           estimated_time_minutes: null,
           estimated_time_confirmed: false,
           identified_obstacles: [],
@@ -833,7 +910,29 @@ export default function BookingFlow() {
         });
         return;
       }
-      setPhotoState({ estimate: null, errorMessage: null, isAnalyzing: true });
+      setPhotoState({
+        estimate: null,
+        estimateReceipt: null,
+        errorMessage: null,
+        isAnalyzing: true,
+      });
+      if (shouldReplace) setFormState((c) => ({ ...c, notes: "" }));
+      generatedPhotoNotesRef.current = null;
+      mergeAssistantDraftState({
+        estimated_time_minutes: null,
+        estimated_time_confirmed: false,
+        identified_obstacles: [],
+        special_equipment_needed: [],
+      });
+      sendDraftPatch({
+        photo_analysis_pending: true,
+        estimated_time_minutes: null,
+        estimated_time_confirmed: false,
+        identified_obstacles: [],
+        special_equipment_needed: [],
+        context_summary: assistantDraftState.contextSummary.trim() || null,
+        ...(shouldReplace ? { notes: null } : {}),
+      });
       try {
         const result = await restEstimateCleaning({ images: files });
         if (photoRequestIdRef.current !== reqId) return;
@@ -849,6 +948,7 @@ export default function BookingFlow() {
           .join(". ");
         setPhotoState({
           estimate: result.estimate,
+          estimateReceipt: result.estimateReceipt ?? null,
           errorMessage: null,
           isAnalyzing: false,
         });
@@ -865,6 +965,7 @@ export default function BookingFlow() {
           generatedPhotoNotesRef.current = genNotes;
         }
         sendDraftPatch({
+          photo_analysis_pending: false,
           estimated_time_minutes:
             result.estimate.estimation.estimated_time_minutes,
           estimated_time_confirmed: false,
@@ -881,6 +982,7 @@ export default function BookingFlow() {
         if (photoRequestIdRef.current !== reqId) return;
         setPhotoState({
           estimate: null,
+          estimateReceipt: null,
           errorMessage:
             error instanceof Error
               ? error.message
@@ -896,6 +998,7 @@ export default function BookingFlow() {
           special_equipment_needed: [],
         });
         sendDraftPatch({
+          photo_analysis_pending: false,
           estimated_time_minutes: null,
           estimated_time_confirmed: false,
           identified_obstacles: [],
@@ -916,17 +1019,11 @@ export default function BookingFlow() {
 
   const handleRecommendationSelected = useCallback(
     (rec: BookingAssistantRecommendation) => {
-      rememberPendingSlotSelection({
-        cleanerId: rec.cleaner_id,
-        serviceDate: rec.service_date,
-        startHour: String(rec.start_hour),
-        endHour: String(rec.end_hour),
-      });
-      setSelectedCleanerId(rec.cleaner_id);
-      setHasExplicitServiceDate(true);
-      setSelectedDate(rec.service_date);
-      setStartHour(String(rec.start_hour));
-      setEndHour(String(rec.end_hour));
+      setAssistantSelectedCleanerId(rec.cleaner_id);
+      setHasExplicitAssistantServiceDate(true);
+      setAssistantSelectedDate(rec.service_date);
+      setAssistantStartHour(String(rec.start_hour));
+      setAssistantEndHour(String(rec.end_hour));
       setHasExplicitAssistantTimeWindow(true);
       setFormState((c) => ({
         ...c,
@@ -942,18 +1039,22 @@ export default function BookingFlow() {
       }));
       setSubmitError(null);
     },
-    [assistantDraftState.contextSummary, rememberPendingSlotSelection],
+    [assistantDraftState.contextSummary],
   );
 
   /* ── Sync draft to server ── */
 
-  const assistantDraftServiceDate = hasExplicitServiceDate
-    ? selectedDate || null
+  const assistantDraftServiceDate = hasExplicitAssistantServiceDate
+    ? assistantSelectedDate || null
     : null;
   const assistantDraftStartHour =
-    hasExplicitAssistantTimeWindow && startHour ? Number(startHour) : null;
+    hasExplicitAssistantTimeWindow && assistantStartHour
+      ? Number(assistantStartHour)
+      : null;
   const assistantDraftEndHour =
-    hasExplicitAssistantTimeWindow && endHour ? Number(endHour) : null;
+    hasExplicitAssistantTimeWindow && assistantEndHour
+      ? Number(assistantEndHour)
+      : null;
 
   useEffect(() => {
     const photoCtx = buildPhotoContextSummary(photoState.estimate);
@@ -961,10 +1062,11 @@ export default function BookingFlow() {
       .filter(Boolean)
       .join(". ");
     sendDraftPatch({
-      selected_cleaner_id: selectedCleanerId,
+      selected_cleaner_id: assistantSelectedCleanerId,
       service_date: assistantDraftServiceDate,
       start_hour: assistantDraftStartHour,
       end_hour: assistantDraftEndHour,
+      photo_analysis_pending: photoState.isAnalyzing,
       estimated_time_minutes: assistantDraftState.estimatedTimeMinutes,
       estimated_time_confirmed: assistantDraftState.estimatedTimeConfirmed,
       identified_obstacles: assistantDraftState.identifiedObstacles,
@@ -973,12 +1075,9 @@ export default function BookingFlow() {
         assistantDraftState.preferredCleanerName.trim() || null,
       budget_cap_cents: assistantDraftState.budgetCapCents,
       time_cap_hours: assistantDraftState.timeCapHours,
-      has_service_address:
-        (addressMode === "saved" && savedAddressReady) ||
-        (isUsingManualAddress && manualAddressReady),
+      has_service_address: assistantHasServiceAddress,
       saved_address_options: assistantSavedAddressOptions,
-      selected_saved_address_id:
-        addressMode === "saved" ? selectedSavedAddressId : null,
+      selected_saved_address_id: assistantSelectedSavedAddressId,
       service_address_confirmed: serviceAddressConfirmed,
       notes: formState.notes.trim() || null,
       context_summary: combined || null,
@@ -986,7 +1085,7 @@ export default function BookingFlow() {
         assistantDraftState.selectedRecommendationLabel,
     });
   }, [
-    addressMode,
+    assistantHasServiceAddress,
     assistantDraftState.budgetCapCents,
     assistantDraftState.contextSummary,
     assistantDraftState.estimatedTimeMinutes,
@@ -1001,12 +1100,10 @@ export default function BookingFlow() {
     assistantDraftServiceDate,
     assistantDraftStartHour,
     formState.notes,
-    isUsingManualAddress,
-    manualAddressReady,
     photoState.estimate,
-    savedAddressReady,
-    selectedSavedAddressId,
-    selectedCleanerId,
+    photoState.isAnalyzing,
+    assistantSelectedCleanerId,
+    assistantSelectedSavedAddressId,
     sendDraftPatch,
     serviceAddressConfirmed,
   ]);
@@ -1055,51 +1152,55 @@ export default function BookingFlow() {
 
   /* ── Computed for rendering ── */
 
-  const selectedCleaner =
-    cleaners.find((c) => c.cleaner_id === selectedCleanerId) ?? null;
-  const selectedDay = getSelectedDay(availabilityDays, selectedDate);
-  const startHourOptions = selectedDay?.slots.map((s) => s.hour) ?? [];
-  const endHourOptions =
-    selectedDay && startHour
+  const manualSelectedCleaner =
+    cleaners.find(
+      (cleaner) => cleaner.cleaner_id === manualSelectedCleanerId,
+    ) ?? null;
+  const assistantSelectedCleaner =
+    cleaners.find(
+      (cleaner) => cleaner.cleaner_id === assistantSelectedCleanerId,
+    ) ?? null;
+  const manualSelectedDay = getSelectedDay(
+    manualAvailabilityDays,
+    manualSelectedDate,
+  );
+  const manualStartHourOptions =
+    manualSelectedDay?.slots.map((s) => s.hour) ?? [];
+  const manualEndHourOptions =
+    manualSelectedDay && manualStartHour
       ? getContiguousEndHours(
-          selectedDay.slots.map((s) => s.hour),
-          Number(startHour),
+          manualSelectedDay.slots.map((s) => s.hour),
+          Number(manualStartHour),
         )
       : [];
-  const durationHours =
-    startHour && endHour ? Number(endHour) - Number(startHour) : 0;
-  const grossAmountCents =
-    selectedCleaner && durationHours > 0
-      ? selectedCleaner.hourly_rate_cents * durationHours
+  const assistantDurationHours =
+    assistantStartHour && assistantEndHour
+      ? Number(assistantEndHour) - Number(assistantStartHour)
       : 0;
-  const selectedAddressSummary =
-    addressMode === "saved" && selectedSavedAddress
-      ? formatSavedAddressLines(selectedSavedAddress)
-      : [
-          formState.addressLine1.trim(),
-          formState.addressLine2.trim(),
-          [
-            formState.city.trim(),
-            [formState.state.trim(), formState.postalCode.trim()]
-              .filter(Boolean)
-              .join(" ")
-              .trim(),
-          ]
-            .filter(Boolean)
-            .join(", "),
-        ]
-          .filter(Boolean)
-          .join("\n");
-  const isCheckoutDisabled =
+  const assistantGrossAmountCents =
+    assistantSelectedCleaner && assistantDurationHours > 0
+      ? assistantSelectedCleaner.hourly_rate_cents * assistantDurationHours
+      : 0;
+  const assistantSelectedAddressSummary = assistantSelectedSavedAddress
+    ? formatSavedAddressLines(assistantSelectedSavedAddress)
+    : buildAddressSummary(formState);
+  const isManualCheckoutDisabled =
     submitting ||
-    !selectedCleaner ||
-    !selectedDay ||
-    !startHour ||
-    !endHour ||
+    !manualSelectedCleaner ||
+    !manualSelectedDay ||
+    !manualStartHour ||
+    !manualEndHour ||
     !(
-      (addressMode === "saved" && savedAddressReady) ||
+      (manualAddressMode === "saved" && manualSavedAddressReady) ||
       (isUsingManualAddress && manualAddressReady)
     );
+  const isAssistantCheckoutDisabled =
+    submitting ||
+    !assistantSelectedCleaner ||
+    !assistantSelectedDate ||
+    !assistantStartHour ||
+    !assistantEndHour ||
+    !assistantHasServiceAddress;
   const isAssistantFlowActive = bookingFlowMode === "assistant";
   const isConversationActive = isAssistantVoiceActive || isAssistantSpeaking;
   const hasMessages = assistantMessages.length > 0;
@@ -1474,29 +1575,26 @@ export default function BookingFlow() {
                     transition={{ duration: 0.4, ease: "easeOut" }}
                   >
                     <BookingDetailsSidebar
-                      selectedCleaner={selectedCleaner}
+                      selectedCleaner={assistantSelectedCleaner}
                       selectedDateLabel={
-                        selectedDay ? formatDateLabel(selectedDay.date) : null
+                        assistantSelectedDate
+                          ? formatDateLabel(assistantSelectedDate)
+                          : null
                       }
-                      startHour={startHour}
-                      endHour={endHour}
-                      durationHours={durationHours}
-                      grossAmountCents={grossAmountCents}
+                      startHour={assistantStartHour}
+                      endHour={assistantEndHour}
+                      durationHours={assistantDurationHours}
+                      grossAmountCents={assistantGrossAmountCents}
                       savedAddresses={assistantSavedAddressOptions}
-                      selectedSavedAddressId={
-                        addressMode === "saved" ? selectedSavedAddressId : null
-                      }
+                      selectedSavedAddressId={assistantSelectedSavedAddressId}
                       serviceAddressConfirmed={serviceAddressConfirmed}
-                      hasServiceAddress={
-                        (addressMode === "saved" && savedAddressReady) ||
-                        (isUsingManualAddress && manualAddressReady)
-                      }
-                      selectedAddressSummary={selectedAddressSummary}
+                      hasServiceAddress={assistantHasServiceAddress}
+                      selectedAddressSummary={assistantSelectedAddressSummary}
                       recommendations={recommendations}
                       selectedRecommendationLabel={
                         assistantDraftState.selectedRecommendationLabel
                       }
-                      isCheckoutDisabled={isCheckoutDisabled}
+                      isCheckoutDisabled={isAssistantCheckoutDisabled}
                       submitting={submitting}
                       submitError={submitError}
                       onSelectSavedAddress={handleAssistantSavedAddressSelected}
@@ -1519,15 +1617,14 @@ export default function BookingFlow() {
                 </h2>
                 <div className="mt-4 grid gap-3">
                   {cleaners.map((cleaner) => {
-                    const isSel = cleaner.cleaner_id === selectedCleanerId;
+                    const isSel =
+                      cleaner.cleaner_id === manualSelectedCleanerId;
                     return (
                       <button
                         key={cleaner.cleaner_id}
                         type="button"
                         onClick={() => {
-                          setSelectedCleanerId(cleaner.cleaner_id);
-                          setHasExplicitServiceDate(false);
-                          setHasExplicitAssistantTimeWindow(false);
+                          setManualSelectedCleanerId(cleaner.cleaner_id);
                           setSubmitError(null);
                         }}
                         className={`rounded-xl border p-4 text-left transition active:scale-[0.98] ${isSel ? "border-teal/60 bg-teal/5 shadow-sm" : "border-border bg-surface-alt/80 hover:border-teal/40"}`}
@@ -1561,29 +1658,27 @@ export default function BookingFlow() {
                 <h2 className="mt-2 text-lg font-bold tracking-tight text-foreground">
                   Pick a date and time
                 </h2>
-                {availabilityLoading ? (
+                {manualAvailabilityLoading ? (
                   <p className="mt-4 text-sm text-muted">Loading slots...</p>
                 ) : null}
-                {availabilityError ? (
+                {manualAvailabilityError ? (
                   <div className="mt-4">
-                    <ErrorMessage message={availabilityError} />
+                    <ErrorMessage message={manualAvailabilityError} />
                   </div>
                 ) : null}
-                {!availabilityLoading &&
-                !availabilityError &&
-                availabilityDays.length > 0 ? (
+                {!manualAvailabilityLoading &&
+                !manualAvailabilityError &&
+                manualAvailabilityDays.length > 0 ? (
                   <>
                     <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                      {availabilityDays.map((day) => {
-                        const isSel = day.date === selectedDate;
+                      {manualAvailabilityDays.map((day) => {
+                        const isSel = day.date === manualSelectedDate;
                         return (
                           <button
                             key={day.date}
                             type="button"
                             onClick={() => {
-                              setSelectedDate(day.date);
-                              setHasExplicitServiceDate(true);
-                              setHasExplicitAssistantTimeWindow(false);
+                              setManualSelectedDate(day.date);
                               setSubmitError(null);
                             }}
                             disabled={day.slots.length === 0}
@@ -1601,22 +1696,21 @@ export default function BookingFlow() {
                         );
                       })}
                     </div>
-                    {selectedDay && selectedDay.slots.length > 0 ? (
+                    {manualSelectedDay && manualSelectedDay.slots.length > 0 ? (
                       <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <label className="block">
                           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                             Start
                           </span>
                           <select
-                            value={startHour}
+                            value={manualStartHour}
                             onChange={(e) => {
-                              setStartHour(e.target.value);
-                              setHasExplicitAssistantTimeWindow(true);
+                              setManualStartHour(e.target.value);
                               setSubmitError(null);
                             }}
                             className={inputClasses}
                           >
-                            {startHourOptions.map((h) => (
+                            {manualStartHourOptions.map((h) => (
                               <option key={h} value={h}>
                                 {formatHour(h)}
                               </option>
@@ -1628,15 +1722,14 @@ export default function BookingFlow() {
                             End
                           </span>
                           <select
-                            value={endHour}
+                            value={manualEndHour}
                             onChange={(e) => {
-                              setEndHour(e.target.value);
-                              setHasExplicitAssistantTimeWindow(true);
+                              setManualEndHour(e.target.value);
                               setSubmitError(null);
                             }}
                             className={inputClasses}
                           >
-                            {endHourOptions.map((h) => (
+                            {manualEndHourOptions.map((h) => (
                               <option key={h} value={h}>
                                 {formatHour(h)}
                               </option>
@@ -1665,8 +1758,8 @@ export default function BookingFlow() {
                   <div className="mt-4 space-y-2">
                     {savedAddresses.map((addr) => {
                       const checked =
-                        addressMode === "saved" &&
-                        addr.assignment_id === selectedSavedAddressId;
+                        manualAddressMode === "saved" &&
+                        addr.assignment_id === manualSelectedSavedAddressId;
                       return (
                         <label
                           key={addr.assignment_id}
@@ -1677,8 +1770,10 @@ export default function BookingFlow() {
                             name="service-address"
                             checked={checked}
                             onChange={() => {
-                              setAddressMode("saved");
-                              setSelectedSavedAddressId(addr.assignment_id);
+                              setManualAddressMode("saved");
+                              setManualSelectedSavedAddressId(
+                                addr.assignment_id,
+                              );
                               setServiceAddressConfirmed(false);
                               setSubmitError(null);
                             }}
@@ -1701,15 +1796,15 @@ export default function BookingFlow() {
                       );
                     })}
                     <label
-                      className={`flex cursor-pointer gap-3 rounded-xl border px-4 py-3 transition ${addressMode === "new" ? "border-teal/60 bg-teal/5" : "border-border hover:border-teal/40"}`}
+                      className={`flex cursor-pointer gap-3 rounded-xl border px-4 py-3 transition ${manualAddressMode === "new" ? "border-teal/60 bg-teal/5" : "border-border hover:border-teal/40"}`}
                     >
                       <input
                         type="radio"
                         name="service-address"
-                        checked={addressMode === "new"}
+                        checked={manualAddressMode === "new"}
                         onChange={() => {
-                          setAddressMode("new");
-                          setSelectedSavedAddressId(null);
+                          setManualAddressMode("new");
+                          setManualSelectedSavedAddressId(null);
                           setServiceAddressConfirmed(false);
                           setSubmitError(null);
                         }}
@@ -1823,7 +1918,7 @@ export default function BookingFlow() {
                 ) : null}
                 <button
                   type="submit"
-                  disabled={isCheckoutDisabled}
+                  disabled={isManualCheckoutDisabled}
                   className="w-full rounded-full bg-linear-to-r from-teal-light to-teal-bright px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
                   {submitting
