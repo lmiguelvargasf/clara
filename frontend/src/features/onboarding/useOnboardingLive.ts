@@ -57,6 +57,9 @@ const requiredProfileFields: Array<keyof OnboardingProfile> = [
 ];
 const reconnectDelayMs = 1_000;
 const keepaliveIntervalMs = 20_000;
+const voiceStartTimeoutMs = 8_000;
+const voiceStartTimeoutMessage =
+  "Microphone setup is taking longer than expected. Try again or fill your details manually.";
 
 function buildWebSocketEndpoint(): string {
   const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
@@ -391,7 +394,7 @@ export function useOnboardingLive(
     try {
       setErrorMessage(null);
       setIsStartingVoice(true);
-      const session = await startPcm16Recorder((chunk) => {
+      const recorderPromise = startPcm16Recorder((chunk) => {
         sendMessage(
           {
             type: "user.audio.chunk",
@@ -400,6 +403,30 @@ export function useOnboardingLive(
           },
           { suppressError: true },
         );
+      }).then((session) => {
+        if (
+          !isActiveRef.current ||
+          voiceStartAttemptRef.current !== attemptId
+        ) {
+          session.stop();
+          throw new Error("Voice startup invalidated.");
+        }
+        return session;
+      });
+      const startupTimeout = window.setTimeout(() => {
+        if (
+          !isActiveRef.current ||
+          voiceStartAttemptRef.current !== attemptId
+        ) {
+          return;
+        }
+        voiceStartAttemptRef.current += 1;
+        setIsStartingVoice(false);
+        setIsVoiceActive(false);
+        setErrorMessage(voiceStartTimeoutMessage);
+      }, voiceStartTimeoutMs);
+      const session = await recorderPromise.finally(() => {
+        window.clearTimeout(startupTimeout);
       });
       if (!isActiveRef.current || voiceStartAttemptRef.current !== attemptId) {
         session.stop();
