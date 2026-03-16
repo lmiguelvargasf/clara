@@ -36,7 +36,7 @@ _CHECKOUT_EXPIRATION_MINUTES = 30
 _CHECKOUT_DESCRIPTION_MAX_LENGTH = 120
 _CHECKOUT_DESCRIPTION_PARAM = "line_items[0][price_data][product_data][description]"
 _DEFAULT_CONNECT_MCC = "7349"
-_MINIMUM_STRIPE_CONNECT_AGE = 13
+_MINIMUM_STRIPE_CONNECT_AGE = 18
 _DEFAULT_CONNECT_PRODUCT_DESCRIPTION = (
     "Residential home cleaning services booked through Clara. Customers "
     "discover cleaners on Clara and pay through the platform. Payouts are "
@@ -95,7 +95,7 @@ class PaymentValidationError(PaymentError):
 
     @classmethod
     def date_of_birth_too_young(cls) -> PaymentValidationError:
-        return cls("date_of_birth must be at least 13 years in the past.")
+        return cls("date_of_birth must be at least 18 years in the past.")
 
     @classmethod
     def invalid_return_path(cls) -> PaymentValidationError:

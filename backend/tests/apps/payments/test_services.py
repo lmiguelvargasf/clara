@@ -880,7 +880,7 @@ async def test_create_connect_onboarding_link_rejects_underage_date_of_birth(
         )
         service = PaymentService(session, stripe_service=_StubConnectStripeService())
 
-        with pytest.raises(PaymentValidationError, match="at least 13 years"):
+        with pytest.raises(PaymentValidationError, match="at least 18 years"):
             await service.create_connect_onboarding_link(
                 user=cleaner,
                 data=ConnectOnboardingLinkRequest(
