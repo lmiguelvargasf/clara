@@ -260,52 +260,90 @@ export default function OnboardingHome() {
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.7, delay: 0.1 }}
             >
+              <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      status === "connecting"
+                        ? "bg-amber-400 animate-pulse"
+                        : "bg-teal"
+                    }`}
+                  />
+                  <p className="text-sm font-semibold text-foreground">Clara</p>
+                </div>
+              </div>
+
               {isFinalizingAccount ? (
-                <motion.section
-                  className="flex min-h-[32rem] flex-col items-center justify-center px-6 py-12 text-center sm:px-10"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
+                <motion.div
+                  className="flex flex-col"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, ease: "easeOut" }}
                 >
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-teal/20 bg-teal/8">
-                    <span
-                      aria-hidden="true"
-                      className="h-7 w-7 animate-spin rounded-full border-2 border-teal border-t-transparent"
-                    />
-                  </div>
-                  <p className="mt-6 text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
-                    Finalizing setup
-                  </p>
-                  <h3 className="mt-3 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                    You're almost ready
-                    {createdAccountFirstName
-                      ? `, ${createdAccountFirstName}`
-                      : ""}
-                    .
-                  </h3>
-                  <p className="mt-4 max-w-md text-sm leading-7 text-muted sm:text-base">
-                    Clara is setting up your workspace and carrying your details
-                    into the next step. One more moment, then you'll be ready to
-                    continue.
-                  </p>
-                </motion.section>
+                  <section className="bg-surface-alt px-4 py-10 sm:px-6 sm:py-12">
+                    <div className="mx-auto flex max-w-md flex-col items-center gap-5 text-center">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-teal/20 bg-teal/8 shadow-sm">
+                        <span
+                          aria-hidden="true"
+                          className="h-7 w-7 animate-spin rounded-full border-2 border-teal border-t-transparent"
+                        />
+                      </div>
+                      <div className="max-w-md rounded-2xl border border-border bg-surface/80 px-5 py-4 text-center text-sm leading-relaxed text-foreground shadow-sm backdrop-blur">
+                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
+                          Finalizing setup
+                        </p>
+                        <h3 className="mt-3 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+                          You're almost ready
+                          {createdAccountFirstName
+                            ? `, ${createdAccountFirstName}`
+                            : ""}
+                          .
+                        </h3>
+                        <p className="mt-3 text-sm leading-7 text-muted">
+                          Clara has your account. Now it is opening the next
+                          step and carrying your details forward so you can keep
+                          moving without filling everything in again.
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="border-t border-border bg-surface px-5 py-5 sm:px-6">
+                    <div className="rounded-2xl border border-border bg-surface-alt/70 p-4 shadow-sm">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                        What happens next
+                      </p>
+                      <div className="mt-4 space-y-3">
+                        <div className="flex items-start gap-3">
+                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-teal" />
+                          <div>
+                            <p className="text-sm font-medium text-foreground">
+                              Your customer workspace is being prepared
+                            </p>
+                            <p className="mt-1 text-xs leading-6 text-muted">
+                              Clara is saving the account context you just
+                              created.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-teal/70" />
+                          <div>
+                            <p className="text-sm font-medium text-foreground">
+                              Your onboarding details will carry forward
+                            </p>
+                            <p className="mt-1 text-xs leading-6 text-muted">
+                              The next step will pick up from here instead of
+                              starting over.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </motion.div>
               ) : (
                 <>
-                  <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          status === "connecting"
-                            ? "bg-amber-400 animate-pulse"
-                            : "bg-teal"
-                        }`}
-                      />
-                      <p className="text-sm font-semibold text-foreground">
-                        Clara
-                      </p>
-                    </div>
-                  </div>
-
                   {errorMessage ? (
                     <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
                       <ErrorMessage message={errorMessage} />
