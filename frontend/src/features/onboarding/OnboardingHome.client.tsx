@@ -85,6 +85,10 @@ export default function OnboardingHome() {
   }, [router]);
 
   const handleAccountCreated = (message: ServerAccountCreatedMessage) => {
+    if (isFinalizingAccount) return;
+    if (accountRedirectTimerRef.current !== null) {
+      clearTimeout(accountRedirectTimerRef.current);
+    }
     setCreatedAccountFirstName(message.user.first_name);
     setIsFinalizingAccount(true);
     accountRedirectTimerRef.current = setTimeout(() => {
@@ -152,8 +156,7 @@ export default function OnboardingHome() {
             className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
           />
           <p className="font-display text-2xl font-semibold tracking-tight text-foreground">
-            Almost ready
-            {createdAccountFirstName ? `, ${createdAccountFirstName}` : ""}.
+            {`Almost ready${createdAccountFirstName ? `, ${createdAccountFirstName}` : ""}.`}
           </p>
         </motion.div>
       )}
