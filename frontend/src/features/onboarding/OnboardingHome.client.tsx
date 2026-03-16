@@ -93,6 +93,8 @@ export default function OnboardingHome() {
     setIsFinalizingAccount(true);
     if (name) {
       sessionStorage.setItem("transition_name", name);
+    } else {
+      sessionStorage.removeItem("transition_name");
     }
     accountRedirectTimerRef.current = setTimeout(() => {
       router.push("/onboarding/customer");

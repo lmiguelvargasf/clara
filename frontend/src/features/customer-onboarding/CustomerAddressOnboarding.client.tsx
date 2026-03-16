@@ -48,7 +48,11 @@ export default function CustomerAddressOnboarding() {
   const router = useRouter();
   const transitionName =
     typeof window !== "undefined"
-      ? sessionStorage.getItem("transition_name")
+      ? (() => {
+          const name = sessionStorage.getItem("transition_name");
+          sessionStorage.removeItem("transition_name");
+          return name;
+        })()
       : null;
   const { isReady, userId, userType } = useAuthSession();
   const [formState, setFormState] = useState<FormState>(initialFormState);
