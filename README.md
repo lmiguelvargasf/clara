@@ -251,14 +251,9 @@ Antigravity).
 
 ## 🌐 Production Deployment
 
-This is an opinionated deployment recommendation that has worked well in
-production, but you are free to deploy Clara using any providers or
-infrastructure that fit your needs.
-
-This project has been deployed successfully with the **frontend on Vercel** and
-the **backend + database on Render**.
-
-See full deployment details in [`docs/deployment.md`](docs/deployment.md).
+Production deployment documentation lives in [`docs/deployment.md`](docs/deployment.md).
+Keep provider-specific setup and operational steps there so this README stays
+high level.
 
 ## ⚙️ Development Tasks
 
