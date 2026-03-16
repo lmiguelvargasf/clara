@@ -1,4 +1,4 @@
-# Clara
+# Clara 🧼
 
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
@@ -24,6 +24,11 @@ open source.
 
 This README is intentionally focused on local development. For production
 deployment, use [docs/deployment.md](docs/deployment.md).
+
+## Authors
+
+- Miguel Vargas
+- Nanci Abarca
 
 ## What We Use
 
