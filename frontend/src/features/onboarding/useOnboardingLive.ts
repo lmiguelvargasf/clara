@@ -6,7 +6,6 @@ import {
   type AudioRecorderSession,
   isMicrophoneStreamingSupported,
   startPcm16Recorder,
-  warmMicPermission,
 } from "@/features/onboarding/audioRecorder";
 import type {
   ChatMessage,
@@ -27,6 +26,7 @@ type UseOnboardingLiveResult = {
   status: string;
   errorMessage: string | null;
   isConnected: boolean;
+  isStartingVoice: boolean;
   isVoiceActive: boolean;
   isSubmitting: boolean;
   microphoneSupported: boolean;
@@ -57,6 +57,9 @@ const requiredProfileFields: Array<keyof OnboardingProfile> = [
 ];
 const reconnectDelayMs = 1_000;
 const keepaliveIntervalMs = 20_000;
+const voiceStartTimeoutMs = 8_000;
+const voiceStartTimeoutMessage =
+  "Microphone setup is taking longer than expected. Try again or fill your details manually.";
 
 function buildWebSocketEndpoint(): string {
   const normalizedRestEndpoint = restEndpoint.replace(/\/+$/, "");
@@ -162,6 +165,7 @@ export function useOnboardingLive(
   const [status, setStatus] = useState("connecting");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [isStartingVoice, setIsStartingVoice] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [socketGeneration, setSocketGeneration] = useState(0);
@@ -179,6 +183,7 @@ export function useOnboardingLive(
   const hasRequestedOpeningPromptRef = useRef(false);
   const profileRef = useRef<OnboardingProfile>({});
   const isActiveRef = useRef(true);
+  const voiceStartAttemptRef = useRef(0);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
   const playbackGenerationRef = useRef(0);
   const nextStartTimeRef = useRef(0);
@@ -193,12 +198,18 @@ export function useOnboardingLive(
     profileRef.current = profile;
   }, [profile]);
 
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
+
   // Keep SSR and the first client render identical, then detect support after mount.
   const [microphoneSupported, setMicrophoneSupported] = useState(true);
 
   useEffect(() => {
     setMicrophoneSupported(isMicrophoneStreamingSupported());
-    void warmMicPermission();
   }, []);
 
   const clearReconnectTimeout = useCallback(() => {
@@ -328,8 +339,12 @@ export function useOnboardingLive(
   );
 
   const stopVoice = useCallback(() => {
+    voiceStartAttemptRef.current += 1;
     const recorder = recorderRef.current;
     recorderRef.current = null;
+    if (isActiveRef.current) {
+      setIsStartingVoice(false);
+    }
     if (recorder) {
       recorder.stop();
       const socket = socketRef.current;
@@ -339,7 +354,9 @@ export function useOnboardingLive(
         );
       }
     }
-    setIsVoiceActive(false);
+    if (isActiveRef.current) {
+      setIsVoiceActive(false);
+    }
   }, []);
 
   const requestOpeningPrompt = useCallback(() => {
@@ -365,16 +382,20 @@ export function useOnboardingLive(
   }, [sendMessage]);
 
   const startVoice = useCallback(async () => {
-    requestOpeningPrompt();
-    if (!microphoneSupported) {
+    if (!microphoneSupported || !isMicrophoneStreamingSupported()) {
+      setMicrophoneSupported(false);
       setErrorMessage("Microphone is not supported in this browser.");
       return;
     }
-    if (recorderRef.current) {
+    if (recorderRef.current || isStartingVoice) {
       return;
     }
+    const attemptId = voiceStartAttemptRef.current + 1;
+    voiceStartAttemptRef.current = attemptId;
     try {
-      const session = await startPcm16Recorder((chunk) => {
+      setErrorMessage(null);
+      setIsStartingVoice(true);
+      const recorderPromise = startPcm16Recorder((chunk) => {
         sendMessage(
           {
             type: "user.audio.chunk",
@@ -383,26 +404,65 @@ export function useOnboardingLive(
           },
           { suppressError: true },
         );
+      }).then((session) => {
+        if (
+          !isActiveRef.current ||
+          voiceStartAttemptRef.current !== attemptId
+        ) {
+          session.stop();
+          throw new Error("Voice startup invalidated.");
+        }
+        return session;
       });
+      const startupTimeout = window.setTimeout(() => {
+        if (
+          !isActiveRef.current ||
+          voiceStartAttemptRef.current !== attemptId
+        ) {
+          return;
+        }
+        voiceStartAttemptRef.current += 1;
+        setIsStartingVoice(false);
+        setIsVoiceActive(false);
+        setErrorMessage(voiceStartTimeoutMessage);
+      }, voiceStartTimeoutMs);
+      const session = await recorderPromise.finally(() => {
+        window.clearTimeout(startupTimeout);
+      });
+      if (!isActiveRef.current || voiceStartAttemptRef.current !== attemptId) {
+        session.stop();
+        return;
+      }
       recorderRef.current = session;
       setIsVoiceActive(true);
+      requestOpeningPrompt();
     } catch (error: unknown) {
+      if (!isActiveRef.current || voiceStartAttemptRef.current !== attemptId) {
+        return;
+      }
       const detail =
         error instanceof Error
           ? error.message
           : "Unable to access microphone input.";
       setErrorMessage(detail);
       setIsVoiceActive(false);
+    } finally {
+      if (isActiveRef.current && voiceStartAttemptRef.current === attemptId) {
+        setIsStartingVoice(false);
+      }
     }
-  }, [microphoneSupported, requestOpeningPrompt, sendMessage]);
+  }, [isStartingVoice, microphoneSupported, requestOpeningPrompt, sendMessage]);
 
   const toggleVoice = useCallback(() => {
+    if (isStartingVoice) {
+      return;
+    }
     if (isVoiceActive) {
       stopVoice();
       return;
     }
     void startVoice();
-  }, [isVoiceActive, startVoice, stopVoice]);
+  }, [isStartingVoice, isVoiceActive, startVoice, stopVoice]);
 
   const sendText = useCallback(
     (text: string) => {
@@ -481,7 +541,6 @@ export function useOnboardingLive(
   }, []);
 
   useEffect(() => {
-    isActiveRef.current = true;
     if (socketGeneration > 0) {
       setStatus("connecting");
     }
@@ -575,6 +634,7 @@ export function useOnboardingLive(
         case "account.created":
           pendingSubmitRef.current = null;
           setIsSubmitting(false);
+          stopVoice();
           storeAuthSession({
             token: message.token,
             userId: String(message.user.id),
@@ -618,7 +678,6 @@ export function useOnboardingLive(
     socket.addEventListener("close", handleClose);
 
     return () => {
-      isActiveRef.current = false;
       clearKeepaliveInterval();
       socket.removeEventListener("open", handleOpen);
       socket.removeEventListener("message", handleMessage);
@@ -653,6 +712,7 @@ export function useOnboardingLive(
     status,
     errorMessage,
     isConnected,
+    isStartingVoice,
     isVoiceActive,
     isSubmitting,
     microphoneSupported,

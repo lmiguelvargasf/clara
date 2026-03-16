@@ -8,6 +8,7 @@ import { ErrorMessage } from "@/components/ui";
 import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
+import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
 import VoiceOrb from "@/features/onboarding/VoiceOrb";
 import {
@@ -42,8 +43,23 @@ const trustSignals = [
 export default function OnboardingHome() {
   const router = useRouter();
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
+  const [isFinalizingAccount, setIsFinalizingAccount] = useState(false);
+  const [createdAccountFirstName, setCreatedAccountFirstName] = useState<
+    string | null
+  >(null);
   const [hasStarted, setHasStarted] = useState(false);
   const experienceRef = useRef<HTMLDivElement>(null);
+  const accountRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (accountRedirectTimerRef.current !== null) {
+        clearTimeout(accountRedirectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") {
@@ -68,8 +84,16 @@ export default function OnboardingHome() {
     };
   }, [router]);
 
-  const handleAccountCreated = () => {
-    router.push("/onboarding/customer");
+  const handleAccountCreated = (message: ServerAccountCreatedMessage) => {
+    if (isFinalizingAccount) return;
+    if (accountRedirectTimerRef.current !== null) {
+      clearTimeout(accountRedirectTimerRef.current);
+    }
+    setCreatedAccountFirstName(message.user.first_name);
+    setIsFinalizingAccount(true);
+    accountRedirectTimerRef.current = setTimeout(() => {
+      router.push("/onboarding/customer");
+    }, 1200);
   };
 
   const {
@@ -77,6 +101,7 @@ export default function OnboardingHome() {
     profile,
     status,
     errorMessage,
+    isStartingVoice,
     isVoiceActive,
     isSubmitting,
     microphoneSupported,
@@ -118,6 +143,24 @@ export default function OnboardingHome() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-foreground">
+      {isFinalizingAccount && (
+        <motion.div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background/95 backdrop-blur-sm"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          aria-live="polite"
+        >
+          <span
+            aria-hidden="true"
+            className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
+          />
+          <p className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            {`Almost ready${createdAccountFirstName ? `, ${createdAccountFirstName}` : ""}.`}
+          </p>
+        </motion.div>
+      )}
+
       <Header />
 
       <main className="relative">
@@ -166,6 +209,7 @@ export default function OnboardingHome() {
             >
               <VoiceOrb
                 isActive={isVoiceActive}
+                isPending={isStartingVoice}
                 onClick={handleHeroVoiceClick}
               />
             </motion.div>
@@ -176,7 +220,11 @@ export default function OnboardingHome() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
             >
-              {isVoiceActive ? "Listening..." : "Tap the orb to start talking"}
+              {isStartingVoice
+                ? "Preparing microphone..."
+                : isVoiceActive
+                  ? "Listening..."
+                  : "Tap the orb to start talking"}
             </motion.p>
           </motion.div>
 
@@ -247,43 +295,46 @@ export default function OnboardingHome() {
                 </div>
               </div>
 
-              {errorMessage ? (
-                <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
-                  <ErrorMessage message={errorMessage} />
-                  <button
-                    type="button"
-                    onClick={clearError}
-                    className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              ) : null}
+              <>
+                {errorMessage ? (
+                  <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
+                    <ErrorMessage message={errorMessage} />
+                    <button
+                      type="button"
+                      onClick={clearError}
+                      className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : null}
 
-              {!microphoneSupported ? (
-                <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  Voice streaming is unavailable in this browser. You can still
-                  fill in your profile manually below.
-                </div>
-              ) : null}
+                {!microphoneSupported ? (
+                  <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
+                    Voice streaming is unavailable in this browser. You can
+                    still fill in your profile manually below.
+                  </div>
+                ) : null}
 
-              <div className="flex flex-col">
-                <ChatInterface
-                  messages={messages}
-                  status={status}
-                  isVoiceActive={isVoiceActive}
-                  onToggleVoice={handleVoiceToggle}
-                />
-
-                <div className="border-t border-border">
-                  <ProfileSidebar
-                    profile={profile}
-                    isSubmitting={isSubmitting}
-                    onSubmitAccount={submitAccount}
-                    showGuidedField={shouldShowGuidedField}
+                <div className="flex flex-col">
+                  <ChatInterface
+                    messages={messages}
+                    status={status}
+                    isVoiceStarting={isStartingVoice}
+                    isVoiceActive={isVoiceActive}
+                    onToggleVoice={handleVoiceToggle}
                   />
+
+                  <div className="border-t border-border">
+                    <ProfileSidebar
+                      profile={profile}
+                      isSubmitting={isSubmitting || isFinalizingAccount}
+                      onSubmitAccount={submitAccount}
+                      showGuidedField={shouldShowGuidedField}
+                    />
+                  </div>
                 </div>
-              </div>
+              </>
             </motion.div>
           </div>
         </section>

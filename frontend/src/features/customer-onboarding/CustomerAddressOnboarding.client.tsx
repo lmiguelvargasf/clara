@@ -131,14 +131,14 @@ export default function CustomerAddressOnboarding() {
 
   if (!isReady || !userId || userType !== "customer") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div className="flex items-center gap-3">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
-          </span>
-          <p className="text-sm text-muted">Loading&hellip;</p>
-        </div>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground">
+        <span
+          aria-hidden="true"
+          className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
+        />
+        <p className="font-display text-2xl font-semibold tracking-tight">
+          Setting up your workspace.
+        </p>
       </div>
     );
   }

@@ -61,6 +61,7 @@ function buildUseOnboardingLiveState(overrides?: {
     status: overrides?.status ?? "ready",
     errorMessage: null,
     isConnected: true,
+    isStartingVoice: false,
     isVoiceActive: false,
     isSubmitting: false,
     microphoneSupported: true,
@@ -79,6 +80,10 @@ beforeEach(() => {
   mockedGetStoredUserType.mockReturnValue(null);
   mockedRestGetMe.mockReset();
   sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 test("renders onboarding layout with chat and profile visible", () => {
@@ -137,6 +142,19 @@ test("reveals the first field as soon as voice onboarding starts", () => {
   expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
 });
 
+test("shows microphone preparation copy while voice capture starts", () => {
+  mockedUseOnboardingLive.mockReturnValue({
+    ...buildUseOnboardingLiveState(),
+    isStartingVoice: true,
+  });
+
+  render(<OnboardingHome />);
+
+  expect(screen.getAllByText("Preparing microphone...").length).toBeGreaterThan(
+    0,
+  );
+});
+
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {
   mockedUseOnboardingLive.mockReturnValue(
     buildUseOnboardingLiveState({
@@ -182,7 +200,8 @@ test("enables create account button when required profile fields are complete", 
   });
 });
 
-test("navigates to customer onboarding when account creation callback fires", () => {
+test("shows an almost-ready handoff before navigating to customer onboarding", () => {
+  vi.useFakeTimers();
   let onAccountCreated:
     | ((message: ServerAccountCreatedMessage) => void)
     | undefined;
@@ -213,6 +232,13 @@ test("navigates to customer onboarding when account creation callback fires", ()
         last_name: "Doe",
       },
     });
+  });
+
+  expect(screen.getByText("Almost ready, Jane.")).toBeInTheDocument();
+  expect(pushMock).not.toHaveBeenCalled();
+
+  act(() => {
+    vi.advanceTimersByTime(1200);
   });
 
   expect(pushMock).toHaveBeenCalledWith("/onboarding/customer");
