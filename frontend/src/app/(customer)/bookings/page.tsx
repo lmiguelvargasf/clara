@@ -42,6 +42,19 @@ function formatCountdown(dateString: string): string {
   return `In ${days} days`;
 }
 
+function compareBookingsByServiceStart(
+  left: RestBookingSummary,
+  right: RestBookingSummary,
+): number {
+  const dateComparison = left.service_date.localeCompare(right.service_date);
+  if (dateComparison !== 0) return dateComparison;
+
+  const startHourComparison = left.start_hour - right.start_hour;
+  if (startHourComparison !== 0) return startHourComparison;
+
+  return left.id - right.id;
+}
+
 function SkeletonHome() {
   return (
     <div className="space-y-6">
@@ -102,9 +115,9 @@ export default function BookingsHomePage() {
     );
   }
 
-  const upcoming = bookings.filter(
-    (b) => b.status === "confirmed" || b.status === "pending_payment",
-  );
+  const upcoming = bookings
+    .filter((b) => b.status === "confirmed" || b.status === "pending_payment")
+    .toSorted(compareBookingsByServiceStart);
   const past = bookings.filter(
     (b) =>
       b.status === "completed" ||
