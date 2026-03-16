@@ -10,6 +10,7 @@ from .booking import view as booking_view
 from .booking_slot import view as booking_slot_view
 from .cleaner_profile import view as cleaner_profile_view
 from .customer_profile import view as customer_profile_view
+from .dashboard import partial_view as dashboard_partial_view
 from .identity_verifier import view as identity_verifier_view
 from .payment import view as payment_view
 from .payout import view as payout_view
@@ -18,6 +19,7 @@ from .stripe_event import view as stripe_event_view
 from .user import view as user_view
 
 ADMIN_VIEWS = [
+    dashboard_partial_view,
     user_view,
     customer_profile_view,
     cleaner_profile_view,

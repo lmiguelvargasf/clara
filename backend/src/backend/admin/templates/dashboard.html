@@ -1,0 +1,68 @@
+{% extends "layout.html" %}
+
+{% block head_css %}
+    {{ super() }}
+    {% if dashboard_css_url %}
+        <link rel="stylesheet" href="{{ dashboard_css_url }}">
+    {% endif %}
+    <script
+        src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"
+        integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ"
+        crossorigin="anonymous"
+    ></script>
+{% endblock %}
+
+{% block header %}
+    <div class="col-12">
+        <section class="dashboard-pagehead card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <div class="dashboard-pagehead__content">
+                    <div>
+                        <p class="dashboard-eyebrow mb-2">Dashboard</p>
+                        <h1 class="dashboard-pagehead__title mb-1">Operations overview</h1>
+                        <p class="dashboard-pagehead__copy mb-0">
+                            Bookings, cleaner readiness, and recent customer activity.
+                        </p>
+                    </div>
+                    {% if dashboard %}
+                        <div class="dashboard-pagehead__meta">
+                            <span>Updated</span>
+                            <strong id="dashboard-updated-label">{{ dashboard.generated_at_label }}</strong>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block content %}
+    {% if error_message %}
+        <div class="col-12">
+            <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+        </div>
+    {% else %}
+        <div
+            class="col-12 dashboard-root"
+            id="dashboard-root"
+            hx-get="{{ url_for(__name__ ~ ':dashboard-partial') }}"
+            hx-trigger="every 60s"
+            hx-swap="innerHTML"
+            hx-target="#dashboard-root"
+        >
+            {% include "dashboard_partial.html" %}
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block script %}
+    {{ super() }}
+    <script
+        src="https://unpkg.com/htmx.org@2.0.6/dist/htmx.min.js"
+        integrity="sha384-Akqfrbj/HpNVo8k11SXBb6TlBWmXXlYQrCSqEWmyKJe+hDm3Z/B2WVG4smwBkRVm"
+        crossorigin="anonymous"
+    ></script>
+    {% if dashboard_js_url %}
+        <script src="{{ dashboard_js_url }}"></script>
+    {% endif %}
+{% endblock %}

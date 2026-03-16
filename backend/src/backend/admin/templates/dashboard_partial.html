@@ -1,0 +1,512 @@
+{# Inner dashboard content — included by dashboard.html and returned by the HTMX partial endpoint #}
+{% if error_message %}
+    <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+{% else %}
+    {# ── Overview KPI cards ─────────────────────────────────────────── #}
+    <section class="dashboard-section">
+        <div class="row g-4">
+            {% for metric in dashboard.overview.metrics %}
+                <div class="col-12 col-md-6 col-xl-4" data-dashboard-reveal>
+                    <a
+                            class="dashboard-kpi-card text-reset text-decoration-none"
+                            href="{{ url_for(__name__ ~ ':list', identity=metric.identity) }}"
+                    >
+                        <div class="dashboard-kpi-card__header">
+                            <span class="dashboard-eyebrow">{{ metric.label }}</span>
+                            <span class="dashboard-dot dashboard-dot--{{ metric.tone }}"></span>
+                        </div>
+                        <div
+                                class="dashboard-kpi-card__value dashboard-count"
+                                {% if metric.animate_value is not none %}
+                                    data-countup-value="{{ metric.animate_value }}"
+                                {% endif %}
+                                {% if metric.animate_kind %}
+                                    data-countup-kind="{{ metric.animate_kind }}"
+                                {% endif %}
+                        >
+                            {{ metric.value_text }}
+                        </div>
+                        <div class="dashboard-kpi-card__detail">{{ metric.detail }}</div>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {# ── Revenue trend chart ────────────────────────────────────────── #}
+    <section class="dashboard-section card border-0 shadow-sm" data-dashboard-reveal>
+        <div class="card-body p-4">
+            <div class="dashboard-section__header">
+                <div>
+                    <p class="dashboard-eyebrow mb-2">Revenue</p>
+                    <h2 class="dashboard-section__title mb-1">Revenue trend (30 days)</h2>
+                    <p class="dashboard-section__copy mb-0">Daily gross bookings and platform fees.</p>
+                </div>
+                <div class="dashboard-revenue-totals">
+                    <div class="dashboard-revenue-total">
+                        <span class="dashboard-eyebrow">Gross booked</span>
+                        <strong
+                                class="dashboard-count"
+                                data-countup-value="{{ dashboard.revenue.total_gross_cents }}"
+                                data-countup-kind="currency_cents"
+                        >{{ dashboard.revenue.total_gross_label }}</strong>
+                    </div>
+                    <div class="dashboard-revenue-total dashboard-revenue-total--fees">
+                        <span class="dashboard-eyebrow">Platform fees</span>
+                        <strong
+                                class="dashboard-count"
+                                data-countup-value="{{ dashboard.revenue.total_fees_cents }}"
+                                data-countup-kind="currency_cents"
+                        >{{ dashboard.revenue.total_fees_label }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="dashboard-chart-wrap">
+                <canvas
+                        id="dashboard-revenue-chart"
+                        aria-label="Revenue trend chart"
+                ></canvas>
+            </div>
+        </div>
+    </section>
+
+    {# ── Booking pipeline — full-width ──────────────────────────────── #}
+    <section class="dashboard-section card border-0 shadow-sm" data-dashboard-reveal>
+        <div class="card-body p-4">
+            <div class="dashboard-section__header mb-3">
+                <div>
+                    <p class="dashboard-eyebrow mb-2">Bookings</p>
+                    <h2 class="dashboard-section__title mb-1">Booking pipeline</h2>
+                    <p class="dashboard-section__copy mb-0">Upcoming visits and recent activity — up to 10 most relevant bookings.</p>
+                </div>
+                <a class="dashboard-inline-link" href="{{ url_for(__name__ ~ ':list', identity='booking') }}">
+                    Open bookings
+                </a>
+            </div>
+
+            {# Funnel + status strip #}
+            <div class="dashboard-booking-meta row g-3 mb-4">
+                {% for step in dashboard.funnel.steps %}
+                    <div class="col-6 col-md-3">
+                        <div class="dashboard-funnel-pill dashboard-funnel-pill--{{ step.tone }}">
+                            <div class="dashboard-funnel-pill__label">{{ step.label }}</div>
+                            <div class="dashboard-funnel-pill__count dashboard-count"
+                                data-countup-value="{{ step.count }}"
+                                data-countup-kind="count">{{ step.count }}</div>
+                            <div class="dashboard-funnel-pill__pct">{{ step.pct }}% of active</div>
+                        </div>
+                    </div>
+                {% endfor %}
+                {% for item in dashboard.bookings.status_counts %}
+                    {% if item.label in ['Cancelled', 'Refunded'] %}
+                        <div class="col-6 col-md-3">
+                            <div class="dashboard-funnel-pill dashboard-funnel-pill--{{ item.tone }}">
+                                <div class="dashboard-funnel-pill__label">{{ item.label }}</div>
+                                <div class="dashboard-funnel-pill__count dashboard-count"
+                                    data-countup-value="{{ item.count }}"
+                                    data-countup-kind="count">{{ item.count }}</div>
+                                <div class="dashboard-funnel-pill__pct">{{ item.ratio_percent }}% of all</div>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            {# Full-width table #}
+            <div class="table-responsive">
+                <table class="table table-vcenter dashboard-table">
+                    <thead>
+                    <tr>
+                        <th>Booking</th>
+                        <th>Schedule</th>
+                        <th>Customer</th>
+                        <th>Cleaner</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% if dashboard.bookings.rows %}
+                        {% for booking in dashboard.bookings.rows %}
+                            <tr>
+                                <td>
+                                    <a
+                                            class="dashboard-inline-link fw-semibold"
+                                            href="{{ url_for(__name__ ~ ':detail', identity='booking', pk=booking.id) }}"
+                                    >
+                                        Booking #{{ booking.id }}
+                                    </a>
+                                    <div class="dashboard-muted">
+                                        {{ booking.context_label }} · {{ booking.created_at_label }}
+                                    </div>
+                                    <div class="dashboard-chip-row">
+                                        {% if booking.has_photo %}
+                                            <span class="dashboard-chip dashboard-chip--sky">Photo</span>
+                                        {% endif %}
+                                        {% if booking.has_estimate %}
+                                            <span class="dashboard-chip dashboard-chip--violet">Estimate</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="dashboard-nowrap">{{ booking.schedule_label }}</td>
+                                <td>
+                                    <a
+                                            class="dashboard-inline-link"
+                                            href="{{ url_for(__name__ ~ ':detail', identity='customer-profile', pk=booking.customer_profile_id) }}"
+                                    >
+                                        {{ booking.customer_name }}
+                                    </a>
+                                </td>
+                                <td>
+                                    <a
+                                            class="dashboard-inline-link"
+                                            href="{{ url_for(__name__ ~ ':detail', identity='cleaner-profile', pk=booking.cleaner_profile_id) }}"
+                                    >
+                                        {{ booking.cleaner_name }}
+                                    </a>
+                                </td>
+                                <td class="dashboard-nowrap fw-semibold">{{ booking.amount_label }}</td>
+                                <td>
+                                    <div class="dashboard-chip-row">
+                                        <span class="dashboard-chip dashboard-chip--{{ booking.status_tone }}">{{ booking.status_label }}</span>
+                                        <span class="dashboard-chip dashboard-chip--{{ booking.payment_tone }}">Payment {{ booking.payment_label }}</span>
+                                        <span class="dashboard-chip dashboard-chip--{{ booking.payout_tone }}">Payout {{ booking.payout_label }}</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="dashboard-empty">No bookings scheduled yet.</td>
+                        </tr>
+                    {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    {# ── Cleaners (left) + Customers (right) ───────────────────────── #}
+    <div class="row g-4">
+        <div class="col-12 col-xl-6">
+            <section class="dashboard-section card border-0 shadow-sm h-100" data-dashboard-reveal>
+                <div class="card-body p-4">
+                    <div class="dashboard-section__header">
+                        <div>
+                            <p class="dashboard-eyebrow mb-2">Cleaners</p>
+                            <h2 class="dashboard-section__title mb-1">Cleaner readiness</h2>
+                            <p class="dashboard-section__copy mb-0">Who can go live and who still needs action.</p>
+                        </div>
+                        <a class="dashboard-inline-link" href="{{ url_for(__name__ ~ ':list', identity='cleaner-profile') }}">
+                            Open cleaners
+                        </a>
+                    </div>
+
+                    {# Side-by-side breakdown panels #}
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-sm-6">
+                            <div class="dashboard-panel h-100">
+                                <div class="dashboard-panel__heading">
+                                    <span>Application status</span>
+                                    <strong>{{ dashboard.cleaners.total }}</strong>
+                                </div>
+                                {% for item in dashboard.cleaners.background_counts %}
+                                    <div class="dashboard-breakdown">
+                                        <div class="dashboard-breakdown__meta">
+                                            <span>{{ item.label }}</span>
+                                            <strong>{{ item.count }}</strong>
+                                        </div>
+                                        <div class="dashboard-breakdown__bar">
+                                            <span
+                                                    class="dashboard-breakdown__fill dashboard-breakdown__fill--{{ item.tone }}"
+                                                    style="width: {{ item.ratio_percent }}%;"
+                                            ></span>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="dashboard-panel h-100">
+                                <div class="dashboard-panel__heading">
+                                    <span>Readiness</span>
+                                    <strong>{{ dashboard.cleaners.total }}</strong>
+                                </div>
+                                {% for item in dashboard.cleaners.readiness_counts %}
+                                    <div class="dashboard-breakdown">
+                                        <div class="dashboard-breakdown__meta">
+                                            <span>{{ item.label }}</span>
+                                            <strong>{{ item.count }}</strong>
+                                        </div>
+                                        <div class="dashboard-breakdown__bar">
+                                            <span
+                                                    class="dashboard-breakdown__fill dashboard-breakdown__fill--{{ item.tone }}"
+                                                    style="width: {{ item.ratio_percent }}%;"
+                                            ></span>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-list">
+                        {% if dashboard.cleaners.attention_rows %}
+                            {% for cleaner in dashboard.cleaners.attention_rows %}
+                                <article class="dashboard-list__item">
+                                    <div>
+                                        <a
+                                                class="dashboard-inline-link fw-semibold"
+                                                href="{{ url_for(__name__ ~ ':detail', identity='cleaner-profile', pk=cleaner.cleaner_profile_id) }}"
+                                        >
+                                            {{ cleaner.cleaner_name }}
+                                        </a>
+                                        <div class="dashboard-muted">{{ cleaner.email }}</div>
+                                        <div class="dashboard-list__detail">{{ cleaner.issue_detail }}</div>
+                                    </div>
+                                    <div class="dashboard-list__meta">
+                                        <span class="dashboard-chip dashboard-chip--{{ cleaner.application_status_tone }}">
+                                            {{ cleaner.application_status_label }}
+                                        </span>
+                                        <span class="dashboard-chip dashboard-chip--{{ cleaner.issue_tone }}">
+                                            {{ cleaner.issue_label }}
+                                        </span>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        {% else %}
+                            <div class="dashboard-empty">No cleaner issues need immediate review.</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <section class="dashboard-section card border-0 shadow-sm h-100" data-dashboard-reveal>
+                <div class="card-body p-4">
+                    <div class="dashboard-section__header">
+                        <div>
+                            <p class="dashboard-eyebrow mb-2">Customers</p>
+                            <h2 class="dashboard-section__title mb-1">Customer activity</h2>
+                            <p class="dashboard-section__copy mb-0">Status health, recent sign-ins, and new accounts.</p>
+                        </div>
+                        <a class="dashboard-inline-link" href="{{ url_for(__name__ ~ ':list', identity='customer-profile') }}">
+                            Open customers
+                        </a>
+                    </div>
+
+                    {# Status breakdown + mini metrics side by side #}
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-sm-6">
+                            <div class="dashboard-panel h-100">
+                                <div class="dashboard-panel__heading">
+                                    <span>Customer status</span>
+                                    <strong>{{ dashboard.customers.total }}</strong>
+                                </div>
+                                {% for item in dashboard.customers.status_counts %}
+                                    <div class="dashboard-breakdown">
+                                        <div class="dashboard-breakdown__meta">
+                                            <span>{{ item.label }}</span>
+                                            <strong>{{ item.count }}</strong>
+                                        </div>
+                                        <div class="dashboard-breakdown__bar">
+                                            <span
+                                                    class="dashboard-breakdown__fill dashboard-breakdown__fill--{{ item.tone }}"
+                                                    style="width: {{ item.ratio_percent }}%;"
+                                            ></span>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="row g-2 h-100">
+                                {% for metric in dashboard.customers.metrics %}
+                                    <div class="col-12">
+                                        <a
+                                                class="dashboard-mini-card text-reset text-decoration-none"
+                                                href="{{ url_for(__name__ ~ ':list', identity=metric.identity) }}"
+                                        >
+                                            <span class="dashboard-eyebrow">{{ metric.label }}</span>
+                                            <strong
+                                                    class="dashboard-mini-card__value dashboard-count"
+                                                    {% if metric.animate_value is not none %}
+                                                        data-countup-value="{{ metric.animate_value }}"
+                                                    {% endif %}
+                                                    {% if metric.animate_kind %}
+                                                        data-countup-kind="{{ metric.animate_kind }}"
+                                                    {% endif %}
+                                            >
+                                                {{ metric.value_text }}
+                                            </strong>
+                                            <span class="dashboard-muted">{{ metric.detail }}</span>
+                                        </a>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-vcenter dashboard-table">
+                            <thead>
+                            <tr>
+                                <th>Customer</th>
+                                <th>Status</th>
+                                <th>Joined</th>
+                                <th>Last login</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% if dashboard.customers.rows %}
+                                {% for customer in dashboard.customers.rows %}
+                                    <tr>
+                                        <td>
+                                            <a
+                                                    class="dashboard-inline-link fw-semibold"
+                                                    href="{{ url_for(__name__ ~ ':detail', identity='customer-profile', pk=customer.customer_profile_id) }}"
+                                            >
+                                                {{ customer.customer_name }}
+                                            </a>
+                                            <div class="dashboard-muted">{{ customer.email }}</div>
+                                            <div class="dashboard-muted">{{ customer.activity_label }}</div>
+                                        </td>
+                                        <td>
+                                            <span class="dashboard-chip dashboard-chip--{{ customer.status_tone }}">
+                                                {{ customer.status_label }}
+                                            </span>
+                                        </td>
+                                        <td class="dashboard-nowrap">{{ customer.joined_label }}</td>
+                                        <td class="dashboard-nowrap">{{ customer.last_login_label }}</td>
+                                    </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="4" class="dashboard-empty">No customers have been created yet.</td>
+                                </tr>
+                            {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    {# ── Payout health — full-width ─────────────────────────────────── #}
+    <section class="dashboard-section card border-0 shadow-sm" data-dashboard-reveal>
+        <div class="card-body p-4">
+            <div class="dashboard-section__header mb-3">
+                <div>
+                    <p class="dashboard-eyebrow mb-2">Payouts</p>
+                    <h2 class="dashboard-section__title mb-1">Payout health</h2>
+                    <p class="dashboard-section__copy mb-0">Outstanding transfers and payout failures.</p>
+                </div>
+                <a class="dashboard-inline-link" href="{{ url_for(__name__ ~ ':list', identity='payout') }}">
+                    Open payouts
+                </a>
+            </div>
+            <div class="row g-4 align-items-center">
+                <div class="col-12 col-md-3 text-center">
+                    <div class="dashboard-payout-health__value dashboard-count"
+                        data-countup-value="{{ dashboard.payout_health.success_rate_pct }}"
+                        data-countup-kind="count">
+                        {{ dashboard.payout_health.success_rate_pct }}%
+                    </div>
+                    <div class="dashboard-payout-health__label">Success rate</div>
+                    <div class="dashboard-breakdown__bar mt-2">
+                        <span
+                                class="dashboard-breakdown__fill dashboard-breakdown__fill--emerald"
+                                style="width: {{ dashboard.payout_health.success_rate_pct }}%;"
+                        ></span>
+                    </div>
+                </div>
+                <div class="col-12 col-md-9">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-4">
+                            <div class="dashboard-payout-stat">
+                                <div class="dashboard-eyebrow mb-1">Outstanding</div>
+                                <div class="dashboard-payout-stat__count dashboard-count"
+                                    data-countup-value="{{ dashboard.payout_health.outstanding_count }}"
+                                    data-countup-kind="count">
+                                    {{ dashboard.payout_health.outstanding_count }}
+                                </div>
+                                <div class="dashboard-muted">
+                                    {{ dashboard.payout_health.outstanding_label }} owed to cleaners
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <div class="dashboard-payout-stat dashboard-payout-stat--alert">
+                                <div class="dashboard-eyebrow mb-1">Failed</div>
+                                <div class="dashboard-payout-stat__count dashboard-count"
+                                    data-countup-value="{{ dashboard.payout_health.failed_count }}"
+                                    data-countup-kind="count">
+                                    {{ dashboard.payout_health.failed_count }}
+                                </div>
+                                <div class="dashboard-muted">
+                                    {{ dashboard.payout_health.failed_label }} unresolved
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <div class="dashboard-payout-stat dashboard-payout-stat--success">
+                                <div class="dashboard-eyebrow mb-1">Succeeded</div>
+                                <div class="dashboard-payout-stat__count dashboard-count"
+                                    data-countup-value="{{ dashboard.payout_health.succeeded_count }}"
+                                    data-countup-kind="count">
+                                    {{ dashboard.payout_health.succeeded_count }}
+                                </div>
+                                <div class="dashboard-muted">total payouts sent</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {# ── Alerts / ops feed — last section ──────────────────────────── #}
+    {% if dashboard.alerts.items %}
+        <section class="dashboard-section card border-0 shadow-sm" data-dashboard-reveal>
+            <div class="card-body p-4">
+                <div class="dashboard-section__header">
+                    <div>
+                        <p class="dashboard-eyebrow mb-2">Ops alerts</p>
+                        <h2 class="dashboard-section__title mb-1">Action required</h2>
+                        <p class="dashboard-section__copy mb-0">
+                            Recent failures and items needing attention — last 7 days.
+                        </p>
+                    </div>
+                    <span class="dashboard-alert-count">{{ dashboard.alerts.items | length }}</span>
+                </div>
+                <div class="row g-3">
+                    {% for alert in dashboard.alerts.items %}
+                        <div class="col-12 col-md-6 col-xl-4">
+                            <div class="dashboard-alert-card dashboard-alert-card--{{ alert.tone }}">
+                                <span class="dashboard-alert-card__dot"></span>
+                                <div class="dashboard-alert-card__body">
+                                    <a
+                                            class="dashboard-inline-link"
+                                            href="{{ url_for(__name__ ~ ':detail', identity=alert.link_identity, pk=alert.link_pk) }}"
+                                    >{{ alert.message }}</a>
+                                    <div class="dashboard-muted">{{ alert.timestamp_label }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {# Chart data for JS — picked up on load and after each HTMX swap #}
+    <script type="application/json" id="dashboard-revenue-data">
+        {
+            "labels": {{ dashboard.revenue.labels_json | safe }},
+            "gross": {{ dashboard.revenue.gross_json | safe }},
+            "fees": {{ dashboard.revenue.fees_json | safe }}
+        }
+    </script>
+{% endif %}
