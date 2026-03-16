@@ -77,6 +77,7 @@ export default function OnboardingHome() {
     profile,
     status,
     errorMessage,
+    isStartingVoice,
     isVoiceActive,
     isSubmitting,
     microphoneSupported,
@@ -166,6 +167,7 @@ export default function OnboardingHome() {
             >
               <VoiceOrb
                 isActive={isVoiceActive}
+                isPending={isStartingVoice}
                 onClick={handleHeroVoiceClick}
               />
             </motion.div>
@@ -176,7 +178,11 @@ export default function OnboardingHome() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
             >
-              {isVoiceActive ? "Listening..." : "Tap the orb to start talking"}
+              {isStartingVoice
+                ? "Preparing microphone..."
+                : isVoiceActive
+                  ? "Listening..."
+                  : "Tap the orb to start talking"}
             </motion.p>
           </motion.div>
 
@@ -271,6 +277,7 @@ export default function OnboardingHome() {
                 <ChatInterface
                   messages={messages}
                   status={status}
+                  isVoiceStarting={isStartingVoice}
                   isVoiceActive={isVoiceActive}
                   onToggleVoice={handleVoiceToggle}
                 />

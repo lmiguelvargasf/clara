@@ -61,6 +61,7 @@ function buildUseOnboardingLiveState(overrides?: {
     status: overrides?.status ?? "ready",
     errorMessage: null,
     isConnected: true,
+    isStartingVoice: false,
     isVoiceActive: false,
     isSubmitting: false,
     microphoneSupported: true,
@@ -135,6 +136,19 @@ test("reveals the first field as soon as voice onboarding starts", () => {
   fireEvent.click(startVoiceButton);
 
   expect(screen.getByLabelText(/First name/i)).toBeInTheDocument();
+});
+
+test("shows microphone preparation copy while voice capture starts", () => {
+  mockedUseOnboardingLive.mockReturnValue({
+    ...buildUseOnboardingLiveState(),
+    isStartingVoice: true,
+  });
+
+  render(<OnboardingHome />);
+
+  expect(screen.getAllByText("Preparing microphone...").length).toBeGreaterThan(
+    0,
+  );
 });
 
 test("renders profile values and keeps create button disabled until required fields are complete", async () => {

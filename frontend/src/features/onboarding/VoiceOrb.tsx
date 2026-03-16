@@ -4,10 +4,12 @@ import { motion } from "motion/react";
 
 type VoiceOrbProps = {
   isActive: boolean;
+  isPending?: boolean;
   onClick: () => void;
   size?: "lg" | "sm";
   activeLabel?: string;
   inactiveLabel?: string;
+  pendingLabel?: string;
 };
 
 const ringConfigs = [
@@ -18,10 +20,12 @@ const ringConfigs = [
 
 export default function VoiceOrb({
   isActive,
+  isPending = false,
   onClick,
   size = "lg",
   activeLabel = "Stop voice input",
   inactiveLabel = "Start voice input",
+  pendingLabel = "Preparing microphone",
 }: VoiceOrbProps) {
   const isLarge = size === "lg";
   const containerSize = isLarge ? "w-48 h-48 sm:w-64 sm:h-64" : "w-12 h-12";
@@ -32,8 +36,11 @@ export default function VoiceOrb({
     <button
       type="button"
       onClick={onClick}
-      className={`group relative inline-flex items-center justify-center ${containerSize}`}
-      aria-label={isActive ? activeLabel : inactiveLabel}
+      disabled={isPending}
+      className={`group relative inline-flex items-center justify-center disabled:cursor-wait disabled:opacity-90 ${containerSize}`}
+      aria-label={
+        isPending ? pendingLabel : isActive ? activeLabel : inactiveLabel
+      }
     >
       {ringConfigs.map((ring, i) => (
         <motion.span

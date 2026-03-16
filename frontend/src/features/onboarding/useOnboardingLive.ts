@@ -26,6 +26,7 @@ type UseOnboardingLiveResult = {
   status: string;
   errorMessage: string | null;
   isConnected: boolean;
+  isStartingVoice: boolean;
   isVoiceActive: boolean;
   isSubmitting: boolean;
   microphoneSupported: boolean;
@@ -161,6 +162,7 @@ export function useOnboardingLive(
   const [status, setStatus] = useState("connecting");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [isStartingVoice, setIsStartingVoice] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [socketGeneration, setSocketGeneration] = useState(0);
@@ -328,6 +330,7 @@ export function useOnboardingLive(
   const stopVoice = useCallback(() => {
     const recorder = recorderRef.current;
     recorderRef.current = null;
+    setIsStartingVoice(false);
     if (recorder) {
       recorder.stop();
       const socket = socketRef.current;
@@ -363,15 +366,16 @@ export function useOnboardingLive(
   }, [sendMessage]);
 
   const startVoice = useCallback(async () => {
-    requestOpeningPrompt();
     if (!microphoneSupported) {
       setErrorMessage("Microphone is not supported in this browser.");
       return;
     }
-    if (recorderRef.current) {
+    if (recorderRef.current || isStartingVoice) {
       return;
     }
     try {
+      setErrorMessage(null);
+      setIsStartingVoice(true);
       const session = await startPcm16Recorder((chunk) => {
         sendMessage(
           {
@@ -384,6 +388,7 @@ export function useOnboardingLive(
       });
       recorderRef.current = session;
       setIsVoiceActive(true);
+      requestOpeningPrompt();
     } catch (error: unknown) {
       const detail =
         error instanceof Error
@@ -391,16 +396,21 @@ export function useOnboardingLive(
           : "Unable to access microphone input.";
       setErrorMessage(detail);
       setIsVoiceActive(false);
+    } finally {
+      setIsStartingVoice(false);
     }
-  }, [microphoneSupported, requestOpeningPrompt, sendMessage]);
+  }, [isStartingVoice, microphoneSupported, requestOpeningPrompt, sendMessage]);
 
   const toggleVoice = useCallback(() => {
+    if (isStartingVoice) {
+      return;
+    }
     if (isVoiceActive) {
       stopVoice();
       return;
     }
     void startVoice();
-  }, [isVoiceActive, startVoice, stopVoice]);
+  }, [isStartingVoice, isVoiceActive, startVoice, stopVoice]);
 
   const sendText = useCallback(
     (text: string) => {
@@ -651,6 +661,7 @@ export function useOnboardingLive(
     status,
     errorMessage,
     isConnected,
+    isStartingVoice,
     isVoiceActive,
     isSubmitting,
     microphoneSupported,

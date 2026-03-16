@@ -11,6 +11,7 @@ function renderVoicePanel(overrides?: Partial<ChatInterfaceProps>) {
   const props: ChatInterfaceProps = {
     messages: [],
     status: "ready",
+    isVoiceStarting: false,
     isVoiceActive: false,
     onToggleVoice,
     ...overrides,
@@ -27,6 +28,11 @@ test("shows idle prompt when no messages and not active", () => {
 test("shows connecting state", () => {
   renderVoicePanel({ status: "connecting" });
   expect(screen.getByText("Connecting...")).toBeInTheDocument();
+});
+
+test("shows microphone preparation state", () => {
+  renderVoicePanel({ isVoiceStarting: true });
+  expect(screen.getByText("Preparing microphone...")).toBeInTheDocument();
 });
 
 test("shows listening indicator when voice is active", () => {
@@ -58,6 +64,7 @@ test("toggles voice controls based on active state", () => {
     <ChatInterface
       messages={[]}
       status="ready"
+      isVoiceStarting={false}
       isVoiceActive
       onToggleVoice={onToggleVoice}
     />,

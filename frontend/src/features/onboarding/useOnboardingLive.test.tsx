@@ -165,6 +165,9 @@ function HookHarness({
       <span data-testid="first-name">{state.profile.first_name ?? ""}</span>
       <span data-testid="status">{state.status}</span>
       <span data-testid="error">{state.errorMessage ?? ""}</span>
+      <span data-testid="voice-starting">
+        {state.isStartingVoice ? "yes" : "no"}
+      </span>
       <span data-testid="voice-active">
         {state.isVoiceActive ? "yes" : "no"}
       </span>
@@ -342,7 +345,7 @@ test("shows microphone fallback error when voice is toggled without support", ()
     /Microphone is not supported/i,
   );
   const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
-  expect(sentMessages).toContainEqual({ type: "onboarding.begin" });
+  expect(sentMessages).not.toContainEqual({ type: "onboarding.begin" });
 });
 
 test("requests Clara's spoken intro only after voice starts", async () => {
@@ -370,7 +373,7 @@ test("requests Clara's spoken intro only after voice starts", async () => {
   });
 });
 
-test("requests Clara's spoken intro before microphone startup finishes", async () => {
+test("waits for microphone startup before requesting Clara's spoken intro", async () => {
   vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
   let resolveRecorder: ((value: { stop: () => void }) => void) | null = null;
   vi.mocked(startPcm16Recorder).mockImplementation(
@@ -393,7 +396,8 @@ test("requests Clara's spoken intro before microphone startup finishes", async (
   });
 
   const sentMessages = ws.sent.map((entry) => JSON.parse(entry));
-  expect(sentMessages).toContainEqual({ type: "onboarding.begin" });
+  expect(sentMessages).not.toContainEqual({ type: "onboarding.begin" });
+  expect(screen.getByTestId("voice-starting")).toHaveTextContent("yes");
   expect(screen.getByTestId("voice-active")).toHaveTextContent("no");
 
   await act(async () => {
@@ -401,6 +405,10 @@ test("requests Clara's spoken intro before microphone startup finishes", async (
     await Promise.resolve();
   });
 
+  expect(ws.sent.map((entry) => JSON.parse(entry))).toContainEqual({
+    type: "onboarding.begin",
+  });
+  expect(screen.getByTestId("voice-starting")).toHaveTextContent("no");
   expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
 });
 
