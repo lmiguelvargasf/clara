@@ -327,6 +327,12 @@ tasks:
     cmds:
       - "{{.BACKEND_TASK}} create-admin-user -- {{.CLI_ARGS}}"
 
+  backend:seed-dashboard:
+    desc: Seed 30-day booking history for the admin dashboard revenue chart
+    deps: ["db:up"]
+    cmds:
+      - "{{.BACKEND_TASK}} seed-dashboard"
+
   frontend:install:
     desc: Install frontend dependencies
     cmds:
