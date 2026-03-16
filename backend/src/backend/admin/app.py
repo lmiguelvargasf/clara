@@ -13,6 +13,7 @@ from backend.config.alchemy import alchemy_config
 
 from .auth import BackendAdminAuthProvider
 from .views import ADMIN_VIEWS
+from .views.dashboard import view as dashboard_view
 
 
 def create_admin_handler(
@@ -28,6 +29,7 @@ def create_admin_handler(
         auth_provider=BackendAdminAuthProvider(),
         templates_dir=str(base_dir / "templates"),
         statics_dir=str(base_dir / "statics"),
+        index_view=dashboard_view,
         middlewares=[
             Middleware(DBSessionMiddleware, engine=db_engine),  # type: ignore[arg-type]
         ],
