@@ -82,6 +82,10 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test("renders onboarding layout with chat and profile visible", () => {
   mockedUseOnboardingLive.mockReturnValue(
     buildUseOnboardingLiveState({
@@ -196,7 +200,8 @@ test("enables create account button when required profile fields are complete", 
   });
 });
 
-test("navigates to customer onboarding when account creation callback fires", () => {
+test("shows an almost-ready handoff before navigating to customer onboarding", () => {
+  vi.useFakeTimers();
   let onAccountCreated:
     | ((message: ServerAccountCreatedMessage) => void)
     | undefined;
@@ -227,6 +232,14 @@ test("navigates to customer onboarding when account creation callback fires", ()
         last_name: "Doe",
       },
     });
+  });
+
+  expect(screen.getByText("Finalizing setup")).toBeInTheDocument();
+  expect(screen.getByText("You're almost ready, Jane.")).toBeInTheDocument();
+  expect(pushMock).not.toHaveBeenCalled();
+
+  act(() => {
+    vi.advanceTimersByTime(1200);
   });
 
   expect(pushMock).toHaveBeenCalledWith("/onboarding/customer");

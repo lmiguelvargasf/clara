@@ -8,6 +8,7 @@ import { ErrorMessage } from "@/components/ui";
 import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
+import type { ServerAccountCreatedMessage } from "@/features/onboarding/types";
 import { useOnboardingLive } from "@/features/onboarding/useOnboardingLive";
 import VoiceOrb from "@/features/onboarding/VoiceOrb";
 import {
@@ -42,8 +43,23 @@ const trustSignals = [
 export default function OnboardingHome() {
   const router = useRouter();
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
+  const [isFinalizingAccount, setIsFinalizingAccount] = useState(false);
+  const [createdAccountFirstName, setCreatedAccountFirstName] = useState<
+    string | null
+  >(null);
   const [hasStarted, setHasStarted] = useState(false);
   const experienceRef = useRef<HTMLDivElement>(null);
+  const accountRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (accountRedirectTimerRef.current !== null) {
+        clearTimeout(accountRedirectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (getStoredUserType() !== "cleaner") {
@@ -68,8 +84,12 @@ export default function OnboardingHome() {
     };
   }, [router]);
 
-  const handleAccountCreated = () => {
-    router.push("/onboarding/customer");
+  const handleAccountCreated = (message: ServerAccountCreatedMessage) => {
+    setCreatedAccountFirstName(message.user.first_name);
+    setIsFinalizingAccount(true);
+    accountRedirectTimerRef.current = setTimeout(() => {
+      router.push("/onboarding/customer");
+    }, 1200);
   };
 
   const {
@@ -240,57 +260,92 @@ export default function OnboardingHome() {
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.7, delay: 0.1 }}
             >
-              <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      status === "connecting"
-                        ? "bg-amber-400 animate-pulse"
-                        : "bg-teal"
-                    }`}
-                  />
-                  <p className="text-sm font-semibold text-foreground">Clara</p>
-                </div>
-              </div>
+              {isFinalizingAccount ? (
+                <motion.section
+                  className="flex min-h-[32rem] flex-col items-center justify-center px-6 py-12 text-center sm:px-10"
+                  initial={{ opacity: 0, scale: 0.98 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.35, ease: "easeOut" }}
+                >
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-teal/20 bg-teal/8">
+                    <span
+                      aria-hidden="true"
+                      className="h-7 w-7 animate-spin rounded-full border-2 border-teal border-t-transparent"
+                    />
+                  </div>
+                  <p className="mt-6 text-xs font-semibold uppercase tracking-[0.22em] text-teal dark:text-teal-bright">
+                    Finalizing setup
+                  </p>
+                  <h3 className="mt-3 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+                    You're almost ready
+                    {createdAccountFirstName
+                      ? `, ${createdAccountFirstName}`
+                      : ""}
+                    .
+                  </h3>
+                  <p className="mt-4 max-w-md text-sm leading-7 text-muted sm:text-base">
+                    Clara is setting up your workspace and carrying your details
+                    into the next step. One more moment, then you'll be ready to
+                    continue.
+                  </p>
+                </motion.section>
+              ) : (
+                <>
+                  <div className="border-b border-border bg-surface-alt/80 px-5 py-3 sm:px-6">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          status === "connecting"
+                            ? "bg-amber-400 animate-pulse"
+                            : "bg-teal"
+                        }`}
+                      />
+                      <p className="text-sm font-semibold text-foreground">
+                        Clara
+                      </p>
+                    </div>
+                  </div>
 
-              {errorMessage ? (
-                <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
-                  <ErrorMessage message={errorMessage} />
-                  <button
-                    type="button"
-                    onClick={clearError}
-                    className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              ) : null}
+                  {errorMessage ? (
+                    <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
+                      <ErrorMessage message={errorMessage} />
+                      <button
+                        type="button"
+                        onClick={clearError}
+                        className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ) : null}
 
-              {!microphoneSupported ? (
-                <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  Voice streaming is unavailable in this browser. You can still
-                  fill in your profile manually below.
-                </div>
-              ) : null}
+                  {!microphoneSupported ? (
+                    <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
+                      Voice streaming is unavailable in this browser. You can
+                      still fill in your profile manually below.
+                    </div>
+                  ) : null}
 
-              <div className="flex flex-col">
-                <ChatInterface
-                  messages={messages}
-                  status={status}
-                  isVoiceStarting={isStartingVoice}
-                  isVoiceActive={isVoiceActive}
-                  onToggleVoice={handleVoiceToggle}
-                />
+                  <div className="flex flex-col">
+                    <ChatInterface
+                      messages={messages}
+                      status={status}
+                      isVoiceStarting={isStartingVoice}
+                      isVoiceActive={isVoiceActive}
+                      onToggleVoice={handleVoiceToggle}
+                    />
 
-                <div className="border-t border-border">
-                  <ProfileSidebar
-                    profile={profile}
-                    isSubmitting={isSubmitting}
-                    onSubmitAccount={submitAccount}
-                    showGuidedField={shouldShowGuidedField}
-                  />
-                </div>
-              </div>
+                    <div className="border-t border-border">
+                      <ProfileSidebar
+                        profile={profile}
+                        isSubmitting={isSubmitting}
+                        onSubmitAccount={submitAccount}
+                        showGuidedField={shouldShowGuidedField}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           </div>
         </section>
