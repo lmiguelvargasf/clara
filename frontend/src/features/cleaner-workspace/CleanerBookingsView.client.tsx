@@ -13,7 +13,6 @@ import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import {
   type RestAssignedBooking,
   type RestCleanerProfileSummary,
-  restCompleteAssignedBooking,
   restCreateConnectOnboardingLink,
   restGetAssignedBookings,
   restGetMe,
@@ -113,10 +112,6 @@ export default function CleanerBookingsView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connectLoading, setConnectLoading] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
-  const [completionError, setCompletionError] = useState<string | null>(null);
-  const [completingBookingId, setCompletingBookingId] = useState<number | null>(
-    null,
-  );
 
   useEffect(() => {
     if (!isReady || !userId) return;
@@ -180,24 +175,6 @@ export default function CleanerBookingsView() {
       );
     } finally {
       setConnectLoading(false);
-    }
-  };
-
-  const handleMarkCompleted = async (bookingId: number) => {
-    setCompletingBookingId(bookingId);
-    setCompletionError(null);
-
-    try {
-      const updated = await restCompleteAssignedBooking(bookingId);
-      setBookings((current) =>
-        current.map((b) => (b.id === bookingId ? updated : b)),
-      );
-    } catch (err: unknown) {
-      setCompletionError(
-        err instanceof Error ? err.message : "Unable to mark completed.",
-      );
-    } finally {
-      setCompletingBookingId(null);
     }
   };
 
@@ -269,7 +246,6 @@ export default function CleanerBookingsView() {
       ) : null}
 
       {connectError ? <ErrorMessage message={connectError} /> : null}
-      {completionError ? <ErrorMessage message={completionError} /> : null}
 
       {bookings.length === 0 ? (
         <motion.div
@@ -360,20 +336,6 @@ export default function CleanerBookingsView() {
                 </div>
               </div>
             </Link>
-            {nextBooking.status === "confirmed" ? (
-              <div className="mt-4 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => handleMarkCompleted(nextBooking.id)}
-                  disabled={completingBookingId === nextBooking.id}
-                  className={`inline-flex w-full justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${FOCUS_RING}`}
-                >
-                  {completingBookingId === nextBooking.id
-                    ? "Marking..."
-                    : "Mark completed"}
-                </button>
-              </div>
-            ) : null}
           </div>
         </motion.div>
       ) : null}
@@ -383,14 +345,12 @@ export default function CleanerBookingsView() {
           <h3 className={LABEL}>Upcoming ({upcoming.length - 1} more)</h3>
           <div className="mt-3 space-y-2">
             {upcoming.slice(1).map((booking) => (
-              <div
+              <Link
                 key={booking.id}
-                className="flex items-center gap-4 rounded-xl border border-border bg-surface-alt/60 px-4 py-3 transition hover:border-teal/30 hover:bg-surface-alt"
+                href={`/cleaner/bookings/assigned/${booking.id}`}
+                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-alt/60 px-4 py-3 transition hover:border-teal/30 hover:bg-surface-alt"
               >
-                <Link
-                  href={`/cleaner/bookings/assigned/${booking.id}`}
-                  className="min-w-0 flex-1"
-                >
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">
                     {booking.customer.first_name} {booking.customer.last_name}
                   </p>
@@ -399,26 +359,14 @@ export default function CleanerBookingsView() {
                     {formatHour(booking.start_hour)}&ndash;
                     {formatHour(booking.end_hour)}
                   </p>
-                </Link>
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-sm font-semibold text-foreground">
-                    {formatCurrency(
-                      booking.cleaner_payout_cents,
-                      booking.currency,
-                    )}
-                  </span>
-                  {booking.status === "confirmed" ? (
-                    <button
-                      type="button"
-                      onClick={() => handleMarkCompleted(booking.id)}
-                      disabled={completingBookingId === booking.id}
-                      className={`rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
-                    >
-                      {completingBookingId === booking.id ? "..." : "Complete"}
-                    </button>
-                  ) : null}
                 </div>
-              </div>
+                <span className="shrink-0 text-sm font-semibold text-foreground">
+                  {formatCurrency(
+                    booking.cleaner_payout_cents,
+                    booking.currency,
+                  )}
+                </span>
+              </Link>
             ))}
           </div>
         </motion.div>
