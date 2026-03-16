@@ -139,6 +139,25 @@ export default function OnboardingHome() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-foreground">
+      {isFinalizingAccount && (
+        <motion.div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background/95 backdrop-blur-sm"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          aria-live="polite"
+        >
+          <span
+            aria-hidden="true"
+            className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
+          />
+          <p className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            Almost ready
+            {createdAccountFirstName ? `, ${createdAccountFirstName}` : ""}.
+          </p>
+        </motion.div>
+      )}
+
       <Header />
 
       <main className="relative">
@@ -273,117 +292,46 @@ export default function OnboardingHome() {
                 </div>
               </div>
 
-              {isFinalizingAccount ? (
-                <motion.div
-                  className="flex flex-col"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, ease: "easeOut" }}
-                >
-                  <section className="bg-surface-alt px-4 py-10 sm:px-6 sm:py-12">
-                    <div className="mx-auto flex max-w-md flex-col items-center gap-5 text-center">
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-teal/20 bg-teal/8 shadow-sm">
-                        <span
-                          aria-hidden="true"
-                          className="h-7 w-7 animate-spin rounded-full border-2 border-teal border-t-transparent"
-                        />
-                      </div>
-                      <div className="max-w-md rounded-2xl border border-border bg-surface/80 px-5 py-4 text-center text-sm leading-relaxed text-foreground shadow-sm backdrop-blur">
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal dark:text-teal-bright">
-                          Finalizing setup
-                        </p>
-                        <h3 className="mt-3 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-                          You're almost ready
-                          {createdAccountFirstName
-                            ? `, ${createdAccountFirstName}`
-                            : ""}
-                          .
-                        </h3>
-                        <p className="mt-3 text-sm leading-7 text-muted">
-                          Clara has your account. Now it is opening the next
-                          step and carrying your details forward so you can keep
-                          moving without filling everything in again.
-                        </p>
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="border-t border-border bg-surface px-5 py-5 sm:px-6">
-                    <div className="rounded-2xl border border-border bg-surface-alt/70 p-4 shadow-sm">
-                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                        What happens next
-                      </p>
-                      <div className="mt-4 space-y-3">
-                        <div className="flex items-start gap-3">
-                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-teal" />
-                          <div>
-                            <p className="text-sm font-medium text-foreground">
-                              Your customer workspace is being prepared
-                            </p>
-                            <p className="mt-1 text-xs leading-6 text-muted">
-                              Clara is saving the account context you just
-                              created.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-start gap-3">
-                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-teal/70" />
-                          <div>
-                            <p className="text-sm font-medium text-foreground">
-                              Your onboarding details will carry forward
-                            </p>
-                            <p className="mt-1 text-xs leading-6 text-muted">
-                              The next step will pick up from here instead of
-                              starting over.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-                </motion.div>
-              ) : (
-                <>
-                  {errorMessage ? (
-                    <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
-                      <ErrorMessage message={errorMessage} />
-                      <button
-                        type="button"
-                        onClick={clearError}
-                        className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {!microphoneSupported ? (
-                    <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
-                      Voice streaming is unavailable in this browser. You can
-                      still fill in your profile manually below.
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-col">
-                    <ChatInterface
-                      messages={messages}
-                      status={status}
-                      isVoiceStarting={isStartingVoice}
-                      isVoiceActive={isVoiceActive}
-                      onToggleVoice={handleVoiceToggle}
-                    />
-
-                    <div className="border-t border-border">
-                      <ProfileSidebar
-                        profile={profile}
-                        isSubmitting={isSubmitting}
-                        onSubmitAccount={submitAccount}
-                        showGuidedField={shouldShowGuidedField}
-                      />
-                    </div>
+              <>
+                {errorMessage ? (
+                  <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3">
+                    <ErrorMessage message={errorMessage} />
+                    <button
+                      type="button"
+                      onClick={clearError}
+                      className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-foreground"
+                    >
+                      Dismiss
+                    </button>
                   </div>
-                </>
-              )}
+                ) : null}
+
+                {!microphoneSupported ? (
+                  <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
+                    Voice streaming is unavailable in this browser. You can
+                    still fill in your profile manually below.
+                  </div>
+                ) : null}
+
+                <div className="flex flex-col">
+                  <ChatInterface
+                    messages={messages}
+                    status={status}
+                    isVoiceStarting={isStartingVoice}
+                    isVoiceActive={isVoiceActive}
+                    onToggleVoice={handleVoiceToggle}
+                  />
+
+                  <div className="border-t border-border">
+                    <ProfileSidebar
+                      profile={profile}
+                      isSubmitting={isSubmitting}
+                      onSubmitAccount={submitAccount}
+                      showGuidedField={shouldShowGuidedField}
+                    />
+                  </div>
+                </div>
+              </>
             </motion.div>
           </div>
         </section>
