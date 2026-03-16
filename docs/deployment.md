@@ -62,9 +62,20 @@ Run these from the repo root:
 
 ```bash
 mise install -y
+eval "$(mise activate bash)"
 gcloud auth login
 gcloud auth application-default login
 gcloud config set project YOUR_PROJECT_ID
+```
+
+The `mise` activation step matters. The production `task infra:*` commands call
+tools such as `terraform` and expect them to be available on `PATH`.
+
+If you open a new shell before running more infra commands, activate `mise`
+again in that shell:
+
+```bash
+eval "$(mise activate bash)"
 ```
 
 ### 2. Configure Terraform state
