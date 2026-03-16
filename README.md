@@ -1,321 +1,235 @@
 # Clara 🧼
 
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
-![Python](https://img.shields.io/badge/python-3.14-blue?style=for-the-badge&logo=python)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript)
-![Node.js](https://img.shields.io/badge/node.js-24-brightgreen?style=for-the-badge&logo=node.js)
-![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-0074D9?style=for-the-badge&logo=postgresql&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
-![Celery](https://img.shields.io/badge/Celery-5.6-37814A?style=for-the-badge&logo=celery&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-0074D9?style=for-the-badge&logo=docker&logoColor=white)
-![Task](https://img.shields.io/badge/Task-43B883?style=for-the-badge&logo=task&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-1.14-844FBA?style=for-the-badge&logo=terraform&logoColor=white)
+![Task](https://img.shields.io/badge/Task-3.48-24B8EB?style=for-the-badge&logo=task&logoColor=white)
+![Stripe](https://img.shields.io/badge/Stripe-Payments-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
+![Resend](https://img.shields.io/badge/Resend-Email-000000?style=for-the-badge&logo=resend&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-AI-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Google Cloud](https://img.shields.io/badge/Google%20Cloud-GCP-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-Clara is a full-stack cleaning marketplace platform with a Python (Litestar)
-backend and a TypeScript (Next.js) frontend connected via REST APIs.
+Clara is a full-stack cleaning marketplace platform.
 
-The product goal is to connect customers who need a place cleaned with cleaners
-who provide cleaning services, with the platform handling booking workflows,
-payments, and cleaner payouts over time.
+- `frontend/` is the customer and admin web app.
+- `backend/` is the API, admin backend, and background job system.
+- `infra/` is production infrastructure code.
 
-## 📚 Table of Contents
+This repository is public for hackathon judging and review only. It is not
+open source.
 
-- [Clara 🧼](#clara-)
-  - [📚 Table of Contents](#-table-of-contents)
-  - [🛠️ Tech Stack](#️-tech-stack)
-    - [Backend](#backend)
-    - [Frontend](#frontend)
-    - [Tooling](#tooling)
-  - [🚀 Getting Started](#-getting-started)
-    - [Prerequisites](#prerequisites)
-    - [Scripted setup (recommended)](#scripted-setup-recommended)
-    - [Step-by-step setup (manual)](#step-by-step-setup-manual)
-      - [Local environment](#local-environment)
-      - [Start services](#start-services)
-  - [💻 Developer Experience](#-developer-experience)
-  - [📏 Rules System](#-rules-system)
-  - [🌐 Production Deployment](#-production-deployment)
-  - [⚙️ Development Tasks](#️-development-tasks)
-  - [🔄 CI/CD Workflows](#-cicd-workflows)
-  - [📦 Releases](#-releases)
-  - [📄 License](#-license)
+This README is intentionally focused on local development. For production
+deployment, use [docs/deployment.md](docs/deployment.md).
 
-## 🛠️ Tech Stack
+## Authors
 
-### Backend
+- Miguel Vargas
+- Nanci Abarca
 
-- **[Python][]** – Core programming language for backend.
-- **[Litestar][]** – High-performance ASGI framework for modern Python web apps.
-- **[Advanced Alchemy][]** – SQLAlchemy integration (async) + migrations tooling.
-- **[REST][]** – Resource-oriented APIs over HTTP with JSON.
-- **[PostgreSQL][]** – Advanced open-source relational database known for reliability.
-- **[Redis][]** – In-memory data store for message brokering.
-- **[Celery][]** – Distributed task queue for handling asynchronous background jobs.
-- **[Flower][]** – Real-time monitoring for Celery workers.
-- **[uv][]** – Ultra-fast Python package and project manager.
-- **[ruff][]** – Extremely fast Python linter and code formatter.
-- **[ty][]** – Fast, type-safe Python type checker.
+## What We Use
 
-### Frontend
+### Application stack
 
-- **[TypeScript][]** – Core programming language for frontend.
-- **[Next.js][]** – React framework for production-ready applications.
-- **[Tailwind CSS][]** – Utility-first CSS framework for rapid UI development.
-- **[pnpm][]** – Fast, disk space efficient package manager.
-- **[Storybook][]** – Tool for building UI components and pages in isolation.
-- **[Vitest][]** – Next generation testing framework.
-- **[Playwright][]** – Reliable end-to-end testing for modern web apps.
-- **[Biome][]** – Fast formatter and linter for JavaScript/TypeScript projects.
+- Backend: Python 3.14, Litestar, Advanced Alchemy, PostgreSQL 18 with PostGIS,
+  Redis, Celery, Flower
+- Frontend: Next.js 16, React 19, TypeScript 5, Tailwind CSS 4, Motion
+- Integrations in the codebase: Gemini, Stripe, Resend, Google Cloud Storage
 
-### Tooling
+### Developer tooling
 
-- **[Docker Desktop][]** – Provides Docker Engine and Docker Compose.
-- **[mise][]** – Manages tool versions.
-- **[Task][]** – Task runner designed for modern workflows.
-- **[pre-commit][]** – Manages and runs automated Git hooks.
+- `mise` for tool versions
+- `task` for project commands
+- `uv` for backend dependencies
+- `pnpm` for frontend dependencies
+- Docker Compose for local Postgres and Redis
+- `pre-commit` for Git hooks
+- `ruff` and `ty` for Python quality checks
+- Biome for frontend formatting and linting
+- Vitest, Playwright, and Storybook for frontend testing and UI work
 
-## 🚀 Getting Started
+The root [Taskfile.yml](Taskfile.yml) is the source of truth for project
+workflows.
+
+## Repository Layout
+
+- `frontend/`: Next.js application
+- `backend/`: Litestar application, Celery worker, migrations, tests
+- `infra/`: Terraform and production runtime tasks
+- `docs/`: supporting project docs
+
+Service-specific details live in:
+
+- [backend/README.md](backend/README.md)
+- [frontend/README.md](frontend/README.md)
+- [infra/README.md](infra/README.md)
+
+## Quick Start
 
 ### Prerequisites
 
-- **[Docker Desktop][]**
+- Docker Desktop running locally
+- `bash` or `zsh` if you want to use `./setup.sh`
 
-### Scripted setup (recommended)
+Everything else is installed through `mise`.
 
-Run the setup script to install dependencies and configure the environment:
+### Recommended setup
+
+Run:
 
 ```bash
 ./setup.sh
 ```
 
-> **Note:** if you get _permission denied_, run `chmod +x setup.sh` then retry `./setup.sh`.
+If the script is not executable yet:
 
-After it finishes, start services in separate terminals:
+```bash
+chmod +x setup.sh
+./setup.sh
+```
+
+The setup script:
+
+- installs the toolchain with `mise`
+- installs Git hooks
+- copies the local env templates if they do not exist yet
+- installs backend and frontend dependencies
+- installs Playwright browsers
+- runs database migrations
+- creates a local admin user: `admin@local.dev` / `admin`
+
+If this is the first time `mise` has been installed on your machine, open a new
+shell before running `task ...` commands.
+
+### Start the app
+
+Run these in separate terminals:
 
 ```bash
 task backend:dev
-task worker:dev
-task beat:dev
 task frontend:dev
 ```
 
-Optionally, monitoring:
+The root backend task starts local Postgres and Redis automatically when
+needed.
+
+Local URLs:
+
+- App: <http://localhost:3000>
+- API health: <http://localhost:8000/health>
+- Admin: <http://localhost:8000/admin>
+
+### Stripe Webhooks
+
+If you are working on payments locally, add these values in `backend/.env`:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `STRIPE_CONNECT_WEBHOOK_SECRET`
+
+Webhook endpoints used by the backend:
+
+- Platform webhook: `POST http://localhost:8000/api/payments/webhook`
+- Connect webhook: `POST http://localhost:8000/api/payments/connect-webhook`
+
+Forward Stripe events with the Stripe CLI:
 
 ```bash
-task flower:dev
+stripe listen --forward-to http://localhost:8000/api/payments/webhook
+stripe listen --forward-connect-to http://localhost:8000/api/payments/connect-webhook
 ```
 
-### Step-by-step setup (manual)
+Each command prints a `whsec_...` signing secret. Copy those into
+`STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`.
 
-#### Local environment
+## Manual Setup
 
-1. Verify Docker is available:
+Use this only if you do not want `./setup.sh`.
 
-    ```bash
-    docker --version
-    docker compose version
-    docker info
-    ```
+1. Install `mise` and activate it in your shell.
 
-1. Install mise:
+   Use the official docs if you do not already have it:
+   <https://mise.jdx.dev/getting-started.html>
 
-    ```bash
-    curl https://mise.run | sh
-    ```
+1. Trust the repo config and install the managed toolchain:
 
-    If this fails, see the official [install docs][mise-install].
+   ```bash
+   mise trust
+   mise install -y
+   ```
 
-1. Install the project toolchain:
+1. Install Git hooks:
 
-    ```bash
-    mise install -y
-    ```
+   ```bash
+   mise exec -- pre-commit install
+   ```
 
-1. Install pre-commit hooks:
+1. Create local env files:
 
-    ```bash
-    pre-commit install
-    ```
+   ```bash
+   cp .env.example .env
+   cp backend/.env.example backend/.env
+   cp frontend/.env.local.example frontend/.env.local
+   ```
 
-1. Copy the example environment files:
+1. Install dependencies:
 
-    ```bash
-    cp .env.example .env
-    cp backend/.env.example backend/.env
-    cp frontend/.env.local.example frontend/.env.local
-    ```
+   ```bash
+   mise exec -- task backend:install
+   mise exec -- task frontend:install
+   ```
 
-    Set `GEMINI_API_KEY` in `backend/.env` to enable the Gemini-backed
-    `/api/onboarding/live` websocket used by `/home` and the
-    `/api/estimate-cleaning` endpoint used by `/estimate-cleaning`.
+1. Create a local admin user:
 
-#### Start services
+   ```bash
+   mise exec -- task backend:create-admin-user -- --email admin@local.dev --password admin
+   ```
 
-1. Pull database image:
+Then start the services with the commands from the previous section.
 
-    ```bash
-    task infra:pull
-    ```
+## Local Configuration
 
-1. Start database service:
+The default env files are enough to boot the app locally.
 
-    ```bash
-    task db:up
-    ```
+You only need to add extra values when you are working on the related feature:
 
-1. Install backend dependencies:
+- `GEMINI_API_KEY` in `backend/.env` for live onboarding and cleaning estimate
+  flows
+- Stripe secrets for payment and webhook flows
+- `RESEND_API_KEY` for email flows
+- Google Cloud Storage settings if you want onboarding uploads stored outside
+  the local filesystem
 
-    ```bash
-    task backend:install
-    ```
+## Common Commands
 
-1. Install frontend dependencies:
+Use the root tasks unless you have a reason to work inside a service directly.
 
-    ```bash
-    task frontend:install
-    ```
+```bash
+task infra:env
+task validate
+task backend:test
+task frontend:test:unit:run
+task frontend:test:e2e
+task frontend:storybook:dev
+task infra:down
+```
 
-1. Start backend:
-
-    ```bash
-    task backend:dev
-    ```
-
-1. Create an initial admin user:
-
-    ```bash
-    task backend:create-admin-user
-    ```
-
-1. Start frontend:
-
-    ```bash
-    task frontend:dev
-    ```
-
-1. Start background worker:
-
-    ```bash
-    task worker:dev
-    ```
-
-1. Start periodic task scheduler:
-
-    ```bash
-    task beat:dev
-    ```
-
-1. Start monitoring (optional):
-
-    ```bash
-    task flower:dev
-    ```
-
-The services will be available at:
-
-- [Frontend Application](http://localhost:3000)
-- [Backend Health Check](http://localhost:8000/health)
-- [Admin UI](http://localhost:8000/admin)
-- [Flower Monitoring](http://localhost:5555)
-
-## 💻 Developer Experience
-
-This project is pre-configured for **VS Code** (or any fork like **Cursor** or
-**Windsurf**) to provide a seamless development experience:
-
-- **Type Checking**: Since we use `ty`, the `"python.languageServer"` setting is
-    set to `"None"` in [`.vscode/settings.json`](.vscode/settings.json). This
-    avoids running two language servers simultaneously when the Python extension
-    is enabled (see [official ty configuration][ty-editors]).
-
-## 📏 Rules System
-
-This project uses a canonical rule system to manage AI/LLM coding rules, first
-oriented to VS Code + GitHub Copilot (and compatible agents like Cursor or
-Antigravity).
-
-- Always-on standards live in [`.github/instructions/`](.github/instructions/).
-- Task-specific workflows live in [`.github/skills/`](.github/skills/).
-- Prompt files (workflow entry points) live in
-    [`.github/prompts/`](.github/prompts/).
-
-### AI Rules Hierarchy
-
-- Canonical rules are defined in [`.github/instructions/`](.github/instructions/).
-- [`AGENTS.md`](AGENTS.md) provides a cross-agent routing layer that delegates to
-  those canonical files.
-- [`backend/AGENTS.md`](backend/AGENTS.md) provides backend-local scoping while
-  still delegating to the canonical instruction files.
-- [`frontend/AGENTS.md`](frontend/AGENTS.md) provides frontend-local scoping while
-  still delegating to the canonical instruction files.
-
-## 🌐 Production Deployment
-
-Production deployment documentation lives in [`docs/deployment.md`](docs/deployment.md).
-Keep provider-specific setup and operational steps there so this README stays
-high level.
-
-## ⚙️ Development Tasks
-
-This project uses [Task][] to simplify common development workflows. The main
-`Taskfile.yml` in the project root provides commands for:
-
-- Managing the Docker environment (for example, building, starting, or stopping
-    services).
-- Running development tasks within the `backend` and `frontend` services (such
-    as linting, formatting, or testing).
-- Managing background workers (Celery worker and beat).
-- Cleaning local git branches with `task git:branches:clean:local`.
-- Inspecting worktree-specific infrastructure settings with `task infra:env`.
-- Running full-stack validation with `task validate`.
-
-To list all available tasks, run:
+To see everything available:
 
 ```bash
 task --list
 ```
 
-## 🔄 CI/CD Workflows
+## Related Docs
 
-This project uses GitHub Actions for continuous integration and validation:
+- Local backend notes: [backend/README.md](backend/README.md)
+- Local frontend notes: [frontend/README.md](frontend/README.md)
+- Production deployment: [docs/deployment.md](docs/deployment.md)
+- Production infrastructure reference: [infra/README.md](infra/README.md)
 
-- **PR Validation**: Enforce PR title conventions and limit PR size.
-- **CI Workflow**: Run tests and linting on both frontend and backend.
+## License
 
-For detailed information about our CI/CD workflows, see the
-[workflows documentation](.github/workflows/README.md).
-
-## 📦 Releases
-
-All versioned changes are documented on the [GitHub Releases][releases] page.
-
-## 📄 License
-
-This project is licensed under the [MIT License](./LICENSE).
-
-[advanced alchemy]: https://docs.advanced-alchemy.litestar.dev/
-[biome]: https://biomejs.dev/
-[celery]: https://docs.celeryq.dev/
-[docker desktop]: https://www.docker.com/products/docker-desktop/
-[flower]: https://flower.readthedocs.io/
-[litestar]: https://litestar.dev/
-[mise]: https://mise.jdx.dev/
-[mise-install]: https://mise.jdx.dev/getting-started.html
-[next.js]: https://nextjs.org/
-[playwright]: https://playwright.dev/
-[pnpm]: https://pnpm.io/
-[postgresql]: https://www.postgresql.org/
-[pre-commit]: https://pre-commit.com/
-[python]: https://www.python.org/
-[redis]: https://redis.io/
-[releases]: https://github.com/lmiguelvargasf/clara/releases
-[rest]: https://restfulapi.net/
-[ruff]: https://docs.astral.sh/ruff/
-[storybook]: https://storybook.js.org/
-[tailwind css]: https://tailwindcss.com/
-[task]: https://taskfile.dev/
-[ty]: https://docs.astral.sh/ty/
-[ty-editors]: https://docs.astral.sh/ty/editors/
-[typescript]: https://www.typescriptlang.org/
-[uv]: https://docs.astral.sh/uv/
-[vitest]: https://vitest.dev/
+All rights reserved. See [LICENSE](LICENSE).
