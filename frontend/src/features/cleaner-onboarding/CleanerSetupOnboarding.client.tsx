@@ -63,7 +63,7 @@ const STEP_META: Record<WizardStep, { eyebrow: string; title: string }> = {
 // Constants
 // ---------------------------------------------------------------------------
 
-const MINIMUM_STRIPE_CONNECT_AGE = 13;
+const MINIMUM_STRIPE_CONNECT_AGE = 18;
 const BIO_MAX_LENGTH = 500;
 const BIO_MIN_LENGTH = 20;
 
@@ -239,7 +239,7 @@ function getStripeFieldErrors(formState: FormState): FieldErrors {
     errors.dateOfBirth = "Date of birth is required.";
   } else if (!isAtLeastYearsOld(dateOfBirth, MINIMUM_STRIPE_CONNECT_AGE)) {
     errors.dateOfBirth =
-      "You must be at least 13 years old to set up Stripe payouts.";
+      "You must be at least 18 years old to set up Stripe payouts.";
   }
 
   if (!formState.addressLine1.trim()) {
@@ -291,10 +291,10 @@ function mapBackendMessageToFieldErrors(message: string): FieldErrors {
       return { dateOfBirth: "Enter a valid date of birth." };
     case "date_of_birth must not be in the future.":
       return { dateOfBirth: "Date of birth must not be in the future." };
-    case "date_of_birth must be at least 13 years in the past.":
+    case "date_of_birth must be at least 18 years in the past.":
       return {
         dateOfBirth:
-          "You must be at least 13 years old to set up Stripe payouts.",
+          "You must be at least 18 years old to set up Stripe payouts.",
       };
     case "address_line1 is required.":
       return { addressLine1: "Address line 1 is required." };
@@ -1610,7 +1610,7 @@ export default function CleanerSetupOnboarding() {
                                 </p>
                               ) : (
                                 <p className="mt-2 text-xs text-muted-foreground">
-                                  Must be 13+
+                                  Must be 18+
                                 </p>
                               )}
                             </fieldset>

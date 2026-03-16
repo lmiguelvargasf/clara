@@ -186,6 +186,25 @@ function fillDateOfBirth(month: string, day: string, year: string) {
   });
 }
 
+function getUnderageDobForStripe(): {
+  day: string;
+  month: string;
+  year: string;
+} {
+  const today = new Date();
+  const underageDob = new Date(
+    today.getFullYear() - 18,
+    today.getMonth(),
+    today.getDate() + 1,
+  );
+
+  return {
+    month: String(underageDob.getMonth() + 1).padStart(2, "0"),
+    day: String(underageDob.getDate()).padStart(2, "0"),
+    year: String(underageDob.getFullYear()),
+  };
+}
+
 test("redirects pending cleaners back to application status", async () => {
   mockedRestGetMe.mockResolvedValue(
     verifiedCleanerUser({
@@ -391,12 +410,13 @@ test("shows inline Stripe field validation and focuses the first missing payout 
 }, 15000);
 
 test("blocks underage date of birth before calling Stripe onboarding", async () => {
+  const underageDob = getUnderageDobForStripe();
   mockedRestGetMe.mockResolvedValue(verifiedCleanerUser());
   render(<CleanerSetupOnboarding />);
 
   await navigateToStep("Get paid");
 
-  fillDateOfBirth("12", "25", "2013");
+  fillDateOfBirth(underageDob.month, underageDob.day, underageDob.year);
   fireEvent.change(screen.getByLabelText("Address line 1"), {
     target: { value: "123 Main St" },
   });
@@ -414,7 +434,7 @@ test("blocks underage date of birth before calling Stripe onboarding", async () 
 
   expect(
     await screen.findAllByText(
-      /at least 13 years old to set up Stripe payouts/i,
+      /at least 18 years old to set up Stripe payouts/i,
     ),
   ).toHaveLength(2);
   expect(mockedRestUpdateMe).not.toHaveBeenCalled();
