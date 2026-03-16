@@ -1,6 +1,6 @@
 # Production Deployment
 
-Clara production is deployed on GCP, not Render.
+Clara production is deployed on GCP.
 
 This is the onboarding guide for the current production setup. Keep provider-
 specific deployment details here so `README.md` stays high level.
