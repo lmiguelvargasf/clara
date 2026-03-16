@@ -45,9 +45,7 @@ export default function OnboardingHome() {
   const router = useRouter();
   const [redirectingCleaner, setRedirectingCleaner] = useState(false);
   const [isFinalizingAccount, setIsFinalizingAccount] = useState(false);
-  const [createdAccountFirstName, setCreatedAccountFirstName] = useState<
-    string | null
-  >(null);
+  const [transitionName, setTransitionName] = useState<string | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
   const experienceRef = useRef<HTMLDivElement>(null);
   const accountRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -90,13 +88,14 @@ export default function OnboardingHome() {
     if (accountRedirectTimerRef.current !== null) {
       clearTimeout(accountRedirectTimerRef.current);
     }
-    setCreatedAccountFirstName(message.user.first_name);
+    const name = message.user.first_name;
+    setTransitionName(name);
     setIsFinalizingAccount(true);
+    if (name) {
+      sessionStorage.setItem("transition_name", name);
+    }
     accountRedirectTimerRef.current = setTimeout(() => {
-      const name = message.user.first_name;
-      router.push(
-        `/onboarding/customer${name ? `?name=${encodeURIComponent(name)}` : ""}`,
-      );
+      router.push("/onboarding/customer");
     }, 1200);
   };
 
@@ -146,7 +145,7 @@ export default function OnboardingHome() {
   }
 
   if (isFinalizingAccount) {
-    return <AccountTransitionOverlay name={createdAccountFirstName} />;
+    return <AccountTransitionOverlay name={transitionName} />;
   }
 
   return (

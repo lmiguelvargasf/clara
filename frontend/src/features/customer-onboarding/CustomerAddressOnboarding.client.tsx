@@ -4,7 +4,7 @@ import confetti from "canvas-confetti";
 import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useState } from "react";
 
@@ -46,8 +46,10 @@ const initialFormState: FormState = {
 
 export default function CustomerAddressOnboarding() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const transitionName = searchParams.get("name");
+  const transitionName =
+    typeof window !== "undefined"
+      ? sessionStorage.getItem("transition_name")
+      : null;
   const { isReady, userId, userType } = useAuthSession();
   const [formState, setFormState] = useState<FormState>(initialFormState);
   const [saving, setSaving] = useState(false);
