@@ -51,7 +51,10 @@ function ShellSkeleton() {
           <div className="skeleton h-8 w-8 rounded-lg" />
           <div className="skeleton h-5 w-12" />
         </div>
-        <div className="skeleton h-9 w-9 rounded-full" />
+        <div className="flex items-center gap-1.5">
+          <div className="skeleton h-9 w-9 rounded-full" />
+          <div className="skeleton h-9 w-9 rounded-full" />
+        </div>
       </header>
 
       <main className="lg:pl-[250px]">
