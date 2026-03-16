@@ -11,7 +11,6 @@ from litestar import Controller, websocket
 from litestar.connection import WebSocket
 from litestar.exceptions import WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
-from uvicorn.protocols.utils import ClientDisconnected
 
 from backend.apps.onboarding.gemini_live import (
     GeminiLiveConfigurationError,
@@ -33,9 +32,21 @@ from backend.apps.onboarding.services import (
 )
 from backend.apps.users.services import UserService
 
+UvicornClientDisconnected: type[BaseException] | None
+try:
+    from uvicorn.protocols.utils import (
+        ClientDisconnected as _UvicornClientDisconnected,
+    )
+except ImportError:
+    UvicornClientDisconnected = None
+else:
+    UvicornClientDisconnected = _UvicornClientDisconnected
+
 logger = logging.getLogger(__name__)
 
-DISCONNECT_EXCEPTIONS = (WebSocketDisconnect, ClientDisconnected)
+DISCONNECT_EXCEPTIONS: tuple[type[BaseException], ...] = (WebSocketDisconnect,)
+if UvicornClientDisconnected is not None:
+    DISCONNECT_EXCEPTIONS = (WebSocketDisconnect, UvicornClientDisconnected)
 
 INITIAL_CUSTOMER_GREETING = (
     "Hi, my name is Clara, let's create your account. What's your first name?"

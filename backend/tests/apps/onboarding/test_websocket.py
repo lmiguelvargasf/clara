@@ -5,11 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 from litestar.connection import WebSocket
+from litestar.exceptions import WebSocketDisconnect
 from sqlalchemy import func, select
-from uvicorn.protocols.utils import ClientDisconnected
 
 from backend.apps.addresses.models import AddressModel
 from backend.apps.onboarding.controllers import (
+    DISCONNECT_EXCEPTIONS,
     INITIAL_CUSTOMER_GREETING,
     OnboardingController,
 )
@@ -242,6 +243,17 @@ async def test_onboarding_live_ignores_client_disconnect_during_initial_status_s
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    disconnect_exception = next(
+        (
+            exception
+            for exception in DISCONNECT_EXCEPTIONS
+            if exception is not WebSocketDisconnect
+        ),
+        None,
+    )
+    if disconnect_exception is None:
+        pytest.skip("Uvicorn ClientDisconnected is unavailable in this environment.")
+
     fake_session = _FakeGeminiSession()
 
     def _fake_connect(self: GeminiLiveGateway) -> _FakeGeminiConnectContext:
@@ -257,7 +269,7 @@ async def test_onboarding_live_ignores_client_disconnect_during_initial_status_s
         serializer: object | None = None,
     ) -> None:
         _ = (self, data, mode, encoding, serializer)
-        raise ClientDisconnected
+        raise disconnect_exception
 
     monkeypatch.setattr(WebSocket, "send_json", _disconnect_on_send_json)
 
