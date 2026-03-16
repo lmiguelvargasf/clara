@@ -74,30 +74,99 @@ def _normalize_text(value: str | None) -> str | None:
     return cleaned or None
 
 
+def _render_html_note_blocks(note_blocks: list[tuple[str, str]]) -> str:
+    if not note_blocks:
+        return ""
+
+    return "".join(
+        '<div style="margin-top: 12px; padding: 16px; '
+        "background-color: #fafaf9; border: 1px solid #e7e5e4; "
+        'border-radius: 14px;">'
+        '<p style="margin: 0 0 6px; font-size: 11px; line-height: 1.4; '
+        'letter-spacing: 0.08em; text-transform: uppercase; color: #78716c;">'
+        f"{html.escape(label, quote=True)}</p>"
+        '<p style="margin: 0; font-size: 14px; line-height: 1.6; '
+        f'color: #1c1917;">{html.escape(value, quote=True)}</p>'
+        "</div>"
+        for label, value in note_blocks
+    )
+
+
+def _compact_note_blocks(
+    note_blocks: list[tuple[str, str | None]],
+) -> list[tuple[str, str]]:
+    compacted: list[tuple[str, str]] = []
+    for label, value in note_blocks:
+        if value is None:
+            continue
+        compacted.append((label, value))
+    return compacted
+
+
 def _render_html_email(
     *,
     title: str,
     intro: str,
     details: list[tuple[str, str]],
+    note_blocks: list[tuple[str, str]],
     cta_label: str,
     cta_url: str,
 ) -> str:
-    details_html = "".join(
-        "<li><strong>"
-        f"{html.escape(label, quote=True)}:</strong> "
-        f"{html.escape(value, quote=True)}</li>"
-        for label, value in details
-    )
+    detail_rows: list[str] = []
+    for index, (label, value) in enumerate(details):
+        border_style = (
+            "border-bottom: 1px solid #e7e5e4;" if index < len(details) - 1 else ""
+        )
+        detail_rows.append(
+            "<tr>"
+            '<td style="padding: 12px 0; width: 120px; vertical-align: top; '
+            "font-size: 13px; line-height: 1.5; color: #78716c; "
+            f'{border_style}">'
+            f"{html.escape(label, quote=True)}</td>"
+            '<td style="padding: 12px 0; vertical-align: top; font-size: 14px; '
+            "line-height: 1.6; color: #1c1917; "
+            f'{border_style}">'
+            f"{html.escape(value, quote=True)}</td>"
+            "</tr>"
+        )
+
+    details_html = "".join(detail_rows)
+    note_blocks_html = _render_html_note_blocks(note_blocks)
     escaped_url = html.escape(cta_url, quote=True)
     return (
-        '<html><body style="font-family: Arial, sans-serif; color: #111827;">'
-        f"<h1>{html.escape(title, quote=True)}</h1>"
-        f"<p>{html.escape(intro, quote=True)}</p>"
-        f"<ul>{details_html}</ul>"
-        f'<p><a href="{escaped_url}">{html.escape(cta_label, quote=True)}</a></p>'
-        "<p>If the link button does not open, copy and paste this URL into your "
-        f"browser: {escaped_url}</p>"
-        "</body></html>"
+        '<html><body style="margin: 0; padding: 32px 16px; '
+        "background-color: #f5f5f4; font-family: Arial, sans-serif; "
+        'color: #1c1917;">'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        '<tr><td align="center">'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
+        'style="max-width: 560px; background-color: #ffffff; border: 1px solid '
+        '#e7e5e4; border-radius: 20px;">'
+        '<tr><td style="padding: 32px;">'
+        '<p style="margin: 0 0 10px; font-size: 11px; line-height: 1.4; '
+        'letter-spacing: 0.08em; text-transform: uppercase; color: #78716c;">'
+        "Clara</p>"
+        '<h1 style="margin: 0 0 12px; font-size: 28px; line-height: 1.2; '
+        f'font-weight: 600; color: #111827;">{html.escape(title, quote=True)}</h1>'
+        '<p style="margin: 0 0 24px; font-size: 15px; line-height: 1.6; '
+        f'color: #44403c;">{html.escape(intro, quote=True)}</p>'
+        '<div style="padding: 20px; background-color: #fafaf9; '
+        'border: 1px solid #e7e5e4; border-radius: 16px;">'
+        '<p style="margin: 0 0 8px; font-size: 11px; line-height: 1.4; '
+        'letter-spacing: 0.08em; text-transform: uppercase; color: #78716c;">'
+        "At a glance</p>"
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        f"{details_html}</table></div>"
+        f"{note_blocks_html}"
+        '<p style="margin: 24px 0 0;">'
+        f'<a href="{escaped_url}" style="display: inline-block; padding: 12px 18px; '
+        "background-color: #111827; border-radius: 999px; color: #ffffff; "
+        'text-decoration: none; font-size: 14px; font-weight: 600;">'
+        f"{html.escape(cta_label, quote=True)}</a></p>"
+        '<p style="margin: 18px 0 0; font-size: 12px; line-height: 1.6; '
+        'color: #78716c;">If the button does not open, use this link:<br>'
+        f'<a href="{escaped_url}" style="color: #44403c;">{escaped_url}</a></p>'
+        "</td></tr></table></td></tr></table></body></html>"
     )
 
 
@@ -106,11 +175,35 @@ def _render_text_email(
     title: str,
     intro: str,
     details: list[tuple[str, str]],
+    note_blocks: list[tuple[str, str]],
     cta_label: str,
     cta_url: str,
 ) -> str:
-    detail_lines = "\n".join(f"- {label}: {value}" for label, value in details)
-    return f"{title}\n\n{intro}\n\n{detail_lines}\n\n{cta_label}: {cta_url}\n"
+    sections = [
+        title,
+        "",
+        intro,
+        "",
+        "At a glance",
+        *(f"- {label}: {value}" for label, value in details),
+    ]
+    if note_blocks:
+        sections.extend(
+            [
+                "",
+                "Notes",
+                *(f"- {label}: {value}" for label, value in note_blocks),
+            ]
+        )
+    sections.extend(
+        [
+            "",
+            f"{cta_label}: {cta_url}",
+            "",
+            "If the link does not open, copy and paste it into your browser.",
+        ]
+    )
+    return "\n".join(sections) + "\n"
 
 
 class BookingNotificationService:
@@ -160,9 +253,9 @@ class BookingNotificationService:
         customer_details = [
             ("Cleaner", cleaner_name),
             ("When", schedule),
-            ("Where", address),
+            ("Address", address),
             (
-                "Amount paid",
+                "Paid",
                 _format_money(
                     amount_cents=booking.gross_amount_cents,
                     currency=booking.currency,
@@ -172,42 +265,35 @@ class BookingNotificationService:
         cleaner_details = [
             ("Customer", customer_name),
             ("When", schedule),
-            ("Where", address),
+            ("Address", address),
             (
-                "Booking total",
-                _format_money(
-                    amount_cents=booking.gross_amount_cents,
-                    currency=booking.currency,
-                ),
-            ),
-            (
-                "Your payout",
+                "Payout",
                 _format_money(
                     amount_cents=booking.cleaner_payout_cents,
                     currency=booking.currency,
                 ),
             ),
         ]
-
-        for label, value in (
-            ("Arrival notes", _normalize_text(booking.address_instructions)),
-            ("Notes", _normalize_text(booking.notes)),
-            ("Mission brief", _normalize_text(booking.mission_brief)),
-        ):
-            if value is None:
-                continue
-            customer_details.append((label, value))
-            cleaner_details.append((label, value))
+        cleaner_note_blocks = _compact_note_blocks(
+            [
+                ("Access details", _normalize_text(booking.address_instructions)),
+                (
+                    "Cleaning brief",
+                    _normalize_text(booking.mission_brief)
+                    or _normalize_text(booking.notes),
+                ),
+            ]
+        )
 
         customer_subject = "Your Clara cleaning is confirmed"
         customer_intro = (
-            "Your booking is confirmed and Clara has received your payment. "
-            "You can review the full details any time from your booking page."
+            "Your booking is confirmed. Here are the only details you should "
+            "need before the visit."
         )
         cleaner_subject = "You have a new Clara booking"
         cleaner_intro = (
-            "A customer has booked you for a new cleaning. Review the visit "
-            "details before you head out."
+            "A new cleaning has been assigned to you. Review the essentials "
+            "before the visit."
         )
 
         return (
@@ -218,6 +304,7 @@ class BookingNotificationService:
                     title=customer_subject,
                     intro=customer_intro,
                     details=customer_details,
+                    note_blocks=[],
                     cta_label="View booking details",
                     cta_url=customer_detail_url,
                 ),
@@ -225,6 +312,7 @@ class BookingNotificationService:
                     title=customer_subject,
                     intro=customer_intro,
                     details=customer_details,
+                    note_blocks=[],
                     cta_label="View booking details",
                     cta_url=customer_detail_url,
                 ),
@@ -237,6 +325,7 @@ class BookingNotificationService:
                     title=cleaner_subject,
                     intro=cleaner_intro,
                     details=cleaner_details,
+                    note_blocks=cleaner_note_blocks,
                     cta_label="View assigned booking",
                     cta_url=cleaner_detail_url,
                 ),
@@ -244,6 +333,7 @@ class BookingNotificationService:
                     title=cleaner_subject,
                     intro=cleaner_intro,
                     details=cleaner_details,
+                    note_blocks=cleaner_note_blocks,
                     cta_label="View assigned booking",
                     cta_url=cleaner_detail_url,
                 ),

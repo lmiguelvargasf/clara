@@ -428,8 +428,11 @@ async def test_checkout_session_completed_confirms_booking_and_sends_notificatio
         )
         assert customer_detail_url in customer_message["html_body"]
         assert customer_detail_url in customer_message["text_body"]
+        assert "At a glance" in customer_message["html_body"]
         assert "Casey Cleaner" in customer_message["text_body"]
         assert "$150.00" in customer_message["text_body"]
+        assert "Ring the side doorbell." not in customer_message["text_body"]
+        assert "Bring supplies for a deeper clean." not in customer_message["text_body"]
 
         assert cleaner_message["subject"] == "You have a new Clara booking"
         assert cleaner_message["idempotency_key"] == (
@@ -437,8 +440,19 @@ async def test_checkout_session_completed_confirms_booking_and_sends_notificatio
         )
         assert cleaner_detail_url in cleaner_message["html_body"]
         assert cleaner_detail_url in cleaner_message["text_body"]
+        assert "At a glance" in cleaner_message["html_body"]
         assert "Customer User" in cleaner_message["text_body"]
+        assert "Access details: Ring the side doorbell." in cleaner_message["text_body"]
+        assert (
+            "Cleaning brief: Bring supplies for a deeper clean."
+            in cleaner_message["text_body"]
+        )
         assert "$120.00" in cleaner_message["text_body"]
+        assert "$150.00" not in cleaner_message["text_body"]
+        assert (
+            "Please focus on the kitchen and bathrooms."
+            not in cleaner_message["text_body"]
+        )
 
 
 @pytest.mark.asyncio
