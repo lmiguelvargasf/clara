@@ -412,6 +412,44 @@ test("waits for microphone startup before requesting Clara's spoken intro", asyn
   expect(screen.getByTestId("voice-active")).toHaveTextContent("yes");
 });
 
+test("stops the recorder if onboarding unmounts during microphone startup", async () => {
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
+  const stopRecorder = vi.fn();
+  let resolveRecorder: ((value: { stop: () => void }) => void) | null = null;
+  vi.mocked(startPcm16Recorder).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveRecorder = resolve;
+      }),
+  );
+
+  const { unmount } = render(<HookHarness onAccountCreated={vi.fn()} />);
+  const ws = MockWebSocket.instances[0];
+
+  act(() => {
+    ws.open();
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await Promise.resolve();
+  });
+
+  expect(screen.getByTestId("voice-starting")).toHaveTextContent("yes");
+
+  unmount();
+
+  await act(async () => {
+    resolveRecorder?.({ stop: stopRecorder });
+    await Promise.resolve();
+  });
+
+  expect(stopRecorder).toHaveBeenCalledTimes(1);
+  expect(ws.sent.map((entry) => JSON.parse(entry))).not.toContainEqual({
+    type: "onboarding.begin",
+  });
+});
+
 test("clears websocket error after a successful connection opens", () => {
   render(<HookHarness onAccountCreated={vi.fn()} />);
   const ws = MockWebSocket.instances[0];

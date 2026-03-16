@@ -180,6 +180,7 @@ export function useOnboardingLive(
   const hasRequestedOpeningPromptRef = useRef(false);
   const profileRef = useRef<OnboardingProfile>({});
   const isActiveRef = useRef(true);
+  const voiceStartAttemptRef = useRef(0);
   const playbackQueueRef = useRef<Promise<void>>(Promise.resolve());
   const playbackGenerationRef = useRef(0);
   const nextStartTimeRef = useRef(0);
@@ -193,6 +194,13 @@ export function useOnboardingLive(
   useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
+
+  useEffect(
+    () => () => {
+      isActiveRef.current = false;
+    },
+    [],
+  );
 
   // Keep SSR and the first client render identical, then detect support after mount.
   const [microphoneSupported, setMicrophoneSupported] = useState(true);
@@ -328,9 +336,12 @@ export function useOnboardingLive(
   );
 
   const stopVoice = useCallback(() => {
+    voiceStartAttemptRef.current += 1;
     const recorder = recorderRef.current;
     recorderRef.current = null;
-    setIsStartingVoice(false);
+    if (isActiveRef.current) {
+      setIsStartingVoice(false);
+    }
     if (recorder) {
       recorder.stop();
       const socket = socketRef.current;
@@ -340,7 +351,9 @@ export function useOnboardingLive(
         );
       }
     }
-    setIsVoiceActive(false);
+    if (isActiveRef.current) {
+      setIsVoiceActive(false);
+    }
   }, []);
 
   const requestOpeningPrompt = useCallback(() => {
@@ -373,6 +386,8 @@ export function useOnboardingLive(
     if (recorderRef.current || isStartingVoice) {
       return;
     }
+    const attemptId = voiceStartAttemptRef.current + 1;
+    voiceStartAttemptRef.current = attemptId;
     try {
       setErrorMessage(null);
       setIsStartingVoice(true);
@@ -386,10 +401,17 @@ export function useOnboardingLive(
           { suppressError: true },
         );
       });
+      if (!isActiveRef.current || voiceStartAttemptRef.current !== attemptId) {
+        session.stop();
+        return;
+      }
       recorderRef.current = session;
       setIsVoiceActive(true);
       requestOpeningPrompt();
     } catch (error: unknown) {
+      if (!isActiveRef.current || voiceStartAttemptRef.current !== attemptId) {
+        return;
+      }
       const detail =
         error instanceof Error
           ? error.message
@@ -397,7 +419,9 @@ export function useOnboardingLive(
       setErrorMessage(detail);
       setIsVoiceActive(false);
     } finally {
-      setIsStartingVoice(false);
+      if (isActiveRef.current && voiceStartAttemptRef.current === attemptId) {
+        setIsStartingVoice(false);
+      }
     }
   }, [isStartingVoice, microphoneSupported, requestOpeningPrompt, sendMessage]);
 
@@ -489,7 +513,6 @@ export function useOnboardingLive(
   }, []);
 
   useEffect(() => {
-    isActiveRef.current = true;
     if (socketGeneration > 0) {
       setStatus("connecting");
     }
@@ -626,7 +649,6 @@ export function useOnboardingLive(
     socket.addEventListener("close", handleClose);
 
     return () => {
-      isActiveRef.current = false;
       clearKeepaliveInterval();
       socket.removeEventListener("open", handleOpen);
       socket.removeEventListener("message", handleMessage);
