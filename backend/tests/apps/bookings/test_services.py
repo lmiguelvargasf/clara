@@ -21,6 +21,7 @@ from backend.apps.bookings.services import (
     BookingService,
     BookingValidationError,
 )
+from backend.apps.cleaning_estimator.receipt import build_cleaning_estimate_receipt
 from backend.apps.cleaning_estimator.schemas import (
     CleaningAnalysis,
     CleaningEstimateResponse,
@@ -522,6 +523,130 @@ async def test_create_checkout_session_with_photos_persists_private_assets(
             b"office-photo",
         ]
         assert photo_storage.deleted_storage_uris == []
+
+
+@pytest.mark.asyncio
+async def test_create_checkout_session_reuses_signed_photo_estimate_receipt(
+    db_sessionmaker,
+) -> None:
+    service_date = _future_service_date()
+    photo_storage = _FakeBookingPhotoStorage()
+    kitchen_analysis = CleaningAnalysis(
+        room_type="kitchen",
+        room_size="large",
+        dirt_severity=3,
+        clutter_multiplier=1.5,
+        identified_obstacles=["grease buildup", "boxes on floor"],
+    )
+    office_analysis = CleaningAnalysis(
+        room_type="office",
+        room_size="medium",
+        dirt_severity=2,
+        clutter_multiplier=1.2,
+        identified_obstacles=["paper stacks"],
+    )
+    estimate = CleaningEstimateResponse(
+        analysis=kitchen_analysis,
+        analyses=[kitchen_analysis, office_analysis],
+        estimation=CleaningEstimation(
+            estimated_time_minutes=180,
+            special_equipment_needed=["degreaser", "mop", "vacuum"],
+        ),
+    )
+    estimator = SimpleNamespace(
+        estimate_from_uploads=AsyncMock(return_value=SimpleNamespace(estimate=estimate))
+    )
+
+    async with db_sessionmaker() as session:
+        customer = await _create_customer(
+            session, email="customer-photo-receipt@example.com"
+        )
+        cleaner = await _create_cleaner(
+            session,
+            email="cleaner-photo-receipt@example.com",
+        )
+        assert cleaner.cleaner_profile is not None
+        await _add_weekly_schedule(
+            session,
+            cleaner_profile_id=cleaner.cleaner_profile.id,
+            service_date=service_date,
+            start_hour=9,
+            end_hour=13,
+        )
+
+        response = await BookingService(session).create_checkout_session(
+            customer_user=customer,
+            data=BookingCheckoutSessionRequest(
+                cleaner_id=cleaner.cleaner_profile.id,
+                service_date=service_date.isoformat(),
+                start_hour=9,
+                end_hour=12,
+                address_line1="123 Main St",
+                city="San Francisco",
+                state="CA",
+                postal_code="94110",
+                notes="Please focus on the stove and floors.",
+                cleaning_estimate_receipt=build_cleaning_estimate_receipt(estimate),
+            ),
+            stripe_service=_FakeStripeService(),
+            photo_uploads=[
+                UploadFile(
+                    content_type="image/png",
+                    filename="room.png",
+                    file_data=b"private-room-photo",
+                ),
+                UploadFile(
+                    content_type="image/png",
+                    filename="office.png",
+                    file_data=b"office-photo",
+                ),
+            ],
+            photo_storage=cast(BookingPhotoStorage, photo_storage),
+            cleaning_estimator_service=cast(CleaningEstimatorService, estimator),
+        )
+
+        booking = await session.get(BookingModel, response.booking_id)
+        assert booking is not None
+        assert booking.cleaning_estimate_payload_json == {
+            "analysis": {
+                "room_type": "kitchen",
+                "room_size": "large",
+                "dirt_severity": 3,
+                "clutter_multiplier": 1.5,
+                "identified_obstacles": ["grease buildup", "boxes on floor"],
+            },
+            "analyses": [
+                {
+                    "room_type": "kitchen",
+                    "room_size": "large",
+                    "dirt_severity": 3,
+                    "clutter_multiplier": 1.5,
+                    "identified_obstacles": ["grease buildup", "boxes on floor"],
+                },
+                {
+                    "room_type": "office",
+                    "room_size": "medium",
+                    "dirt_severity": 2,
+                    "clutter_multiplier": 1.2,
+                    "identified_obstacles": ["paper stacks"],
+                },
+            ],
+            "estimation": {
+                "estimated_time_minutes": 180,
+                "special_equipment_needed": ["degreaser", "mop", "vacuum"],
+            },
+        }
+        assert booking.mission_brief == (
+            "Estimated cleaning time: 180 minutes. "
+            "Visible obstacles: grease buildup, boxes on floor, paper stacks. "
+            "Suggested equipment: degreaser, mop, vacuum. "
+            "Booking notes: Please focus on the stove and floors."
+        )
+        assert photo_storage.uploaded_payloads == [
+            b"private-room-photo",
+            b"office-photo",
+        ]
+        estimator.estimate_from_uploads.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -6,6 +6,7 @@ from litestar.datastructures.upload_file import UploadFile
 from litestar.exceptions import HTTPException
 from litestar.response import Response
 
+from backend.apps.cleaning_estimator.receipt import build_cleaning_estimate_receipt
 from backend.apps.cleaning_estimator.schemas import CleaningEstimateResponse
 from backend.apps.cleaning_estimator.services import (
     CleaningEstimatorConfigurationError,
@@ -22,10 +23,19 @@ class CleaningEstimatorController(Controller):
     path = "/api"
 
     @staticmethod
-    def _debug_headers(gemini_status_code: int | None) -> dict[str, str] | None:
-        if gemini_status_code is None:
-            return None
-        return {"X-Gemini-Status-Code": str(gemini_status_code)}
+    def _response_headers(
+        *,
+        estimate: CleaningEstimateResponse | None = None,
+        gemini_status_code: int | None,
+    ) -> dict[str, str] | None:
+        headers: dict[str, str] = {}
+        if gemini_status_code is not None:
+            headers["X-Gemini-Status-Code"] = str(gemini_status_code)
+        if estimate is not None:
+            headers["X-Cleaning-Estimate-Receipt"] = build_cleaning_estimate_receipt(
+                estimate
+            )
+        return headers or None
 
     @staticmethod
     def _iter_form_items(form_data: object) -> Iterable[tuple[object, object]]:
@@ -77,7 +87,10 @@ class CleaningEstimatorController(Controller):
             )
             return Response(
                 result.estimate,
-                headers=self._debug_headers(result.gemini_status_code),
+                headers=self._response_headers(
+                    estimate=result.estimate,
+                    gemini_status_code=result.gemini_status_code,
+                ),
                 status_code=200,
             )
         except CleaningEstimatorValidationError as exc:
@@ -91,7 +104,9 @@ class CleaningEstimatorController(Controller):
             raise HTTPException(
                 status_code=502,
                 detail=str(exc),
-                headers=self._debug_headers(exc.gemini_status_code),
+                headers=self._response_headers(
+                    gemini_status_code=exc.gemini_status_code
+                ),
             ) from None
         finally:
             await form_data.close()

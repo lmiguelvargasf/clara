@@ -32,6 +32,7 @@ class BookingCheckoutSessionRequest(Struct, kw_only=True):
     formatted: str | None = None
     address_instructions: str | None = None
     notes: str | None = None
+    cleaning_estimate_receipt: str | None = None
 
 
 class BookingCheckoutSessionResponse(Struct, kw_only=True):

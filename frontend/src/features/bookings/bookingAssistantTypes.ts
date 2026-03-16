@@ -17,6 +17,7 @@ export type BookingAssistantDraft = {
   service_date?: string | null;
   start_hour?: number | null;
   end_hour?: number | null;
+  photo_analysis_pending?: boolean;
   estimated_time_minutes?: number | null;
   identified_obstacles?: string[];
   special_equipment_needed?: string[];
@@ -102,6 +103,7 @@ export type BookingAssistantServerMessage =
 
 export type BookingAssistantPhotoState = {
   estimate: CleaningEstimateResponse | null;
+  estimateReceipt: string | null;
   errorMessage: string | null;
   isAnalyzing: boolean;
 };

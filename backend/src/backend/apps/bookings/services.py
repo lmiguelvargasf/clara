@@ -25,10 +25,14 @@ from backend.apps.bookings.schemas import (
     BookingCustomerSummary,
     BookingSummaryResponse,
 )
+from backend.apps.cleaning_estimator.receipt import (
+    deserialize_cleaning_estimate_payload,
+    parse_cleaning_estimate_receipt,
+    serialize_cleaning_estimate_payload,
+)
 from backend.apps.cleaning_estimator.schemas import (
     CleaningAnalysis,
     CleaningEstimateResponse,
-    CleaningEstimation,
 )
 from backend.apps.cleaning_estimator.services import CleaningEstimatorService
 from backend.apps.payments.models import (
@@ -403,15 +407,19 @@ class BookingService:
                     uploaded_photo_storage_uris.append(
                         await resolved_photo_storage.upload_photo(upload)
                     )
-                estimate = (
-                    await resolved_cleaning_estimator.estimate_from_uploads(
-                        uploads=resolved_photo_uploads
-                    )
-                ).estimate
+                estimate = parse_cleaning_estimate_receipt(
+                    self._normalize_optional_text(data.cleaning_estimate_receipt)
+                )
+                if estimate is None:
+                    estimate = (
+                        await resolved_cleaning_estimator.estimate_from_uploads(
+                            uploads=resolved_photo_uploads
+                        )
+                    ).estimate
                 booking.cleaning_photo_storage_uri = uploaded_photo_storage_uris[0]
                 booking.cleaning_photo_storage_uris_json = uploaded_photo_storage_uris
                 booking.cleaning_estimate_payload_json = (
-                    self._serialize_cleaning_estimate_payload(estimate)
+                    serialize_cleaning_estimate_payload(estimate)
                 )
             booking.mission_brief = self._build_mission_brief(
                 estimate=estimate,
@@ -1043,70 +1051,13 @@ class BookingService:
     def _serialize_cleaning_estimate_payload(
         estimate: CleaningEstimateResponse,
     ) -> dict[str, object]:
-        return {
-            "analysis": BookingService._serialize_cleaning_analysis(estimate.analysis),
-            "analyses": [
-                BookingService._serialize_cleaning_analysis(analysis)
-                for analysis in estimate.analyses
-            ],
-            "estimation": {
-                "estimated_time_minutes": estimate.estimation.estimated_time_minutes,
-                "special_equipment_needed": list(
-                    estimate.estimation.special_equipment_needed
-                ),
-            },
-        }
+        return serialize_cleaning_estimate_payload(estimate)
 
     @staticmethod
     def _deserialize_cleaning_estimate_payload(
         payload: dict[str, object] | None,
     ) -> CleaningEstimateResponse | None:
-        if not payload:
-            return None
-        analyses_raw = payload.get("analyses")
-        analyses: list[CleaningAnalysis] = []
-        if isinstance(analyses_raw, list):
-            for entry in analyses_raw:
-                analysis = BookingService._deserialize_cleaning_analysis(entry)
-                if analysis is None:
-                    return None
-                analyses.append(analysis)
-
-        analysis_raw = payload.get("analysis")
-        estimation_raw = payload.get("estimation")
-        if analyses:
-            primary_analysis = analyses[0]
-        else:
-            primary_analysis = BookingService._deserialize_cleaning_analysis(
-                analysis_raw
-            )
-            if primary_analysis is None:
-                return None
-            analyses = [primary_analysis]
-        if not isinstance(estimation_raw, dict):
-            return None
-        estimation = cast(dict[str, object], estimation_raw)
-        estimated_time_minutes = estimation.get("estimated_time_minutes")
-        special_equipment_needed = estimation.get("special_equipment_needed", [])
-
-        if not isinstance(estimated_time_minutes, int) or isinstance(
-            estimated_time_minutes, bool
-        ):
-            return None
-        if not isinstance(special_equipment_needed, list) or any(
-            not isinstance(item, str) for item in special_equipment_needed
-        ):
-            return None
-        special_equipment_needed_list = cast(list[str], special_equipment_needed)
-
-        return CleaningEstimateResponse(
-            analysis=primary_analysis,
-            analyses=analyses,
-            estimation=CleaningEstimation(
-                estimated_time_minutes=estimated_time_minutes,
-                special_equipment_needed=special_equipment_needed_list,
-            ),
-        )
+        return deserialize_cleaning_estimate_payload(payload)
 
     @staticmethod
     def _build_mission_brief(
