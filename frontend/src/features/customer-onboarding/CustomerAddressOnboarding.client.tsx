@@ -4,12 +4,13 @@ import confetti from "canvas-confetti";
 import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import AccountTransitionOverlay from "@/features/onboarding/AccountTransitionOverlay";
 import ThemeToggle from "@/features/onboarding/ThemeToggle";
 import { fadeUp } from "@/lib/motionVariants";
 import {
@@ -45,6 +46,8 @@ const initialFormState: FormState = {
 
 export default function CustomerAddressOnboarding() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const transitionName = searchParams.get("name");
   const { isReady, userId, userType } = useAuthSession();
   const [formState, setFormState] = useState<FormState>(initialFormState);
   const [saving, setSaving] = useState(false);
@@ -130,17 +133,7 @@ export default function CustomerAddressOnboarding() {
   };
 
   if (!isReady || !userId || userType !== "customer") {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground">
-        <span
-          aria-hidden="true"
-          className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
-        />
-        <p className="font-display text-2xl font-semibold tracking-tight">
-          Setting up your workspace.
-        </p>
-      </div>
-    );
+    return <AccountTransitionOverlay name={transitionName} />;
   }
 
   return (

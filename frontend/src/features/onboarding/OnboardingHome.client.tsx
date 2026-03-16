@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
+import AccountTransitionOverlay from "@/features/onboarding/AccountTransitionOverlay";
 import ChatInterface from "@/features/onboarding/ChatInterface";
 import Header from "@/features/onboarding/Header";
 import ProfileSidebar from "@/features/onboarding/ProfileSidebar";
@@ -92,7 +93,10 @@ export default function OnboardingHome() {
     setCreatedAccountFirstName(message.user.first_name);
     setIsFinalizingAccount(true);
     accountRedirectTimerRef.current = setTimeout(() => {
-      router.push("/onboarding/customer");
+      const name = message.user.first_name;
+      router.push(
+        `/onboarding/customer${name ? `?name=${encodeURIComponent(name)}` : ""}`,
+      );
     }, 1200);
   };
 
@@ -144,21 +148,7 @@ export default function OnboardingHome() {
   return (
     <div className="relative min-h-screen overflow-x-hidden text-foreground">
       {isFinalizingAccount && (
-        <motion.div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background/95 backdrop-blur-sm"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, ease: "easeOut" }}
-          aria-live="polite"
-        >
-          <span
-            aria-hidden="true"
-            className="h-10 w-10 rounded-full border-2 border-teal border-t-transparent animate-spin"
-          />
-          <p className="font-display text-2xl font-semibold tracking-tight text-foreground">
-            {`Almost ready${createdAccountFirstName ? `, ${createdAccountFirstName}` : ""}.`}
-          </p>
-        </motion.div>
+        <AccountTransitionOverlay name={createdAccountFirstName} />
       )}
 
       <Header />

@@ -241,7 +241,7 @@ test("shows an almost-ready handoff before navigating to customer onboarding", (
     vi.advanceTimersByTime(1200);
   });
 
-  expect(pushMock).toHaveBeenCalledWith("/onboarding/customer");
+  expect(pushMock).toHaveBeenCalledWith("/onboarding/customer?name=Jane");
 });
 
 test("redirects an approved cleaner session away from customer onboarding", async () => {
