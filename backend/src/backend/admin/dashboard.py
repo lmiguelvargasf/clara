@@ -1,5 +1,6 @@
 import datetime
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import and_, case, func, or_, select
@@ -22,11 +23,14 @@ from backend.apps.users.models import (
     UserModel,
 )
 
-_BOOKING_ROW_LIMIT = 5
+_BOOKING_ROW_LIMIT = 10
 _CLEANER_ATTENTION_ROW_LIMIT = 4
 _CUSTOMER_ROW_LIMIT = 5
 _UPCOMING_DAYS = 7
 _RECENT_DAYS = 30
+_ALERT_DAYS = 7
+_ALERT_CLEANER_DAYS = 14
+_ALERT_LIMIT = 20
 _ACTIVE_BOOKING_STATUSES = (
     BookingStatus.PENDING_PAYMENT,
     BookingStatus.CONFIRMED,
@@ -128,6 +132,67 @@ class CustomerActivitySnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class RevenueDataPoint:
+    date_label: str
+    gross_cents: int
+    fee_cents: int
+
+
+@dataclass(frozen=True, slots=True)
+class RevenueTrendSnapshot:
+    points: tuple[RevenueDataPoint, ...]
+    labels_json: str
+    gross_json: str
+    fees_json: str
+    total_gross_cents: int
+    total_fees_cents: int
+    total_gross_label: str
+    total_fees_label: str
+
+
+@dataclass(frozen=True, slots=True)
+class PayoutHealthSnapshot:
+    outstanding_count: int
+    outstanding_cents: int
+    outstanding_label: str
+    failed_count: int
+    failed_cents: int
+    failed_label: str
+    succeeded_count: int
+    success_rate_pct: int
+
+
+@dataclass(frozen=True, slots=True)
+class AlertItem:
+    kind: str
+    message: str
+    link_identity: str
+    link_pk: int
+    tone: str
+    timestamp_label: str
+    sort_key: datetime.datetime = field(compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class AlertsSnapshot:
+    items: tuple[AlertItem, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionStep:
+    label: str
+    count: int
+    pct: int
+    tone: str
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionFunnelSnapshot:
+    steps: tuple[ConversionStep, ...]
+    top_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class AdminDashboardSnapshot:
     generated_at: datetime.datetime
     generated_at_label: str
@@ -135,6 +200,10 @@ class AdminDashboardSnapshot:
     bookings: BookingPipelineSnapshot
     cleaners: CleanerReadinessSnapshot
     customers: CustomerActivitySnapshot
+    revenue: RevenueTrendSnapshot
+    payout_health: PayoutHealthSnapshot
+    alerts: AlertsSnapshot
+    funnel: ConversionFunnelSnapshot
 
 
 class AdminDashboardService:
@@ -155,6 +224,10 @@ class AdminDashboardService:
         bookings = await self._build_booking_snapshot()
         cleaners = await self._build_cleaner_snapshot()
         customers = await self._build_customer_snapshot()
+        revenue = await self._build_revenue_snapshot()
+        payout_health = await self._build_payout_health_snapshot()
+        alerts = await self._build_alerts_snapshot()
+        funnel = _build_conversion_funnel(bookings)
         return AdminDashboardSnapshot(
             generated_at=self.now,
             generated_at_label=_format_timestamp(self.now),
@@ -162,6 +235,10 @@ class AdminDashboardService:
             bookings=bookings,
             cleaners=cleaners,
             customers=customers,
+            revenue=revenue,
+            payout_health=payout_health,
+            alerts=alerts,
+            funnel=funnel,
         )
 
     async def _build_overview_snapshot(self) -> OverviewKPISnapshot:
@@ -613,6 +690,241 @@ class AdminDashboardService:
         rows = list(await self.session.scalars(stmt))
         return tuple(self._serialize_customer_row(customer) for customer in rows)
 
+    async def _build_revenue_snapshot(self) -> RevenueTrendSnapshot:
+        stmt = (
+            select(
+                func.date(BookingModel.created_at).label("day"),
+                func.coalesce(func.sum(BookingModel.gross_amount_cents), 0).label(
+                    "gross"
+                ),
+                func.coalesce(func.sum(BookingModel.platform_fee_cents), 0).label(
+                    "fees"
+                ),
+            )
+            .where(
+                BookingModel.created_at >= self.recent_cutoff,
+                BookingModel.status.in_(_ACTIVE_BOOKING_STATUSES),
+            )
+            .group_by(func.date(BookingModel.created_at))
+            .order_by(func.date(BookingModel.created_at))
+        )
+        rows = (await self.session.execute(stmt)).all()
+        points: list[RevenueDataPoint] = []
+        for row in rows:
+            day = row.day
+            if isinstance(day, str):
+                day = datetime.date.fromisoformat(day)
+            points.append(
+                RevenueDataPoint(
+                    date_label=day.strftime("%b %d"),
+                    gross_cents=int(row.gross),
+                    fee_cents=int(row.fees),
+                )
+            )
+        total_gross = sum(p.gross_cents for p in points)
+        total_fees = sum(p.fee_cents for p in points)
+        return RevenueTrendSnapshot(
+            points=tuple(points),
+            labels_json=json.dumps([p.date_label for p in points]),
+            gross_json=json.dumps([round(p.gross_cents / 100, 2) for p in points]),
+            fees_json=json.dumps([round(p.fee_cents / 100, 2) for p in points]),
+            total_gross_cents=total_gross,
+            total_fees_cents=total_fees,
+            total_gross_label=_format_currency(total_gross),
+            total_fees_label=_format_currency(total_fees),
+        )
+
+    async def _build_payout_health_snapshot(self) -> PayoutHealthSnapshot:
+        payout_counts_row = (
+            await self.session.execute(
+                select(
+                    func.count(PayoutModel.id)
+                    .filter(PayoutModel.status == PayoutStatus.SUCCEEDED)
+                    .label("succeeded_count"),
+                    func.count(PayoutModel.id)
+                    .filter(PayoutModel.status == PayoutStatus.FAILED)
+                    .label("failed_count"),
+                    func.coalesce(
+                        func.sum(PayoutModel.amount_cents).filter(
+                            PayoutModel.status == PayoutStatus.FAILED
+                        ),
+                        0,
+                    ).label("failed_cents"),
+                )
+            )
+        ).one()
+        succeeded_count = int(payout_counts_row.succeeded_count)
+        failed_count = int(payout_counts_row.failed_count)
+        failed_cents = int(payout_counts_row.failed_cents)
+        total_payouts = succeeded_count + failed_count
+        success_rate_pct = (
+            round((succeeded_count / total_payouts) * 100) if total_payouts > 0 else 100
+        )
+
+        # Outstanding = completed bookings that have no payout record yet
+        outstanding_stmt = (
+            select(
+                func.count(BookingModel.id).label("outstanding_count"),
+                func.coalesce(func.sum(BookingModel.cleaner_payout_cents), 0).label(
+                    "outstanding_cents"
+                ),
+            )
+            .outerjoin(PayoutModel, PayoutModel.booking_id == BookingModel.id)
+            .where(
+                BookingModel.status == BookingStatus.COMPLETED,
+                PayoutModel.id.is_(None),
+            )
+        )
+        outstanding_row = (await self.session.execute(outstanding_stmt)).one()
+        return PayoutHealthSnapshot(
+            outstanding_count=int(outstanding_row.outstanding_count),
+            outstanding_cents=int(outstanding_row.outstanding_cents),
+            outstanding_label=_format_currency(int(outstanding_row.outstanding_cents)),
+            failed_count=failed_count,
+            failed_cents=failed_cents,
+            failed_label=_format_currency(failed_cents),
+            succeeded_count=succeeded_count,
+            success_rate_pct=success_rate_pct,
+        )
+
+    async def _build_alerts_snapshot(self) -> AlertsSnapshot:
+        alert_cutoff = self.now - datetime.timedelta(days=_ALERT_DAYS)
+        cleaner_cutoff = self.now - datetime.timedelta(days=_ALERT_CLEANER_DAYS)
+        items: list[AlertItem] = []
+
+        # Failed payments
+        failed_payments_stmt = (
+            select(PaymentModel)
+            .options(
+                selectinload(PaymentModel.booking)
+                .selectinload(BookingModel.customer_profile)
+                .selectinload(CustomerProfileModel.user)
+            )
+            .where(
+                PaymentModel.status == PaymentStatus.EXPIRED,
+                PaymentModel.updated_at >= alert_cutoff,
+            )
+            .order_by(PaymentModel.updated_at.desc())
+            .limit(_ALERT_LIMIT)
+        )
+        for payment in await self.session.scalars(failed_payments_stmt):
+            booking = payment.booking
+            customer_user = booking.customer_profile.user
+            customer_name = _full_name(
+                customer_user.first_name, customer_user.last_name
+            )
+            items.append(
+                AlertItem(
+                    kind="payment_expired",
+                    message=(
+                        f"Payment expired for Booking #{booking.id} ({customer_name})"
+                    ),
+                    link_identity="booking",
+                    link_pk=booking.id,
+                    tone="amber",
+                    timestamp_label=_format_timestamp(payment.updated_at.astimezone()),
+                    sort_key=payment.updated_at,
+                )
+            )
+
+        # Failed payouts
+        failed_payouts_stmt = (
+            select(PayoutModel)
+            .options(
+                selectinload(PayoutModel.booking)
+                .selectinload(BookingModel.cleaner_profile)
+                .selectinload(CleanerProfileModel.user)
+            )
+            .where(
+                PayoutModel.status == PayoutStatus.FAILED,
+                PayoutModel.updated_at >= alert_cutoff,
+            )
+            .order_by(PayoutModel.updated_at.desc())
+            .limit(_ALERT_LIMIT)
+        )
+        for payout in await self.session.scalars(failed_payouts_stmt):
+            booking = payout.booking
+            cleaner_user = booking.cleaner_profile.user
+            cleaner_name = _full_name(cleaner_user.first_name, cleaner_user.last_name)
+            items.append(
+                AlertItem(
+                    kind="payout_failed",
+                    message=f"Payout failed for Booking #{booking.id} ({cleaner_name})"
+                    + (f": {payout.failure_reason}" if payout.failure_reason else ""),
+                    link_identity="payout",
+                    link_pk=payout.id,
+                    tone="rose",
+                    timestamp_label=_format_timestamp(payout.updated_at.astimezone()),
+                    sort_key=payout.updated_at,
+                )
+            )
+
+        # New pending-review cleaners
+        pending_cleaners_stmt = (
+            select(CleanerProfileModel)
+            .options(selectinload(CleanerProfileModel.user))
+            .join(UserModel, CleanerProfileModel.user_id == UserModel.id)
+            .where(
+                CleanerProfileModel.background_check_status
+                == CleanerBackgroundCheckStatus.PENDING,
+                CleanerProfileModel.created_at >= cleaner_cutoff,
+                UserModel.deleted_at.is_(None),
+            )
+            .order_by(CleanerProfileModel.created_at.desc())
+            .limit(_ALERT_LIMIT)
+        )
+        for cleaner in await self.session.scalars(pending_cleaners_stmt):
+            user = cleaner.user
+            items.append(
+                AlertItem(
+                    kind="cleaner_pending",
+                    message=(
+                        f"New cleaner application: "
+                        f"{_full_name(user.first_name, user.last_name)}"
+                        f" ({user.email})"
+                    ),
+                    link_identity="cleaner-profile",
+                    link_pk=cleaner.id,
+                    tone="sky",
+                    timestamp_label=_format_timestamp(cleaner.created_at.astimezone()),
+                    sort_key=cleaner.created_at,
+                )
+            )
+
+        # New customers who have never logged in
+        no_login_stmt = (
+            select(CustomerProfileModel)
+            .options(selectinload(CustomerProfileModel.user))
+            .join(UserModel, CustomerProfileModel.user_id == UserModel.id)
+            .where(
+                UserModel.last_login_at.is_(None),
+                UserModel.created_at >= alert_cutoff,
+                UserModel.deleted_at.is_(None),
+            )
+            .order_by(UserModel.created_at.desc())
+            .limit(_ALERT_LIMIT)
+        )
+        for customer in await self.session.scalars(no_login_stmt):
+            user = customer.user
+            items.append(
+                AlertItem(
+                    kind="customer_no_login",
+                    message=(
+                        f"New customer hasn't logged in yet: "
+                        f"{_full_name(user.first_name, user.last_name)}"
+                        f" ({user.email})"
+                    ),
+                    link_identity="customer-profile",
+                    link_pk=customer.id,
+                    tone="violet",
+                    timestamp_label=_format_timestamp(user.created_at.astimezone()),
+                    sort_key=user.created_at,
+                )
+            )
+
+        items.sort(key=lambda a: a.sort_key, reverse=True)
+        return AlertsSnapshot(items=tuple(items[:_ALERT_LIMIT]))
+
     async def _count_bookable_cleaners(self) -> int:
         return await self._count(
             select(func.count(CleanerProfileModel.id))
@@ -731,6 +1043,39 @@ class AdminDashboardService:
             last_login_label=last_login_label,
             activity_label=activity_label,
         )
+
+
+def _build_conversion_funnel(
+    bookings: BookingPipelineSnapshot,
+) -> ConversionFunnelSnapshot:
+    counts_by_label: dict[str, int] = {
+        item.label: item.count for item in bookings.status_counts
+    }
+    pending = counts_by_label.get("Pending payment", 0)
+    confirmed = counts_by_label.get("Confirmed", 0)
+    completed = counts_by_label.get("Completed", 0)
+    top = max(pending + confirmed + completed, 1)
+    steps = (
+        ConversionStep(
+            label="Pending payment",
+            count=pending,
+            pct=round((pending / top) * 100),
+            tone="amber",
+        ),
+        ConversionStep(
+            label="Confirmed",
+            count=confirmed,
+            pct=round((confirmed / top) * 100),
+            tone="sky",
+        ),
+        ConversionStep(
+            label="Completed",
+            count=completed,
+            pct=round((completed / top) * 100),
+            tone="emerald",
+        ),
+    )
+    return ConversionFunnelSnapshot(steps=steps, top_count=top)
 
 
 def _build_breakdowns(

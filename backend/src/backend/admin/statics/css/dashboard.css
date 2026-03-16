@@ -457,6 +457,252 @@
   }
 }
 
+/* ── Revenue totals ──────────────────────────────────────────────────── */
+
+.dashboard-revenue-totals {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-revenue-total {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dashboard-revenue-total strong {
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--dashboard-ink);
+}
+
+.dashboard-revenue-total--fees strong {
+  color: var(--dashboard-muted);
+}
+
+/* ── Chart ───────────────────────────────────────────────────────────── */
+
+.dashboard-chart-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 5;
+  min-height: 160px;
+}
+
+.dashboard-chart-wrap canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ── Alerts count badge ──────────────────────────────────────────────── */
+
+.dashboard-alert-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    rgba(var(--tblr-danger-rgb), 0.9),
+    rgba(var(--tblr-warning-rgb), 0.9)
+  );
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* ── Alert cards (grid layout) ───────────────────────────────────────── */
+
+.dashboard-alert-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--dashboard-border);
+  background: rgba(255, 255, 255, 0.85);
+  height: 100%;
+}
+
+.dashboard-alert-card__dot {
+  flex-shrink: 0;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  margin-top: 0.35rem;
+}
+
+.dashboard-alert-card--amber .dashboard-alert-card__dot {
+  background: linear-gradient(135deg, rgba(var(--tblr-warning-rgb), 0.9), rgba(var(--tblr-orange-rgb), 0.9));
+  box-shadow: 0 0 0 4px rgba(var(--tblr-warning-rgb), 0.12);
+}
+
+.dashboard-alert-card--rose .dashboard-alert-card__dot {
+  background: linear-gradient(135deg, rgba(var(--tblr-danger-rgb), 0.9), rgba(var(--tblr-pink-rgb), 0.9));
+  box-shadow: 0 0 0 4px rgba(var(--tblr-danger-rgb), 0.12);
+}
+
+.dashboard-alert-card--sky .dashboard-alert-card__dot {
+  background: linear-gradient(135deg, rgba(var(--tblr-info-rgb), 0.9), rgba(var(--tblr-primary-rgb), 0.9));
+  box-shadow: 0 0 0 4px rgba(var(--tblr-info-rgb), 0.12);
+}
+
+.dashboard-alert-card--violet .dashboard-alert-card__dot {
+  background: linear-gradient(135deg, rgba(var(--tblr-indigo-rgb), 0.9), rgba(var(--tblr-purple-rgb), 0.9));
+  box-shadow: 0 0 0 4px rgba(var(--tblr-indigo-rgb), 0.12);
+}
+
+.dashboard-alert-card__body {
+  min-width: 0;
+  flex: 1;
+}
+
+/* ── Funnel pills ────────────────────────────────────────────────────── */
+
+.dashboard-funnel-pill {
+  padding: 1rem 1.1rem;
+  border-radius: 1.1rem;
+  border: 1px solid var(--dashboard-border);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.98),
+    rgba(246, 248, 251, 0.92)
+  );
+  height: 100%;
+}
+
+.dashboard-funnel-pill__label {
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dashboard-muted);
+  margin-bottom: 0.4rem;
+}
+
+.dashboard-funnel-pill__count {
+  font-size: clamp(1.6rem, 2vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: var(--dashboard-ink);
+}
+
+.dashboard-funnel-pill__pct {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--dashboard-muted);
+}
+
+.dashboard-funnel-pill--amber {
+  border-color: rgba(var(--tblr-warning-rgb), 0.22);
+}
+
+.dashboard-funnel-pill--amber .dashboard-funnel-pill__count {
+  background: linear-gradient(135deg, rgba(var(--tblr-warning-rgb), 1), rgba(var(--tblr-orange-rgb), 1));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.dashboard-funnel-pill--sky {
+  border-color: rgba(var(--tblr-info-rgb), 0.22);
+}
+
+.dashboard-funnel-pill--sky .dashboard-funnel-pill__count {
+  background: linear-gradient(135deg, rgba(var(--tblr-primary-rgb), 1), rgba(var(--tblr-info-rgb), 1));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.dashboard-funnel-pill--emerald {
+  border-color: rgba(var(--tblr-cyan-rgb), 0.22);
+}
+
+.dashboard-funnel-pill--emerald .dashboard-funnel-pill__count {
+  background: linear-gradient(135deg, rgba(var(--tblr-primary-rgb), 1), rgba(var(--tblr-cyan-rgb), 1));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.dashboard-funnel-pill--slate .dashboard-funnel-pill__count {
+  color: var(--dashboard-muted);
+}
+
+.dashboard-funnel-pill--violet {
+  border-color: rgba(var(--tblr-indigo-rgb), 0.22);
+}
+
+.dashboard-funnel-pill--violet .dashboard-funnel-pill__count {
+  background: linear-gradient(135deg, rgba(var(--tblr-indigo-rgb), 1), rgba(var(--tblr-purple-rgb), 1));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Payout health ───────────────────────────────────────────────────── */
+
+.dashboard-payout-health {
+  margin-bottom: 1.25rem;
+}
+
+.dashboard-payout-health__metric {
+  text-align: center;
+}
+
+.dashboard-payout-health__value {
+  font-size: clamp(2rem, 3vw, 2.8rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: var(--dashboard-ink);
+  line-height: 1;
+}
+
+.dashboard-payout-health__label {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--dashboard-muted);
+}
+
+.dashboard-payout-stat {
+  padding: 0.9rem;
+  border-radius: 1rem;
+  border: 1px solid var(--dashboard-border);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.98),
+    rgba(246, 248, 251, 0.92)
+  );
+}
+
+.dashboard-payout-stat__count {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--dashboard-ink);
+  line-height: 1;
+  margin-bottom: 0.25rem;
+}
+
+.dashboard-payout-stat--alert {
+  border-color: rgba(var(--tblr-danger-rgb), 0.2);
+}
+
+.dashboard-payout-stat--alert .dashboard-payout-stat__count {
+  color: var(--dashboard-danger);
+}
+
+.dashboard-payout-stat--success .dashboard-payout-stat__count {
+  color: var(--tblr-success, #2fb344);
+}
+
 [data-dashboard-reveal] {
   opacity: 0;
   transform: translateY(12px);

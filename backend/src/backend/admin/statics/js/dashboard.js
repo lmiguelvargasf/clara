@@ -80,8 +80,165 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  // ── Revenue chart ────────────────────────────────────────────────────
+
+  let revenueChartInstance = null;
+
+  function getChartColors() {
+    const style = getComputedStyle(document.documentElement);
+    const primaryRaw = style.getPropertyValue("--tblr-primary-rgb").trim();
+    const infoRaw = style.getPropertyValue("--tblr-info-rgb").trim();
+    const primary = primaryRaw ? `rgb(${primaryRaw})` : "#066fd1";
+    const info = infoRaw ? `rgb(${infoRaw})` : "#4299e1";
+    return { primary, info };
+  }
+
+  function destroyRevenueChart() {
+    if (revenueChartInstance) {
+      revenueChartInstance.destroy();
+      revenueChartInstance = null;
+    }
+  }
+
+  function initRevenueChart() {
+    const canvas = document.getElementById("dashboard-revenue-chart");
+    if (!canvas || typeof Chart === "undefined") {
+      return;
+    }
+
+    destroyRevenueChart();
+
+    const dataEl = document.getElementById("dashboard-revenue-data");
+    if (!dataEl) {
+      return;
+    }
+
+    let chartData;
+    try {
+      chartData = JSON.parse(dataEl.textContent);
+    } catch {
+      return;
+    }
+
+    const { primary, info } = getChartColors();
+
+    revenueChartInstance = new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: chartData.labels,
+        datasets: [
+          {
+            label: "Gross bookings",
+            data: chartData.gross,
+            backgroundColor: primary
+              .replace("rgb(", "rgba(")
+              .replace(")", ", 0.75)"),
+            borderColor: primary,
+            borderWidth: 1,
+            borderRadius: 4,
+            borderSkipped: false,
+          },
+          {
+            label: "Platform fees",
+            data: chartData.fees,
+            backgroundColor: info
+              .replace("rgb(", "rgba(")
+              .replace(")", ", 0.55)"),
+            borderColor: info,
+            borderWidth: 1,
+            borderRadius: 4,
+            borderSkipped: false,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        animation: { duration: prefersReducedMotion ? 0 : 600 },
+        interaction: {
+          mode: "index",
+          intersect: false,
+        },
+        plugins: {
+          legend: {
+            position: "top",
+            align: "end",
+            labels: {
+              boxWidth: 12,
+              boxHeight: 12,
+              padding: 16,
+              font: { size: 12 },
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label(ctx) {
+                const val = ctx.parsed.y ?? 0;
+                return ` ${ctx.dataset.label}: ${new Intl.NumberFormat(
+                  undefined,
+                  { style: "currency", currency: "USD" }
+                ).format(val)}`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxRotation: 45, font: { size: 11 } },
+          },
+          y: {
+            grid: { color: "rgba(148,163,184,0.15)" },
+            ticks: {
+              font: { size: 11 },
+              callback(val) {
+                return new Intl.NumberFormat(undefined, {
+                  style: "currency",
+                  currency: "USD",
+                  notation: "compact",
+                }).format(val);
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // ── Updated-at label ─────────────────────────────────────────────────
+
+  function updateTimestamp() {
+    const el = document.getElementById("dashboard-updated-label");
+    if (!el) {
+      return;
+    }
+    const now = new Date();
+    const month = now.toLocaleString("default", { month: "short" });
+    const day = now.getDate();
+    const hours = String(now.getHours()).padStart(2, "0");
+    const minutes = String(now.getMinutes()).padStart(2, "0");
+    el.textContent = `${month} ${day}, ${hours}:${minutes}`;
+  }
+
+  // ── Dashboard init (called on load and after each HTMX swap) ─────────
+
+  function initDashboard() {
     revealElements();
     animateCounts();
+    initRevenueChart();
+  }
+
+  // Expose so the inline <script> in dashboard_partial.html can call it
+  window.initDashboard = initDashboard;
+
+  document.addEventListener("DOMContentLoaded", initDashboard);
+
+  // Re-run everything after HTMX swaps in fresh content
+  document.addEventListener("htmx:afterSwap", (evt) => {
+    const target = evt.detail && evt.detail.target;
+    if (target && target.id === "dashboard-root") {
+      updateTimestamp();
+      initDashboard();
+    }
   });
 })();

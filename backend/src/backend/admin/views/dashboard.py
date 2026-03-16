@@ -13,7 +13,7 @@ _ADMIN_SESSION_UNAVAILABLE = "Admin session is unavailable."
 
 
 class AdminDashboardView(CustomView):
-    _ASSET_VERSION = "3"
+    _ASSET_VERSION = "5"
 
     def __init__(self) -> None:
         super().__init__(
@@ -57,4 +57,38 @@ class AdminDashboardView(CustomView):
         )
 
 
+class AdminDashboardPartialView(CustomView):
+    """HTMX polling endpoint — returns the inner dashboard fragment only."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            label="Dashboard Partial",
+            icon="fa fa-house",
+            path="/dashboard/partial",
+            template_path="dashboard_partial.html",
+            methods=["GET"],
+            add_to_menu=False,
+            name="dashboard-partial",
+        )
+
+    async def render(self, request: Request, templates: Jinja2Templates) -> Response:
+        context: dict[str, Any] = {}
+        status_code = HTTP_200_OK
+        session = request.state.session
+        if not isinstance(session, AsyncSession):
+            context["error_message"] = _ADMIN_SESSION_UNAVAILABLE
+            status_code = HTTP_503_SERVICE_UNAVAILABLE
+        else:
+            dashboard = await AdminDashboardService(session).build_snapshot()
+            context["dashboard"] = dashboard
+
+        return templates.TemplateResponse(
+            request=request,
+            name=self.template_path,
+            context=context,
+            status_code=status_code,
+        )
+
+
 view = AdminDashboardView()
+partial_view = AdminDashboardPartialView()
