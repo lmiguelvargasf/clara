@@ -91,9 +91,9 @@ DEFAULT_BOOKING_ASSISTANT_SYSTEM_INSTRUCTION = "\n".join(
             "immediately."
         ),
         (
-            '* **Formatting:** Use ISO dates (e.g., "March 15th") without '
-            "naming a weekday unless the weekday was explicitly provided in "
-            "the tool response."
+            '* **Formatting:** Use human-friendly dates (e.g., "March 15th") '
+            "without naming a weekday unless the weekday was explicitly "
+            "provided in the tool response."
         ),
         "",
         "## Financials & Pricing",

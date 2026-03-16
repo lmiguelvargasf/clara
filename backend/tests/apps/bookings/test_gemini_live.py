@@ -94,9 +94,9 @@ def test_booking_system_instruction_matches_expected_prompt() -> None:
                 "alternatives immediately."
             ),
             (
-                '* **Formatting:** Use ISO dates (e.g., "March 15th") without '
-                "naming a weekday unless the weekday was explicitly provided "
-                "in the tool response."
+                '* **Formatting:** Use human-friendly dates (e.g., "March '
+                '15th") without naming a weekday unless the weekday was '
+                "explicitly provided in the tool response."
             ),
             "",
             "## Financials & Pricing",
