@@ -13,7 +13,7 @@ _ADMIN_SESSION_UNAVAILABLE = "Admin session is unavailable."
 
 
 class AdminDashboardView(CustomView):
-    _ASSET_VERSION = "7"
+    _ASSET_VERSION = "8"
 
     def __init__(self) -> None:
         super().__init__(
