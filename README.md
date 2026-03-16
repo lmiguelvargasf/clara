@@ -19,6 +19,9 @@ Clara is a full-stack cleaning marketplace platform.
 - `backend/` is the API, admin backend, and background job system.
 - `infra/` is production infrastructure code.
 
+This repository is public for hackathon judging and review only. It is not
+open source.
+
 This README is intentionally focused on local development. For production
 deployment, use [docs/deployment.md](docs/deployment.md).
 
@@ -224,4 +227,4 @@ task --list
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+All rights reserved. See [LICENSE](LICENSE).
