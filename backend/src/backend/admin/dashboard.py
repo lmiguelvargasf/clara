@@ -214,7 +214,7 @@ class AdminDashboardService:
         now: datetime.datetime | None = None,
     ) -> None:
         self.session = session
-        self.now = now or datetime.datetime.now().astimezone()
+        self.now = now or datetime.datetime.now(datetime.UTC)
         self.today = self.now.date()
         self.upcoming_end_date = self.today + datetime.timedelta(days=_UPCOMING_DAYS)
         self.recent_cutoff = self.now - datetime.timedelta(days=_RECENT_DAYS)
