@@ -1,12 +1,15 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
 import { useAuthSession } from "@/features/auth/useAuthSession";
+import { getCustomerBookingStatusPresentation } from "@/features/bookings/customerBookingPresentation";
 import { redirectToUrl } from "@/lib/browserRedirect";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
+import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import {
   type RestAssignedBooking,
   type RestCleanerProfileSummary,
@@ -19,8 +22,11 @@ import {
 
 type StripeSetupState = "not_started" | "in_progress" | "ready";
 
-const CARD =
-  "rounded-2xl border border-border bg-surface/80 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.06)] backdrop-blur dark:shadow-[0_20px_60px_rgba(0,0,0,0.25)]";
+const LABEL = "text-xs font-semibold uppercase tracking-[0.16em] text-muted";
+const EYEBROW =
+  "text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright";
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function getStripeSetupState(
   cleanerProfile: RestCleanerProfileSummary,
@@ -34,24 +40,16 @@ function getStripeSetupState(
   return "not_started";
 }
 
-function getStripeStatusCopy(state: StripeSetupState): string {
-  if (state === "ready") return "Stripe payouts ready";
-  if (state === "in_progress") return "Stripe setup in progress";
-  return "Stripe setup not started";
-}
-
 function getStripeActionLabel(state: StripeSetupState): string {
   if (state === "ready") return "Manage payouts";
-  if (state === "in_progress") return "Continue Stripe setup";
-  return "Start Stripe setup";
+  if (state === "in_progress") return "Continue setup";
+  return "Start setup";
 }
 
 function getStripeDetailCopy(state: StripeSetupState): string {
-  if (state === "ready")
-    return "Stripe is ready. Clara routes customer payments and releases payouts after completed bookings.";
   if (state === "in_progress")
-    return "Your Stripe account exists but payouts are pending. Reopen Stripe to finish required details.";
-  return "Start Stripe Connect so Clara can route payments and release your payouts.";
+    return "Your Stripe account exists but payouts are still pending verification.";
+  return "Connect Stripe so Clara can release your payouts after completed bookings.";
 }
 
 function formatAssignedAddress(booking: RestAssignedBooking): string {
@@ -65,17 +63,46 @@ function formatAssignedAddress(booking: RestAssignedBooking): string {
     .join(", ");
 }
 
-function getStatusBadge(status: string) {
-  switch (status) {
-    case "confirmed":
-      return "border-teal/20 bg-teal/10 text-teal dark:border-teal-bright/20 dark:bg-teal-bright/10 dark:text-teal-bright";
-    case "completed":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-950/30 dark:text-emerald-400";
-    case "cancelled":
-      return "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/20 dark:bg-rose-950/30 dark:text-rose-400";
-    default:
-      return "border-border bg-surface-alt text-muted";
-  }
+function daysUntil(dateString: string): number {
+  const now = new Date();
+  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = dateString.split("-").map(Number);
+  const targetUTC = Date.UTC(y, m - 1, d);
+  return Math.round((targetUTC - todayUTC) / 86_400_000);
+}
+
+function formatCountdown(dateString: string): string {
+  const days = daysUntil(dateString);
+  if (days < 0) return "Past";
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `In ${days} days`;
+}
+
+function SkeletonBookings() {
+  return (
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <div className="skeleton h-3 w-24" />
+        <div className="skeleton h-8 w-56" />
+      </div>
+      <div className="rounded-2xl border border-border bg-surface/80 p-6">
+        <div className="flex items-start gap-5">
+          <div className="skeleton h-14 w-14 rounded-2xl" />
+          <div className="flex-1 space-y-3">
+            <div className="skeleton h-5 w-48" />
+            <div className="skeleton h-4 w-64" />
+            <div className="skeleton h-4 w-40" />
+          </div>
+        </div>
+      </div>
+      <div className="skeleton h-4 w-24" />
+      <div className="space-y-3">
+        <div className="skeleton h-16 rounded-xl" />
+        <div className="skeleton h-16 rounded-xl" />
+      </div>
+    </div>
+  );
 }
 
 export default function CleanerBookingsView() {
@@ -174,54 +201,57 @@ export default function CleanerBookingsView() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center gap-3 py-12">
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="absolute inset-0 animate-ping rounded-full bg-teal-glow opacity-60" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal dark:bg-teal-bright" />
-        </span>
-        <p className="text-sm text-muted">Loading your bookings&hellip;</p>
-      </div>
-    );
-  }
+  if (loading) return <SkeletonBookings />;
 
   if (loadError) {
     return (
-      <div className={CARD}>
+      <div className="rounded-2xl border border-border bg-surface/80 p-5">
         <ErrorMessage message={loadError} />
       </div>
     );
   }
 
+  const upcoming = bookings.filter(
+    (b) => b.status === "confirmed" || b.status === "pending_payment",
+  );
+  const past = bookings.filter(
+    (b) =>
+      b.status === "completed" ||
+      b.status === "cancelled" ||
+      b.status === "refunded",
+  );
+  const nextBooking = upcoming[0] ?? null;
+  const nextBookingStatus = nextBooking
+    ? getCustomerBookingStatusPresentation(nextBooking.status)
+    : null;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal dark:text-teal-bright">
-          Bookings
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-          Your assigned bookings
+    <motion.div
+      className="space-y-8"
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+    >
+      <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+        <p className={EYEBROW}>Bookings</p>
+        <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Your assigned visits
         </h1>
-      </div>
+      </motion.div>
 
       {cleanerProfile && stripeSetupState !== "ready" ? (
-        <div
-          className={`${CARD} flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between`}
+        <motion.div
+          variants={fadeUp}
+          transition={{ duration: 0.3 }}
+          className="flex flex-col gap-4 rounded-2xl border border-amber-200/60 bg-amber-50/50 p-5 dark:border-amber-500/20 dark:bg-amber-500/5 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${
-                  stripeSetupState === "in_progress"
-                    ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-950/30 dark:text-amber-400"
-                    : "border-border bg-surface-alt text-muted"
-                }`}
-              >
-                {getStripeStatusCopy(stripeSetupState)}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-muted">
+            <p className="text-sm font-semibold text-foreground">
+              {stripeSetupState === "in_progress"
+                ? "Stripe setup in progress"
+                : "Stripe setup required"}
+            </p>
+            <p className="mt-1 text-sm text-muted">
               {getStripeDetailCopy(stripeSetupState)}
             </p>
           </div>
@@ -229,122 +259,201 @@ export default function CleanerBookingsView() {
             type="button"
             onClick={handleConnectStripe}
             disabled={connectLoading || !canStartConnect}
-            className="inline-flex shrink-0 justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`inline-flex shrink-0 justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
             {connectLoading
               ? "Opening Stripe..."
               : getStripeActionLabel(stripeSetupState)}
           </button>
-        </div>
+        </motion.div>
       ) : null}
 
       {connectError ? <ErrorMessage message={connectError} /> : null}
       {completionError ? <ErrorMessage message={completionError} /> : null}
 
       {bookings.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-surface-alt/60 p-8 text-center">
-          <p className="text-sm text-muted">
-            No confirmed bookings are assigned to you yet.
+        <motion.div
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className="flex flex-col items-center py-12 text-center"
+        >
+          <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-linear-to-br from-teal-light/15 to-teal-bright/10">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              className="h-8 w-8 text-teal dark:text-teal-bright"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+              />
+            </svg>
+          </div>
+          <p className="mt-5 text-sm font-medium text-foreground">
+            No bookings yet
           </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {bookings.map((booking) => (
-            <article key={booking.id} className={CARD}>
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <p className="mt-1 max-w-xs text-sm text-muted">
+            When customers book your services, assigned visits will appear here.
+          </p>
+        </motion.div>
+      ) : null}
+
+      {nextBooking ? (
+        <motion.div variants={fadeUp} transition={{ duration: 0.4 }}>
+          <p className={EYEBROW}>Next visit</p>
+          <div className="mt-3 rounded-2xl border border-border bg-surface/80 p-5 shadow-sm backdrop-blur-xl sm:p-6">
+            <Link
+              href={`/cleaner/bookings/assigned/${nextBooking.id}`}
+              className="block"
+            >
+              <div className="flex items-start gap-5">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-teal-light to-teal-bright text-base font-semibold text-white">
+                  {nextBooking.customer.first_name[0]}
+                  {nextBooking.customer.last_name[0]}
+                </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                      #{booking.id}
-                    </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-lg font-semibold text-foreground">
+                      {nextBooking.customer.first_name}{" "}
+                      {nextBooking.customer.last_name}
+                    </h2>
                     <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${getStatusBadge(booking.status)}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${nextBookingStatus?.badgeClassName ?? ""}`}
                     >
-                      {booking.status}
+                      {nextBookingStatus?.showPulseDot &&
+                      nextBookingStatus.dotClassName ? (
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className={`absolute inset-0 animate-ping rounded-full opacity-50 ${nextBookingStatus.dotClassName}`}
+                          />
+                          <span
+                            className={`relative inline-flex h-1.5 w-1.5 rounded-full ${nextBookingStatus.dotClassName}`}
+                          />
+                        </span>
+                      ) : null}
+                      {nextBookingStatus?.label}
                     </span>
                   </div>
-                  <h3 className="mt-2 text-lg font-semibold">
+                  <p className="mt-1.5 text-sm text-foreground">
+                    {formatDateLabel(nextBooking.service_date)} &middot;{" "}
+                    {formatHour(nextBooking.start_hour)} to{" "}
+                    {formatHour(nextBooking.end_hour)}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    {formatAssignedAddress(nextBooking)}
+                  </p>
+                </div>
+                <div className="hidden shrink-0 text-right sm:block">
+                  <p className="text-2xl font-semibold tracking-tight text-foreground">
+                    {formatCountdown(nextBooking.service_date)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {formatCurrency(
+                      nextBooking.cleaner_payout_cents,
+                      nextBooking.currency,
+                    )}
+                  </p>
+                </div>
+              </div>
+            </Link>
+            {nextBooking.status === "confirmed" ? (
+              <div className="mt-4 border-t border-border pt-4">
+                <button
+                  type="button"
+                  onClick={() => handleMarkCompleted(nextBooking.id)}
+                  disabled={completingBookingId === nextBooking.id}
+                  className={`inline-flex w-full justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${FOCUS_RING}`}
+                >
+                  {completingBookingId === nextBooking.id
+                    ? "Marking..."
+                    : "Mark completed"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </motion.div>
+      ) : null}
+
+      {upcoming.length > 1 ? (
+        <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+          <h3 className={LABEL}>Upcoming ({upcoming.length - 1} more)</h3>
+          <div className="mt-3 space-y-2">
+            {upcoming.slice(1).map((booking) => (
+              <div
+                key={booking.id}
+                className="flex items-center gap-4 rounded-xl border border-border bg-surface-alt/60 px-4 py-3 transition hover:border-teal/30 hover:bg-surface-alt"
+              >
+                <Link
+                  href={`/cleaner/bookings/assigned/${booking.id}`}
+                  className="min-w-0 flex-1"
+                >
+                  <p className="text-sm font-medium text-foreground">
                     {booking.customer.first_name} {booking.customer.last_name}
-                  </h3>
-                  <p className="mt-1 text-sm text-muted">
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
                     {formatDateLabel(booking.service_date)} &middot;{" "}
                     {formatHour(booking.start_hour)}&ndash;
                     {formatHour(booking.end_hour)}
                   </p>
-                  <p className="mt-1 text-sm text-muted">
-                    {formatAssignedAddress(booking)}
-                  </p>
-
-                  {booking.address.address_instructions ? (
-                    <div className="mt-3 rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        Entry details
-                      </p>
-                      <p className="mt-1 text-sm text-foreground">
-                        {booking.address.address_instructions}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {booking.notes ? (
-                    <div className="mt-3 rounded-xl border border-border bg-surface-alt/60 px-4 py-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        Notes
-                      </p>
-                      <p className="mt-1 text-sm text-foreground">
-                        {booking.notes}
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="w-full rounded-xl border border-border bg-surface-alt/60 p-4 lg:w-56 lg:shrink-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    Payout
-                  </p>
-                  <p className="mt-1 text-2xl font-semibold">
+                </Link>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="text-sm font-semibold text-foreground">
                     {formatCurrency(
                       booking.cleaner_payout_cents,
                       booking.currency,
                     )}
-                  </p>
-                  <p className="mt-2 text-xs text-muted">
-                    Payment: {booking.payment_status ?? "pending"}
-                  </p>
-                  <p className="text-xs text-muted">
-                    Payout: {booking.payout_status ?? "not started"}
-                  </p>
-
-                  <div className="mt-3 flex flex-col gap-2">
-                    <Link
-                      href={`/cleaner/bookings/assigned/${booking.id}`}
-                      className="inline-flex w-full justify-center rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt"
+                  </span>
+                  {booking.status === "confirmed" ? (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkCompleted(booking.id)}
+                      disabled={completingBookingId === booking.id}
+                      className={`rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
                     >
-                      View details
-                    </Link>
-                    {booking.status === "confirmed" ? (
-                      <button
-                        type="button"
-                        onClick={() => handleMarkCompleted(booking.id)}
-                        disabled={completingBookingId === booking.id}
-                        className="inline-flex w-full justify-center rounded-xl bg-linear-to-r from-teal-light to-teal-bright px-3 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {completingBookingId === booking.id
-                          ? "Marking..."
-                          : "Mark completed"}
-                      </button>
-                    ) : (
-                      <p className="text-center text-xs font-semibold text-teal dark:text-teal-bright">
-                        {booking.status}
-                      </p>
-                    )}
-                  </div>
+                      {completingBookingId === booking.id ? "..." : "Complete"}
+                    </button>
+                  ) : null}
                 </div>
               </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        </motion.div>
+      ) : null}
+
+      {past.length > 0 ? (
+        <motion.div variants={fadeUp} transition={{ duration: 0.35 }}>
+          <h3 className={LABEL}>Past visits</h3>
+          <div className="mt-3 space-y-2">
+            {past.map((booking) => (
+              <Link
+                key={booking.id}
+                href={`/cleaner/bookings/assigned/${booking.id}`}
+                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-alt/60 px-4 py-3 transition hover:border-teal/30 hover:bg-surface-alt"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    {booking.customer.first_name} {booking.customer.last_name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {formatDateLabel(booking.service_date)} &middot;{" "}
+                    {getCustomerBookingStatusPresentation(booking.status).label}
+                  </p>
+                </div>
+                <span className="shrink-0 text-sm text-muted">
+                  {formatCurrency(
+                    booking.cleaner_payout_cents,
+                    booking.currency,
+                  )}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </motion.div>
+      ) : null}
+    </motion.div>
   );
 }
