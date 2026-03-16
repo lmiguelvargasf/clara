@@ -1,20 +1,37 @@
 # Production Deployment
 
-Clara production is deployed on GCP.
+Clara production uses GCP for the backend and infrastructure, and Vercel for
+the frontend.
 
 This is the onboarding guide for the current production setup. Keep provider-
 specific deployment details here so `README.md` stays high level.
 
 ## Current Setup
 
-- Backend runtime: GCP Compute Engine VM
-- Database: GCP Cloud SQL for PostgreSQL
-- Secrets: GCP Secret Manager
-- Infra management: Terraform in `infra/envs/prod`
-- App process on the VM: `clara-backend` systemd service
-- Database connection on the VM: Cloud SQL Auth Proxy
-- Public entrypoint: nginx on port `80`
-- Frontend: separate deployment that points to the GCP backend URL
+### GCP services in use
+
+- Compute Engine VM for the Litestar backend runtime
+- Cloud SQL for PostgreSQL
+- Secret Manager for runtime secrets
+- Cloud Storage bucket for cleaner onboarding uploads
+- IAM service account and runtime access grants
+- IAP-enabled SSH access for operators
+- Optional HTTPS load balancer and managed certificate
+- GCS bucket for Terraform state
+- Terraform for infrastructure management in `infra/envs/prod`
+
+### VM runtime pieces
+
+- `clara-backend` systemd service
+- Cloud SQL Auth Proxy
+- nginx on port `80`
+- Git checkout deployed in `/opt/clara`
+
+### Vercel services in use
+
+- Vercel Project for the Next.js frontend
+- Vercel project environment variables for frontend runtime configuration
+- Vercel-hosted production frontend that points to the GCP backend URL
 
 Important context:
 
@@ -33,6 +50,7 @@ Important context:
 - `infra/Taskfile.yml`: low-level Terraform and VM tasks
 - `infra/README.md`: full Terraform reference
 - `.github/prompts/deploy-prod-main.prompt.md`: standard production deploy flow
+- `frontend/.env.local.example`: frontend environment variable reference
 
 Do not commit `infra/envs/prod/backend.hcl` or `infra/envs/prod/terraform.tfvars`.
 
@@ -85,6 +103,8 @@ Optional but important:
 - Enable `https_lb_enabled = true` and set `https_lb_domains` if the frontend
   will call the backend from an HTTPS origin.
 - Keep `vm_enable_iap_ssh = true` unless you have a reason to disable IAP SSH.
+- Set `frontend_base_url` to the production Vercel URL or the frontend custom
+  domain. The backend uses this value in links, redirects, and notifications.
 
 Why `terraform_runner_cidr` matters:
 
@@ -189,6 +209,38 @@ The VM deploy task updates `/opt/clara`, runs `uv sync` in
 `/opt/clara/backend`, and restarts the service. Migrations and DB grant
 reconciliation run automatically before the app starts.
 
+## Frontend Deployment on Vercel
+
+The frontend is deployed separately on Vercel.
+
+Recommended setup:
+
+- Create or maintain a Vercel project rooted at `frontend`
+- Keep the production domain aligned with `frontend_base_url` in
+  `infra/envs/prod/terraform.tfvars`
+- Configure the frontend environment variables in Vercel project settings
+
+Frontend env vars:
+
+- `NEXT_PUBLIC_REST_ENDPOINT`: production backend base URL plus `/api`
+- `INTERNAL_REST_ENDPOINT`: keep aligned with the same backend `/api` URL if
+  you use the value from `frontend/.env.local.example` in deployment
+  conventions
+
+Backend URL to use in Vercel:
+
+- Preferred: `task infra:tf:output:prod -- -raw https_lb_url`, then append
+  `/api`
+- Fallback: `task infra:tf:output:prod -- -raw vm_app_url`, then append `/api`
+
+Practical notes:
+
+- If the frontend is on Vercel HTTPS, the backend should ideally be served via
+  `https_lb_url` so browser traffic stays on HTTPS.
+- After changing the frontend production domain in Vercel, update
+  `frontend_base_url` in `infra/envs/prod/terraform.tfvars` and re-apply
+  Terraform so backend-generated links continue to point to the right site.
+
 ## Useful Commands
 
 ```bash
@@ -208,14 +260,6 @@ Useful access patterns:
   `http://127.0.0.1:18000/admin`
 - Public VM URL: `task infra:tf:output:prod -- -raw vm_app_url`
 - HTTPS load balancer URL: `task infra:tf:output:prod -- -raw https_lb_url`
-
-## Frontend Notes
-
-- Set `NEXT_PUBLIC_REST_ENDPOINT` to the production backend base URL plus
-  `/api`.
-- If HTTPS load balancing is enabled, use `https_lb_url`.
-- If HTTPS load balancing is not enabled, the fallback is `vm_app_url`, which
-  is plain HTTP from the VM.
 
 ## References
 
