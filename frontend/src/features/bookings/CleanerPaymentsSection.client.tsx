@@ -82,6 +82,8 @@ function getStripeDetailCopy(state: StripeSetupState): string {
 export default function CleanerPaymentsSection({
   cleanerProfile,
 }: CleanerPaymentsSectionProps) {
+  const actionClassName =
+    "inline-flex w-full items-center justify-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto";
   const [bookings, setBookings] = useState<RestAssignedBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -328,8 +330,8 @@ export default function CleanerPaymentsSection({
                     Payout: {booking.payout_status ?? "not started"}
                   </p>
                   <Link
-                    href={`/bookings/assigned/${booking.id}`}
-                    className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100"
+                    href={`/cleaner/bookings/assigned/${booking.id}`}
+                    className={`mt-4 ${actionClassName}`}
                   >
                     View details
                   </Link>
@@ -338,7 +340,7 @@ export default function CleanerPaymentsSection({
                       type="button"
                       onClick={() => handleMarkCompleted(booking.id)}
                       disabled={completingBookingId === booking.id}
-                      className="mt-3 inline-flex w-full justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      className={`mt-3 ${actionClassName} disabled:cursor-not-allowed disabled:opacity-50`}
                     >
                       {completingBookingId === booking.id
                         ? "Marking completed..."

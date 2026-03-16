@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorMessage } from "@/components/ui";
+import { getCustomerBookingStatusPresentation } from "@/features/bookings/customerBookingPresentation";
 import { formatCurrency, formatDateLabel, formatHour } from "@/lib/formatters";
 import { fadeUp, staggerContainer } from "@/lib/motionVariants";
 import { type RestBookingSummary, restGetMyBookings } from "@/lib/restClient";
@@ -23,31 +24,6 @@ function formatAddress(booking: RestBookingSummary): string {
   return [booking.address.address_line1, line2, cityState]
     .filter(Boolean)
     .join(", ");
-}
-
-function getStatusLabel(status: RestBookingSummary["status"]): string {
-  if (status === "pending_payment") return "Payment pending";
-  if (status === "confirmed") return "Confirmed";
-  if (status === "completed") return "Completed";
-  if (status === "cancelled") return "Cancelled";
-  return "Refunded";
-}
-
-function getStatusBadge(status: RestBookingSummary["status"]): string {
-  if (status === "pending_payment")
-    return "border-amber-200/60 bg-amber-50/60 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400";
-  if (status === "confirmed")
-    return "border-teal/20 bg-teal/10 text-teal dark:border-teal-bright/20 dark:bg-teal-bright/10 dark:text-teal-bright";
-  return "border-border bg-surface-alt text-muted";
-}
-
-function hasPulseDot(status: RestBookingSummary["status"]): boolean {
-  return status === "confirmed" || status === "pending_payment";
-}
-
-function getDotColor(status: RestBookingSummary["status"]): string {
-  if (status === "confirmed") return "bg-teal dark:bg-teal-bright";
-  return "bg-amber-500 dark:bg-amber-400";
 }
 
 function daysUntil(dateString: string): number {
@@ -137,6 +113,9 @@ export default function BookingsHomePage() {
   );
   const nextBooking = upcoming[0] ?? null;
   const hasBookings = bookings.length > 0;
+  const nextBookingStatus = nextBooking
+    ? getCustomerBookingStatusPresentation(nextBooking.status)
+    : null;
 
   if (!hasBookings) {
     return (
@@ -226,19 +205,20 @@ export default function BookingsHomePage() {
                     {nextBooking.cleaner.last_name}
                   </h2>
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${getStatusBadge(nextBooking.status)}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${nextBookingStatus?.badgeClassName ?? ""}`}
                   >
-                    {hasPulseDot(nextBooking.status) ? (
+                    {nextBookingStatus?.showPulseDot &&
+                    nextBookingStatus.dotClassName ? (
                       <span className="relative flex h-1.5 w-1.5">
                         <span
-                          className={`absolute inset-0 animate-ping rounded-full opacity-50 ${getDotColor(nextBooking.status)}`}
+                          className={`absolute inset-0 animate-ping rounded-full opacity-50 ${nextBookingStatus.dotClassName}`}
                         />
                         <span
-                          className={`relative inline-flex h-1.5 w-1.5 rounded-full ${getDotColor(nextBooking.status)}`}
+                          className={`relative inline-flex h-1.5 w-1.5 rounded-full ${nextBookingStatus.dotClassName}`}
                         />
                       </span>
                     ) : null}
-                    {getStatusLabel(nextBooking.status)}
+                    {nextBookingStatus?.label}
                   </span>
                 </div>
                 <p className="mt-1.5 text-sm text-foreground">
@@ -315,7 +295,7 @@ export default function BookingsHomePage() {
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
                     {formatDateLabel(booking.service_date)} &middot;{" "}
-                    {getStatusLabel(booking.status)}
+                    {getCustomerBookingStatusPresentation(booking.status).label}
                   </p>
                 </div>
                 <span className="shrink-0 text-sm text-muted">

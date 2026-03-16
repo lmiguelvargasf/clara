@@ -153,7 +153,8 @@ class BookingNotificationService:
             f"{settings.frontend_base_url.rstrip('/')}/bookings/{booking.id}"
         )
         cleaner_detail_url = (
-            f"{settings.frontend_base_url.rstrip('/')}/bookings/assigned/{booking.id}"
+            f"{settings.frontend_base_url.rstrip('/')}"
+            f"/cleaner/bookings/assigned/{booking.id}"
         )
 
         customer_details = [
