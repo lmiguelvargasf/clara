@@ -6,7 +6,6 @@ import {
   type AudioRecorderSession,
   isMicrophoneStreamingSupported,
   startPcm16Recorder,
-  warmMicPermission,
 } from "@/features/onboarding/audioRecorder";
 import type {
   ChatMessage,
@@ -198,7 +197,6 @@ export function useOnboardingLive(
 
   useEffect(() => {
     setMicrophoneSupported(isMicrophoneStreamingSupported());
-    void warmMicPermission();
   }, []);
 
   const clearReconnectTimeout = useCallback(() => {

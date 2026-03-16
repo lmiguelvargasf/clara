@@ -211,14 +211,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("warms microphone permission on mount", async () => {
+test("does not warm microphone permission on mount", async () => {
   render(<HookHarness onAccountCreated={vi.fn()} />);
 
   await act(async () => {
     await Promise.resolve();
   });
 
-  expect(warmMicPermission).toHaveBeenCalledTimes(1);
+  expect(warmMicPermission).not.toHaveBeenCalled();
 });
 
 test("applies profile patches and sends submit.account when required fields exist", () => {
