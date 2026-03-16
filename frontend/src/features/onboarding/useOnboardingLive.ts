@@ -198,12 +198,12 @@ export function useOnboardingLive(
     profileRef.current = profile;
   }, [profile]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
       isActiveRef.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   // Keep SSR and the first client render identical, then detect support after mount.
   const [microphoneSupported, setMicrophoneSupported] = useState(true);

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import {
   isMicrophoneStreamingSupported,
   startPcm16Recorder,
@@ -448,6 +449,43 @@ test("stops the recorder if onboarding unmounts during microphone startup", asyn
   expect(ws.sent.map((entry) => JSON.parse(entry))).not.toContainEqual({
     type: "onboarding.begin",
   });
+});
+
+test("recovers from stalled microphone startup after strict-mode remounts", async () => {
+  vi.useFakeTimers();
+  vi.mocked(isMicrophoneStreamingSupported).mockReturnValue(true);
+  vi.mocked(startPcm16Recorder).mockImplementation(() => new Promise(() => {}));
+
+  render(
+    <StrictMode>
+      <HookHarness onAccountCreated={vi.fn()} />
+    </StrictMode>,
+  );
+  const ws = MockWebSocket.instances.at(-1);
+  if (!ws) {
+    throw new Error("Expected onboarding websocket to be created.");
+  }
+
+  act(() => {
+    ws.open();
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await Promise.resolve();
+  });
+
+  expect(screen.getByTestId("voice-starting")).toHaveTextContent("yes");
+
+  act(() => {
+    vi.advanceTimersByTime(8_000);
+  });
+
+  expect(screen.getByTestId("voice-starting")).toHaveTextContent("no");
+  expect(screen.getByTestId("voice-active")).toHaveTextContent("no");
+  expect(screen.getByTestId("error")).toHaveTextContent(
+    /taking longer than expected/i,
+  );
 });
 
 test("recovers when microphone startup hangs", async () => {
