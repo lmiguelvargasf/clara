@@ -46,7 +46,7 @@
     "@storybook/addon-a11y": "^10.2.19",
     "@storybook/addon-vitest": "^10.2.9",
     "@storybook/nextjs-vite": "^10.2.9",
-    "@storybook/react": "^10.2.12",
+    "@storybook/react": "^10.2.19",
     "@tailwindcss/postcss": "^4.2.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
